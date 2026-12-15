@@ -739,7 +739,7 @@ _builders.update({
     "kseat_sky": _seat("kseat_sky", srgb(84, 146, 210)),
     "kseat_white": _seat("kseat_white", srgb(226, 230, 232)),
 })
-define("glass_blue", color=srgb(70, 110, 150), rough=0.08, spec=1.0, coat=1.0, alpha=0.75)   # メインの妻壁の青いガラス(写真 p01)
+define("glass_blue", color=srgb(16, 24, 28), rough=0.1, spec=0.6, coat=0.3)   # メインの妻壁のガラス(写真 p01・B_03・04 で暗い緑がかった灰色。4 回目に暗く)
 define("corrugated", color=srgb(150, 152, 150), rough=0.55, metal=0.4)                       # 記者席の屋根の縁の波板(写真 SE2)
 define("rib_white", color=srgb(232, 234, 234), rough=0.45, metal=0.2)                        # メインの裏の白い波板の帯
 define("louver_grey", color=srgb(120, 124, 128), rough=0.5, metal=0.4)
