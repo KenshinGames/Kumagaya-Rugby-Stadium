@@ -120,7 +120,7 @@ def _main_building(c):
     white = M.get("white_paint")
     conc = M.get("concrete_light")
     glass = M.get("glass_dark")
-    lounge_glass = M.get("glass")
+    lounge_glass = M.emissive("lounge_glass", (1.0, 0.86, 0.66, 1.0), 0.0, 2.2, base=(0.035, 0.045, 0.055, 1.0))   # 写真 p01: 暗い窓。夜は室内の明かり
     dark = M.get("dark_steel")
     st = layout.stand("east")
     zl = layout.top_z(st)
@@ -158,7 +158,7 @@ def _main_building(c):
     mb.box(x0, x1, yf - 0.6, yf - 0.4, L["wall_top"], L["glass_top"], lounge_glass)
     for i in range(int((x1 - x0) / 9.3) + 1):          # ガラスの縦の柱(写真 p01 で約 9.3 m おき)
         x = x0 + 0.3 + i * (x1 - x0 - 0.6) / int((x1 - x0) / 9.3)
-        mb.box(x - 0.25, x + 0.25, yf - 0.5, yf - 0.1, L["wall_top"], L["glass_top"], white)
+        mb.box(x - 0.45, x + 0.45, yf - 0.5, yf - 0.1, L["wall_top"], L["glass_top"], white)
     mb.box(x0, x1, yf - 0.4, yf, L["glass_top"], L["band_top"], dark)
     mb.box(x0, x1, yb, yf - 0.6, zprev, L["band_top"], conc)
     # 妻壁: 地面から上段の床までは白い壁(下段の上端より後ろ)

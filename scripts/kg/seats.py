@@ -143,17 +143,21 @@ def seat_points(name):
     return pts
 
 
+MEDIA_X = 20.0     # メイン上段の中央 X ±20 m は白い机の記者席(写真 p01 の右寄り、2025 年の写真)。幅は写真の比から(±3 m)
+
+
 def _upper_points():
     """メイン上段の白い席(世界座標)。"""
     sc = config.load()["seats"]
     U = config.load()["main_building"]["upper"]
     pts = []
+    rng = random.Random(11)
     for (y0, y1, z) in stands.upper_treads()[1:]:
         x = U["x0"] + sc["edge_w"]
         k = 0
         while x < U["x1"] - sc["edge_w"]:
-            if abs(((x - U["x0"]) % 18.7) - 9.35) > 0.6:     # 縦通路 約 18.7 m おき(推定)
-                pts.append((x, y0 - 0.45, z, "white"))
+            if abs(((x - U["x0"]) % 18.7) - 9.35) > 0.6 and abs(x) > MEDIA_X:     # 縦通路 約 18.7 m おき(推定)。中央は記者席の机
+                pts.append((x, y0 - 0.45, z, "white" if rng.random() < 0.72 else "blue"))
             x += sc["pitch"]
             k += 1
     return pts
@@ -190,3 +194,10 @@ def build():
             c.objects.link(child)
             child.parent = ob
     print("[seats] 合計 %d 席(公式 約 24,000、コトブキ 23,706)" % total)
+    # 記者席の白い机(段ごとに 1 本の長い机と、その後ろの白い席)
+    from .util import MB
+    mb = MB()
+    for (y0, y1, z) in stands.upper_treads()[1:]:
+        mb.box(-MEDIA_X, MEDIA_X, y0 - 0.35, y0 - 0.05, z + 0.72, z + 0.78, M.get("white_paint"))
+        mb.box(-MEDIA_X, MEDIA_X, y0 - 0.33, y0 - 0.07, z + 0.1, z + 0.72, M.get("white_paint"))
+    mb.build("media_desks", c)
