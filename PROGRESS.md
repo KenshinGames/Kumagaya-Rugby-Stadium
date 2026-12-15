@@ -25,4 +25,4 @@ blender -b build/kumagaya.blend -P scripts/compare.py -- --blend   # docs/compar
 
 ## 次にやること
 
-docs/remaining.md の違いを大きい順に直す。一周の動画(`ORBIT_ARGS="--frames 0,225,450,675" ./run.sh video` で試してから)。GitHub のリポジトリは未作成(本人に確認中)。
+docs/remaining.md の違いを大きい順に直す。一周の動画(`ORBIT_ARGS="--frames 0,225,450,675" ./run.sh video` で試してから)。GitHub: https://github.com/KenshinGames/Kumagaya-Rugby-Stadium(公開)。
