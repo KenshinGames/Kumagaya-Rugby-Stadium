@@ -607,6 +607,7 @@ _builders = {
     "roof_flat_b": _noisy("roof_flat_b", srgb(118, 122, 124), 0.9, scale=0.3, amount=0.15),
     "court": _noisy("court", srgb(150, 158, 128), 0.85, scale=0.5, amount=0.08),   # 砂入り人工芝(空中写真のコートの中は (168,174,158)〜(182,174,162) の色みの薄い灰緑・灰ベージュ)
     "paving_light": _noisy("paving_light", srgb(178, 174, 166), 0.9, scale=0.6, amount=0.10),
+    "paving_red": _noisy("paving_red", srgb(122, 78, 66), 0.9, scale=0.6, amount=0.10),   # 西の道路ぞいの赤茶の帯(空中写真)
     "brick_wall": _noisy("brick_wall", srgb(150, 86, 66), 0.9, scale=0.8, amount=0.15),
     "ground_far": _noisy("ground_far", srgb(104, 110, 102), 0.95, scale=0.004, amount=0.2),
     "turf2": _noisy("turf2", srgb(84, 106, 56), 0.95, scale=0.06, amount=0.32),   # 練習場の芝(空中写真では冬の枯れ色。季節を夏に合わせ、すり切れた緑)

@@ -180,12 +180,14 @@ def _main_back(c):
     text_obj("sign_main_en", "Kumagaya Rugby Stadium", 0.95, grey, c, (xs + 0.5, yo - 0.08, zt - 4.3), n, align="LEFT", extrude=0.03)
 
 
-WB = dict(band_h=3.0, band_t=0.8, conc_z=3.2, conc_t=0.5, col_w=1.8, col_d=2.2, col_set=3.5, bay=19.0 / 3,
-          wall_y=63.0, ground_y=66.5, pillar_out=5.5, pillar_h=5.0)
-# バックスタンドの裏(写真 Kumagayarugby-06、Waka77、パブリックドメイン)の寸法。
-# 柱の間隔は縦通路のブロックと同じ 6.33 m(出入口 19 m おきの 3 分の 1)。写真の柱の並びの消失点で解いたカメラの距離(約 24 m)が、
-# 帯の高さ(上端は最上段 + 1.1 m、写真 08)から出る距離と合うのはこの間隔のとき(9.5 m では 35 m になり、帯が写真より低く見えた)。
-# 外の通路の腰壁の上端 4.3 m(床 3.2 m)と W8 の札の高さ 5.6 m も同じカメラから(±0.4 m)。ほかは写真の比からの推定
+WB = dict(band_h=3.0, band_t=0.8, conc_z=4.6, conc_t=0.5, col_w=1.8, col_d=2.2, col_set=3.5, bay=19.0 / 2,
+          wall_y=63.0, ground_y=66.5, pillar_out=4.7, pillar_x0=-36.6, pillar_dx=5.4, pillar_h=5.0)
+# バックスタンドの裏(写真 Kumagayarugby-06、Waka77、パブリックドメイン)の寸法。4 回目に写真 06 のカメラを解き直した:
+# 焦点距離 28 mm(Exif)で、記者席の屋根の角 2 つ(PLATEAU)と柱の根元 4 本から。柱の間隔は 9.5 m(出入口 19 m おきの半分)で
+# 4 画素(6.33 m では 22 画素)。カメラは (−67.8, 106.6)、石の柱の横の人の背丈(1.6 m で 43 画素、約 35 m 先)とも合う。
+# このカメラから: 外の通路の床 4.6 m(腰壁の上端と W8 の札の高さ、写真の地面から ±0.4 m)、石の柱は約 5.4 m おきで帯の 4.7 m 外、
+# 帯の上端は写真の地面から 19〜20 m。標高(国土地理院 1 m)では外の歩道 26.0 m・グラウンド 27.5 m で、外は 1.5 m 低い。
+# 模型の地面は平ら(グラウンドと同じ 0)なので、帯と段はグラウンドから、通路・階段・石の柱は外の地面から測った高さで置いた
 
 
 def _west_outline(x):
@@ -215,7 +217,7 @@ def _west_back(c):
     conc = M.get("concrete_light")
     soff = M.get("concrete")
     mb = MB()
-    a, b = layout.u_range(st, dE)
+    a, b = layout.u_range(st, 31.7)                # 帯の両端(上段の後ろの斜めの線の端)
     # 上段の裏(段々の面): 上段の各段の踏み面の 0.45 m 下。横通路(Y 61.5)から最上段まで
     up = [t for t in T if t["seg"] >= 3]
     for t in up:
@@ -227,12 +229,24 @@ def _west_back(c):
         y = Y0 + t1["d0"]
         aa, bb = layout.u_range(st, t1["d0"])
         mb.face(((aa, y, t0["z"] - 0.45), (bb, y, t0["z"] - 0.45), (bb, y, t1["z"] - 0.45), (aa, y, t1["z"] - 0.45)), soff)
-    # 最上段の後ろから帯までの平らな通路(上面と下面)と帯。弧を 3 m ごとの折れ線で
+    # 段は帯の内側の弧で切れる(上の段ほど短い)。各 X で、いちばん後ろの段の後ろから帯までのすき間を、その段の高さの床で埋める
+    def back(x):
+        d = dE
+        while d > 0.0:
+            u0_, u1_ = layout.u_range(st, d)
+            if u0_ - 1e-6 <= x <= u1_ + 1e-6:
+                break
+            d -= 0.05
+        tz = [t for t in T if t["d0"] - 1e-6 <= d <= t["d1"] + 1e-6]
+        return Y0 + d, (tz[-1]["z"] if tz else zE)
     xs = [a + (b - a) * i / int((b - a) / 3.0) for i in range(int((b - a) / 3.0) + 1)]
     for x0, x1 in zip(xs, xs[1:]):
         yo0, yo1 = _west_outline(x0), _west_outline(x1)
-        mb.face(((x0, yE, zE), (x1, yE, zE), (x1, yo1 - WB["band_t"], zE), (x0, yo0 - WB["band_t"], zE)), conc)
-        mb.face(((x0, yE, zE - 0.45), (x0, yo0 - WB["band_t"], zb), (x1, yo1 - WB["band_t"], zb), (x1, yE, zE - 0.45)), soff)
+        (yb0, z0), (yb1, z1) = back(x0), back(x1)
+        yi0, yi1 = yo0 - WB["band_t"], yo1 - WB["band_t"]
+        if yi0 - yb0 > 0.05 or yi1 - yb1 > 0.05:
+            mb.face(((x0, yb0, z0), (x1, yb1, z1), (x1, max(yb1, yi1), z1), (x0, max(yb0, yi0), z0)), conc)
+            mb.face(((x0, yb0, z0 - 0.45), (x0, max(yb0, yi0), min(zb, z0 - 0.45)), (x1, max(yb1, yi1), min(zb, z1 - 0.45)), (x1, yb1, z1 - 0.45)), soff)
         # 帯: 外の面、上の面、内の面、下の面
         mb.face(((x0, yo0, zb), (x1, yo1, zb), (x1, yo1, ztop), (x0, yo0, ztop)), band)
         mb.face(((x0, yo0, ztop), (x1, yo1, ztop), (x1, yo1 - WB["band_t"], ztop), (x0, yo0 - WB["band_t"], ztop)), band)
@@ -241,7 +255,7 @@ def _west_back(c):
         mb.box(x0 - 0.02, x0 + 0.02, yo0, yo0 + 0.01, zb, ztop, M.get("joint_dark"), bottom=False)
     for x in (a, b):
         yo = _west_outline(x)
-        mb.box(x - 0.3, x + 0.3, yE, yo, zb, ztop, band)
+        mb.box(x - 0.3, x + 0.3, min(back(x)[0], yo - 1.0), yo, zb, ztop, band)
     # 奥の壁(横通路の下): 地面から上段の裏まで。外の通路の階は出入口の暗い口、1 階はガラスの店と壁
     zw = [t for t in T if Y0 + t["d0"] <= WB["wall_y"] < Y0 + t["d1"]]
     zwt = (zw[0]["z"] - 0.45) if zw else 7.5
@@ -267,7 +281,8 @@ def _west_back(c):
         mb.face(((x0, WB["wall_y"], z1), (x1, WB["wall_y"], z1), (x1, yo1, z1), (x0, yo0, z1)), M.get("paving_light"))
         mb.face(((x0, WB["wall_y"], z0), (x0, yo0, z0), (x1, yo1, z0), (x1, WB["wall_y"], z0)), soff)
         mb.face(((x0, yo0, z0), (x1, yo1, z0), (x1, yo1, z1), (x0, yo0, z1)), conc)
-        cut = [(max(x0, GS["up_x0"]), min(x1, GS["up_x1"]))] if x0 < GS["up_x1"] and x1 > GS["up_x0"] else []
+        gx0, gx1 = GS["up_x0"] - GS["top"], GS["up_x0"]           # 上の踊り場から通路へ入る所
+        cut = [(max(x0, gx0), min(x1, gx1))] if x0 < gx1 and x1 > gx0 else []
         for (p0, p1) in _gaps(x0, x1, cut):
             q0, q1 = _west_outline(p0) - 1.5, _west_outline(p1) - 1.5
             mb.face(((p0, q0, z1), (p1, q1, z1), (p1, q1, z1 + 1.0), (p0, q0, z1 + 1.0)), conc)
@@ -298,10 +313,12 @@ def _west_back(c):
         text_obj("gate_t_" + g, "GATE", 0.16, M.get("text_dark"), c, (x, yc, zg + 0.62), (0.0, 1.0, 0.0), extrude=0.005)
         text_obj("gate_" + g, g, 0.62, M.get("text_dark"), c, (x, yc, zg), (0.0, 1.0, 0.0), extrude=0.01)
         text_obj("gate_a_" + g, "→" if x < 0 else "←", 0.3, M.get("text_dark"), c, (x, yc, zg - 0.6), (0.0, 1.0, 0.0), jp=True, extrude=0.005)
-    # ラグビーボールをのせた石の柱(前の歩道、出入口と柱の間ごと)
+    # ラグビーボールをのせた石の柱(前の歩道。写真 06 の 5 本の根元を解いたカメラで地面に戻すと X −36.6〜−58.1、約 5.4 m おき)。
+    # 写真に写らない所も同じ間隔で続くとした(推定)
     stone = M.get("stone_pink")
-    for x in cols:
-        xp = x + WB["bay"] / 2
+    k0 = int((a - WB["pillar_x0"]) / WB["pillar_dx"]) - 1
+    for k in range(k0, k0 + int((b - a) / WB["pillar_dx"]) + 3):
+        xp = WB["pillar_x0"] + WB["pillar_dx"] * k
         if not (a + 6 < xp < b - 6) or GS["x0"] - 3 < xp < GS["x1"] + 3:
             continue
         yp = _west_outline(xp) + WB["pillar_out"]
@@ -313,7 +330,7 @@ def _west_back(c):
         _ball(mb, (xp, yp, h + 0.14 + 0.2), 0.36, 0.24, M.get("stone_grey"))
     mb.build("west_back", c)
     # 帯の看板「熊谷ラグビー場 / Kumagaya Rugby Stadium」(写真 06: 記者席のすぐ南の帯)
-    xs_ = -27.0                                    # 写真 06 で W8 と記者席の間、W8 から帯にそって 4 割ほど(±2 m)
+    xs_ = -20.2                                    # 写真 06 の文字の中心を解いたカメラで帯に戻した(±1.5 m)
     yo = _west_outline(xs_) + 0.05
     sl = -12.0 * xs_ / (72.0 ** 2)                 # 弧の傾き dY/dX
     nrm = (-sl / math.hypot(1, sl), 1.0 / math.hypot(1, sl), 0.0)
@@ -342,22 +359,21 @@ def _ball(mb, cen, rl, rs, mat, n=12, m=8):
             mb.face((rings[j][i], rings[j][i2], rings[j + 1][i2], rings[j + 1][i]), mat)
 
 
-GS = dict(x0=-37.0, x1=-6.0, y_bot=88.5, rise1=0.15, run1=0.33, n1=11, land=0.9, up_x0=-37.0, up_x1=-31.0, n2=9)
-# バックスタンドの裏の大階段(写真 Kumagayarugby-06 の中ほど)。写真の柱の並び(9.5 m おき)の消失点と W8 の柱から、
-# 撮った位置は (−58.0, 101.2)、向き −47°、見上げ 14°。そこから柱の線の上で、上の段が外の通路に着く所は X −37〜−31、
-# 下の段の北の端は X 約 −6(手すり 12 本ほど、約 2.6 m おきとも合う)。前の線 Y 88.5 は写真の下の段の根元(地平線からの角度)から(±1.5 m)。
-# 西から東(スタンドの方)へ上る。下の広い段 → 踊り場(2.1 m)→ 南の端の狭い段 → 外の通路(4.2 m)
+GS = dict(x0=-31.5, x1=-0.5, y_bot=88.5, rise1=0.15, run1=0.33, n1=11, land=0.9, up_x0=-33.3, up_x1=-26.0, top=2.0)
+# バックスタンドの裏の大階段(写真 Kumagayarugby-06 の左)。4 回目に解き直したカメラで、Y のわかっている線に当てて X を読んだ:
+# 下の広い段の南の端の壁は X −31.5(段の前の線 Y 88.5 の上)、上の狭い段は踊り場(X 約 −26、高さ 1.3〜1.7 m)から
+# 外の通路の縁(Y 81.7)の X −33.3 まで、帯の下を南へ上る。下の段の北の端は写真の外(X 0 より北)で、幅 31 m は前と同じとした(推定)
 
 
 def _west_end_stairs(c):
     """バックスタンドの裏の南北の端の階段(空中写真: 南は X −64〜−79・Y 76〜86 の明るい斜めの形と北の端の影、北は X 70〜80 の暗い形)。
-    端から中央へ向かって上り、外の通路(3.2 m)に着く。幅 7 m、途中に踊り場。段の寸法と側壁は推定(位置は ±2 m)"""
+    端から中央へ向かって上り、外の通路(4.6 m)に着く。幅 7 m、途中に踊り場。段の寸法と側壁は推定(位置は ±2 m)"""
     pav = M.get("paving_light")
     wall = M.get("concrete_light")
     alu = M.get("aluminium")
     zc = WB["conc_z"]
     mb = MB()
-    n = 20
+    n = int(round(zc / 0.16))
     rise, run, land = zc / n, 0.33, 1.6
     for sg, x_bot in ((1, -79.5), (-1, 79.5)):           # sg: 上る向き(+1 = 北へ)
         y0, y1 = 78.3, 85.3
@@ -419,41 +435,47 @@ def _west_grand_stair(c):
     wall = M.get("concrete_light")
     alu = M.get("aluminium")
     mb = MB()
-    zl = g["n1"] * g["rise1"]                      # 踊り場の高さ 2.1
+    zl = g["n1"] * g["rise1"]                      # 踊り場の高さ 1.65
     y_land0 = g["y_bot"] - g["n1"] * g["run1"]     # 下の段の上の端
-    y_land1 = y_land0 - g["land"]                  # 踊り場の東の端(上の段の始まり)
+    y_land1 = y_land0 - g["land"]                  # 踊り場の東の端
     zc = WB["conc_z"]
-    rise2 = (zc - zl) / g["n2"]
-    yb = _west_outline(g["up_x1"]) - 1.5           # 外の通路の縁
-    run2 = (y_land1 - yb) / g["n2"]
-    # 下の広い段
+    yw = _west_outline(g["up_x0"]) - 1.5           # 外の通路の縁(腰壁の線)
+    # 下の広い段(西から東へ上る)と踊り場(東は外の通路の縁まで。腰壁の下)
     for k in range(g["n1"]):
         y1 = g["y_bot"] - k * g["run1"]
         mb.box(g["x0"], g["x1"], y1 - g["run1"], y1, 0.0, (k + 1) * g["rise1"], pav)
-    # 踊り場: 南は上の段の始まりまで、北は外の通路の縁(腰壁の下)まで
     mb.box(g["x0"], g["x1"], y_land1, y_land0, 0.0, zl, pav)
     mb.box(g["up_x1"], g["x1"], _west_outline(g["x1"]) - 1.5, y_land1, 0.0, zl, pav)
-    # 上の狭い段(下は空いていて、斜めの床の裏が見える)
-    prof = []
-    for k in range(g["n2"]):
-        y1 = y_land1 - k * run2
+    # 上の狭い段: 踊り場の南の端(X up_x1)から南へ、外の通路の高さまで。幅は踊り場の東の端から通路の縁まで(下は空いて斜めの裏が見える)
+    ya, yb = yw, y_land1
+    n2 = int(round((zc - zl) / 0.15))
+    rise2, run2 = (zc - zl) / n2, (g["up_x1"] - g["up_x0"]) / n2
+    prof = [(g["up_x1"], zl)]
+    for k in range(n2):
+        x1 = g["up_x1"] - k * run2
         z0 = zl + k * rise2
-        mb.box(g["up_x0"], g["up_x1"], y1 - run2, y1, max(0.0, z0 - 0.35), z0 + rise2, pav)
-        prof.append((y1, z0))
-    prof.append((yb, zc))
-    mb.face(((g["up_x0"], y_land1, zl - 0.35), (g["up_x1"], y_land1, zl - 0.35), (g["up_x1"], yb, zc - 0.5), (g["up_x0"], yb, zc - 0.5)), M.get("concrete"))
-    # 側壁(南: 下の段から上の段まで続く白い壁。北: 下の段だけ)。上端は段の 0.9 m 上
-    def side(x, pts, t, zbot):
-        for (ya, za), (yb_, zb_) in zip(pts, pts[1:]):
+        mb.box(x1 - run2, x1, ya, yb, max(0.0, z0 - 0.35), z0 + rise2, pav)
+        prof.append((x1 - run2, z0 + rise2))
+    xt = g["up_x0"] - g["top"]                     # 上の踊り場(通路へ入る)
+    mb.box(xt, g["up_x0"], ya - 0.6, yb, zc - 0.35, zc, pav)
+    mb.face(((g["up_x1"], ya, zl - 0.35), (g["up_x1"], yb, zl - 0.35), (g["up_x0"], yb, zc - 0.35), (g["up_x0"], ya, zc - 0.35)), M.get("concrete"))
+    # 側壁(白、段の 0.9 m 上が上端): 下の段の南の端(X x0)と、上の段の外側(Y yb、踊り場の上から上の踊り場まで)。下の段の北の端
+    def side_x(x, t):                              # X 一定の壁(下の段の断面)
+        pts = [(g["y_bot"], 0.0), (y_land0, zl), (y_land1, zl)]
+        for (y0_, z0_), (y1_, z1_) in zip(pts, pts[1:]):
             for xx, flip in ((x, False), (x + t, True)):
-                q = ((xx, ya, zbot(ya)), (xx, yb_, zbot(yb_)), (xx, yb_, zb_ + 0.9), (xx, ya, za + 0.9))
+                q = ((xx, y0_, 0.0), (xx, y1_, 0.0), (xx, y1_, z1_ + 0.9), (xx, y0_, z0_ + 0.9))
                 mb.face(q[::-1] if flip else q, wall)
-            mb.face(((x, ya, za + 0.9), (x, yb_, zb_ + 0.9), (x + t, yb_, zb_ + 0.9), (x + t, ya, za + 0.9)), wall)
-    low = [(g["y_bot"], 0.0), (y_land0, zl), (y_land1, zl)]
-    side(g["x1"], low[:2] + [(y_land1, zl)], 0.3, lambda y: 0.0)
-    side(g["x0"] - 0.3, low, 0.3, lambda y: 0.0)
-    side(g["x0"] - 0.3, prof, 0.3, lambda y: max(0.0, zl - 0.35 + (y_land1 - y) / (y_land1 - yb) * (zc - 0.5 - zl + 0.35)))
-    mb.box(g["x0"] - 0.3, g["x0"], y_land1 - 0.3, y_land1, 0.0, zl, wall)
+            mb.face(((x, y0_, z0_ + 0.9), (x, y1_, z1_ + 0.9), (x + t, y1_, z1_ + 0.9), (x + t, y0_, z0_ + 0.9)), wall)
+    side_x(g["x1"], 0.3)
+    side_x(g["x0"] - 0.3, 0.3)
+    pts = prof + [(xt, zc)]
+    for (x0_, z0_), (x1_, z1_) in zip(pts, pts[1:]):   # 上の段の外の壁(踊り場より上だけ、下は柱のない斜めの裏)
+        lo0, lo1 = (zl if x0_ > g["x0"] else max(0.0, z0_ - 0.6)), (zl if x1_ > g["x0"] else max(0.0, z1_ - 0.6))
+        for yy, flip in ((yb, False), (yb + 0.3, True)):
+            q = ((x0_, yy, lo0), (x1_, yy, lo1), (x1_, yy, z1_ + 0.9), (x0_, yy, z0_ + 0.9))
+            mb.face(q[::-1] if flip else q, wall)
+        mb.face(((x0_, yb, z0_ + 0.9), (x1_, yb, z1_ + 0.9), (x1_, yb + 0.3, z1_ + 0.9), (x0_, yb + 0.3, z0_ + 0.9)), wall)
     # 手すり: 下の段に約 3 m おき、上の段に 3 本(写真 06)
     nr = int(round((g["x1"] - g["x0"]) / 3.0))
     for i in range(1, nr):
@@ -462,14 +484,12 @@ def _west_grand_stair(c):
         for y, z in ((g["y_bot"] - 0.3, g["rise1"]), (y_land0 + 0.3, zl)):
             mb.cyl((x, y, z), (x, y, z + 0.9), 0.025, alu, n=6)
         mb.cyl((x, (g["y_bot"] + y_land0) / 2, zl / 2), (x, (g["y_bot"] + y_land0) / 2, zl / 2 + 0.9), 0.025, alu, n=6)
-    for x in (g["up_x0"] + 0.25, (g["up_x0"] + g["up_x1"]) / 2, g["up_x1"] - 0.15):
-        mb.bar((x, y_land1, zl + 0.9), (x, yb, zc + 0.9), 0.04, 0.04, alu)
-        mb.cyl((x, y_land1 - 0.2, zl), (x, y_land1 - 0.2, zl + 0.9), 0.025, alu, n=6)
-    # 踊り場の東の縁(上の段の北)の手すり
-    mb.bar((g["up_x1"], y_land1 + 0.1, zl + 1.0), (g["x1"], y_land1 + 0.1, zl + 1.0), 0.04, 0.04, alu)
+    for y in (ya + 0.15, (ya + yb) / 2, yb - 0.15):
+        mb.bar((g["up_x1"], y, zl + 0.9), (g["up_x0"], y, zc + 0.9), 0.04, 0.04, alu)
+        mb.cyl((g["up_x1"] - 0.2, y, zl), (g["up_x1"] - 0.2, y, zl + 0.9), 0.025, alu, n=6)
     mb.build("west_grand_stair", c)
-    # 前の赤い植え込み: 写真 06 の手前の植え込み(南の丸い端 X −48、写真を解いたカメラから ±1.5 m)は北へ X −28 まで(空中写真の赤い帯の北の端)。
-    # その南は空中写真の細い赤い帯(X −52〜−100)。幅と高さは推定
+    # 前の赤い植え込み(写真 06 の手前、石の縁): 解き直したカメラで南の丸い端は X 約 −56、空中写真の赤い帯は X −53〜−31・Y 92.5〜97.5。
+    # その南に続く空中写真の細い赤い帯(Y 94〜96)は、写真 06 では道路で植え込みも色の舗装も見えないので作らない
     rb = MB()
     red = M.get("shrub_red")
     def bed(xa, xb, yc, hw, h):
@@ -480,8 +500,7 @@ def _west_grand_stair(c):
             for t0, t1 in zip(pts, pts[1:]):
                 rb.face(((xe, yc, h), (t0[0], t0[1], h), (t1[0], t1[1], h))[::(1 if sg > 0 else -1)], red)
                 rb.face(((t0[0], t0[1], 0.0), (t1[0], t1[1], 0.0), (t1[0], t1[1], h), (t0[0], t0[1], h))[::(1 if sg > 0 else -1)], red)
-    bed(-45.8, -30.0, 95.3, 2.2, 0.75)
-    bed(-98.0, -54.0, 95.0, 1.3, 0.6)
+    bed(-53.5, -26.0, 96.0, 3.0, 0.75)              # 空中写真の Y 92.5〜97.5 と、写真 06 の手前の縁(Y 99〜102)の間をとった
     rb.build("west_bed", c)
 
 
@@ -492,7 +511,7 @@ def _flagpoles(c):
     dE, zE = T[-1]["d1"], T[-1]["z"] + st["back_parapet"]
     P = config.load()["press_box"]
     mb = MB()
-    a, b = layout.u_range(st, dE)
+    a, b = -72.0, 72.0                     # 帯の弧の上
     for u in layout.aisle_us(st):
         if P["x0"] - 2 < u < P["x1"] + 2 or not (a + 1 < u < b - 1):
             continue

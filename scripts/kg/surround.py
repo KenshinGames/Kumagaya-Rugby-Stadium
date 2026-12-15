@@ -493,6 +493,8 @@ def tree_points(S):
             continue
         if NW_COURT[0] - 2 <= p[0] <= NW_COURT[1] + 2 and NW_COURT[2] - 2 <= p[1] <= NW_COURT[3] + 2:
             continue                      # 網のコートの中と縁(写真 149 に木はない)
+        if -72.0 <= p[0] <= -58.0 and 96.0 <= p[1] <= 108.0:
+            continue                      # バックスタンドの南西の道の角(写真 06 を撮った所。写真では道路と歩道で木はない)
         hit = False
         for q, (x0, x1, y0, y1) in zip(big, boxes):
             if x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and _inside(p[:2], q):

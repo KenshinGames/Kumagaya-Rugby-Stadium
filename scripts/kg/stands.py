@@ -76,6 +76,8 @@ def _end_walls(st, mb, ph):
     prof += [((t["d0"] + t["d1"]) / 2, t["z"] + END_WALL["above"]) for t in T]
     prof += [(dE, T[-1]["z"] + max(ph, END_WALL["above"]))]
     ds = sorted(set([p[0] for p in prof] + layout.breaks(st, 0.0, dE)))
+    dmax = st.get("end_wall_dmax", dE)             # 裏が帯の弧で切れるスタンドは、弧の部分に側壁を立てない(下は開いている)
+    ds = [d for d in ds if d <= dmax + 1e-6]
 
     def top(d):
         for (d0, z0), (d1, z1) in zip(prof, prof[1:]):
