@@ -144,30 +144,249 @@ def _main_back(c):
     text_obj("sign_main_en", "Kumagaya Rugby Stadium", 0.95, grey, c, (xs + 0.5, yo - 0.08, zt - 4.3), n, align="LEFT", extrude=0.03)
 
 
+WB = dict(band_h=3.0, band_t=0.8, conc_z=4.2, conc_t=0.5, col_w=1.8, col_d=2.2, col_set=3.5,
+          wall_y=63.0, ground_y=66.5, pillar_out=7.0, pillar_h=5.6)
+# バックスタンドの裏(写真 Kumagayarugby-06、Waka77、パブリックドメイン)の寸法。写真の比からの推定(±0.5〜1 m)
+
+
+def _west_outline(x):
+    """裏の外形(空中写真の弧): 中央 Y 84、X ±72 で Y 78。"""
+    ax = min(abs(x), 72.0)
+    return 84.0 - 6.0 * (ax / 72.0) ** 2
+
+
 def _west_back(c):
-    """バックスタンドの裏: 最上段の後ろの縁の帯と、段を支える斜めの梁(6.33 m おき)が地面の柱へ下りる。
-    梁の下端は空中写真の外形(Y 78〜84 の弧)。形は推定(写真が少ない)。"""
+    """バックスタンド(西)の裏。写真 Kumagayarugby-06(南西から北を見る)で読んだ形:
+    - 上の縁: 裏の弧(空中写真)にそう白い帯(高さ 約 3 m、板の目地)。帯の上に旗竿。最上段の後ろは帯までの平らな通路。
+    - 帯の下は外に開いていて、上段の裏の段々の面と、段を支える太い梁(柱ごと)が見える。
+    - 太い角柱(約 1.8 × 2.2 m)が帯から 3.5 m 内側に約 9.5 m おき。出入口の位置の柱に「GATE W8」などの札。
+    - 高さ 4.2 m に外の通路(白い腰壁と手すり)。その下の 1 階は奥の壁とガラスの店。
+    - 前の歩道に、ラグビーボールをのせた石の柱の列。南の端に通路へ上る広い階段(手すりが何本も)。
+    数(柱の間隔・石の柱の数)と高さは写真の比からの推定。"""
     st = layout.stand("west")
     T = layout.treads(st)
     dE, zE = T[-1]["d1"], T[-1]["z"]
-    yE = st["wall"] + dE
-    conc = M.get("concrete")
+    Y0 = st["wall"]
+    yE = Y0 + dE
+    ph = st.get("back_parapet", 0.0)
+    ztop = zE + ph
+    zb = ztop - WB["band_h"]
+    P = config.load()["press_box"]
+    band = M.get("band_white")
+    conc = M.get("concrete_light")
+    soff = M.get("concrete")
     mb = MB()
-
-    def outline(x):
-        ax = min(abs(x), 72.0)
-        return 84.0 - 6.0 * (ax / 72.0) ** 2
-
-    for u in layout.aisle_us(st):
-        a, b = layout.u_range(st, dE)
-        if not (a + 1 < u < b - 1):
-            continue
-        yo = outline(u)
-        mb.bar((u, yE - 0.3, zE - 0.5), (u, yo, 0.0), 0.7, 1.2, conc)
-        mb.box(u - 0.4, u + 0.4, yo - 0.4, yo + 0.4, 0.0, 2.8, conc)
     a, b = layout.u_range(st, dE)
-    mb.box(a, b, yE, yE + 0.5, zE - 1.6, zE + st["back_parapet"], M.get("concrete_light"))
+    # 上段の裏(段々の面): 上段の各段の踏み面の 0.45 m 下。横通路(Y 61.5)から最上段まで
+    up = [t for t in T if t["seg"] >= 3]
+    for t in up:
+        y0, y1, z = Y0 + t["d0"], Y0 + t["d1"], t["z"] - 0.45
+        aa, bb = layout.u_range(st, t["d0"])
+        mb.face(((aa, y0, z), (aa, y1, z), (bb, y1, z), (bb, y0, z)), soff)
+    for t0, t1 in zip(up, up[1:]):
+        y = Y0 + t1["d0"]
+        aa, bb = layout.u_range(st, t1["d0"])
+        mb.face(((aa, y, t0["z"] - 0.45), (bb, y, t0["z"] - 0.45), (bb, y, t1["z"] - 0.45), (aa, y, t1["z"] - 0.45)), soff)
+    # 最上段の後ろから帯までの平らな通路(上面と下面)と帯。弧を 3 m ごとの折れ線で
+    xs = [a + (b - a) * i / int((b - a) / 3.0) for i in range(int((b - a) / 3.0) + 1)]
+    for x0, x1 in zip(xs, xs[1:]):
+        yo0, yo1 = _west_outline(x0), _west_outline(x1)
+        mb.face(((x0, yE, zE), (x1, yE, zE), (x1, yo1 - WB["band_t"], zE), (x0, yo0 - WB["band_t"], zE)), conc)
+        mb.face(((x0, yE, zE - 0.45), (x0, yo0 - WB["band_t"], zb), (x1, yo1 - WB["band_t"], zb), (x1, yE, zE - 0.45)), soff)
+        # 帯: 外の面、上の面、内の面、下の面
+        mb.face(((x0, yo0, zb), (x1, yo1, zb), (x1, yo1, ztop), (x0, yo0, ztop)), band)
+        mb.face(((x0, yo0, ztop), (x1, yo1, ztop), (x1, yo1 - WB["band_t"], ztop), (x0, yo0 - WB["band_t"], ztop)), band)
+        mb.face(((x0, yo0 - WB["band_t"], zb), (x0, yo0 - WB["band_t"], ztop), (x1, yo1 - WB["band_t"], ztop), (x1, yo1 - WB["band_t"], zb)), band)
+        mb.face(((x0, yo0, zb), (x0, yo0 - WB["band_t"], zb), (x1, yo1 - WB["band_t"], zb), (x1, yo1, zb)), band)
+        mb.box(x0 - 0.02, x0 + 0.02, yo0, yo0 + 0.01, zb, ztop, M.get("joint_dark"), bottom=False)
+    for x in (a, b):
+        yo = _west_outline(x)
+        mb.box(x - 0.3, x + 0.3, yE, yo, zb, ztop, band)
+    # 奥の壁(横通路の下): 地面から上段の裏まで。外の通路の階は出入口の暗い口、1 階はガラスの店と壁
+    zw = [t for t in T if Y0 + t["d0"] <= WB["wall_y"] < Y0 + t["d1"]]
+    zwt = (zw[0]["z"] - 0.45) if zw else 7.5
+    aw, bw = layout.u_range(st, WB["wall_y"] - Y0)
+    mb.face(((aw, WB["wall_y"], WB["conc_z"]), (bw, WB["wall_y"], WB["conc_z"]), (bw, WB["wall_y"], zwt), (aw, WB["wall_y"], zwt)), M.get("wall_grey"))
+    ag, bg = layout.u_range(st, WB["ground_y"] - Y0)
+    mb.face(((ag, WB["ground_y"], 0.0), (bg, WB["ground_y"], 0.0), (bg, WB["ground_y"], WB["conc_z"] - WB["conc_t"]),
+             (ag, WB["ground_y"], WB["conc_z"] - WB["conc_t"])), conc)
+    vx = st["voms"][0]["us"]
+    for k, x in enumerate(vx):
+        mb.box(x - 1.6, x + 1.6, WB["wall_y"], WB["wall_y"] + 0.06, WB["conc_z"], WB["conc_z"] + 2.8, M.get("black"))
+        for dx in (-7.0, 7.0):      # 1 階の店のガラス(写真の右下)
+            mb.box(x + dx - 3.2, x + dx + 3.2, WB["ground_y"] + 0.0, WB["ground_y"] + 0.06, 0.3, 3.2, M.get("glass_dark"))
+        mb.box(x - 2.2, x + 2.2, WB["ground_y"], WB["ground_y"] + 0.05, 0.0, 3.3, M.get("black"))   # 1 階の通り抜けの口
+    # 外の通路: 床、外の縁の白い腰壁と手すり(弧より 1.5 m 内側まで)
+    for x0, x1 in zip(xs, xs[1:]):
+        yo0, yo1 = _west_outline(x0) - 1.5, _west_outline(x1) - 1.5
+        z0, z1 = WB["conc_z"] - WB["conc_t"], WB["conc_z"]
+        mb.face(((x0, WB["wall_y"], z1), (x1, WB["wall_y"], z1), (x1, yo1, z1), (x0, yo0, z1)), M.get("paving_light"))
+        mb.face(((x0, WB["wall_y"], z0), (x0, yo0, z0), (x1, yo1, z0), (x1, WB["wall_y"], z0)), soff)
+        mb.face(((x0, yo0, z0), (x1, yo1, z0), (x1, yo1, z1), (x0, yo0, z1)), conc)
+        cut = [(max(x0, GS["up_x0"]), min(x1, GS["up_x1"]))] if x0 < GS["up_x1"] and x1 > GS["up_x0"] else []
+        for (p0, p1) in _gaps(x0, x1, cut):
+            q0, q1 = _west_outline(p0) - 1.5, _west_outline(p1) - 1.5
+            mb.face(((p0, q0, z1), (p1, q1, z1), (p1, q1, z1 + 1.0), (p0, q0, z1 + 1.0)), conc)
+            mb.face(((p0, q0, z1 + 1.0), (p1, q1, z1 + 1.0), (p1, q1 - 0.25, z1 + 1.0), (p0, q0 - 0.25, z1 + 1.0)), conc)
+            mb.face(((p1, q1 - 0.25, z1), (p0, q0 - 0.25, z1), (p0, q0 - 0.25, z1 + 1.0), (p1, q1 - 0.25, z1 + 1.0)), conc)
+            mb.bar((p0, q0 - 0.12, z1 + 1.12), (p1, q1 - 0.12, z1 + 1.12), 0.045, 0.045, M.get("aluminium"))
+    # 柱(約 9.5 m おき、出入口の位置とその間)と、段を支える梁(柱の上から帯の下へ)
+    cols = sorted(set([round(x + dx, 3) for x in vx for dx in (0.0, 9.5)] + [round(vx[0] - 9.5, 3)]))
+    cols = [x for x in cols if a + 2 < x < b - 2]
+    heads = []
+    for x in cols:
+        yc = _west_outline(x) - WB["col_set"]
+        zc = _soffit_z(T, Y0, yc, zE)
+        zh = zc - 2.2                      # 柱の頭(ここから梁が開く。写真 06 の右)
+        heads.append((x, yc, zh))
+        mb.box(x - WB["col_w"] / 2, x + WB["col_w"] / 2, yc - WB["col_d"] / 2, yc + WB["col_d"] / 2, 0.0, zh, conc)
+        # 段の裏へ上る太い梁(奥の壁から柱の頭を通って帯まで)
+        mb.bar((x, WB["wall_y"], zwt - 0.6), (x, yc, zh + 0.4), 0.7, 1.2, conc)
+        mb.bar((x, yc, zh + 0.4), (x, _west_outline(x) - WB["band_t"], zb - 0.3), 0.7, 1.2, conc)
+        # V 字の 2 本: 柱の頭から、両隣の柱との中ほどの帯の下へ(推定)
+        for dx in (-4.75, 4.75):
+            xb = x + dx
+            mb.bar((x, yc + 0.6, zh + 0.2), (xb, _west_outline(xb) - WB["band_t"] - 0.2, zb - 0.2), 0.55, 0.8, conc)
+    for (x0, y0_, z0_), (x1, y1_, z1_) in zip(heads, heads[1:]):   # 柱の頭をつなぐ横の梁
+        mb.bar((x0, y0_, z0_ + 0.2), (x1, y1_, z1_ + 0.2), 0.7, 1.0, conc)
+    # 出入口の札(出入口の位置の柱の外の面、通路の床の上)
+    for x, g in zip(vx, st["gate_nos"]):
+        yc = _west_outline(x) - WB["col_set"] + WB["col_d"] / 2 + 0.03
+        zg = WB["conc_z"] + 3.0
+        text_obj("gate_t_" + g, "GATE", 0.16, M.get("text_dark"), c, (x, yc, zg + 0.62), (0.0, 1.0, 0.0), extrude=0.005)
+        text_obj("gate_" + g, g, 0.62, M.get("text_dark"), c, (x, yc, zg), (0.0, 1.0, 0.0), extrude=0.01)
+        text_obj("gate_a_" + g, "→" if x < 0 else "←", 0.3, M.get("text_dark"), c, (x, yc, zg - 0.6), (0.0, 1.0, 0.0), jp=True, extrude=0.005)
+    # ラグビーボールをのせた石の柱(前の歩道、出入口と柱の間ごと)
+    stone = M.get("stone_pink")
+    for x in cols:
+        xp = x + 4.75
+        if not (a + 6 < xp < b - 6) or GS["x0"] - 3 < xp < GS["x1"] + 3:
+            continue
+        yp = _west_outline(xp) + WB["pillar_out"]
+        h = WB["pillar_h"]
+        mb.box(xp - 0.42, xp + 0.42, yp - 0.42, yp + 0.42, 0.0, 0.45, stone)
+        mb.cyl((xp, yp, 0.45), (xp, yp, h), 0.24, stone, n=16, caps=True)
+        mb.cyl((xp, yp, h - 0.5), (xp, yp, h - 0.42), 0.27, stone, n=16, caps=True)
+        mb.cyl((xp, yp, h), (xp, yp, h + 0.14), 0.3, stone, n=16, caps=True)
+        _ball(mb, (xp, yp, h + 0.14 + 0.2), 0.36, 0.24, M.get("stone_grey"))
     mb.build("west_back", c)
+    # 帯の看板「熊谷ラグビー場 / Kumagaya Rugby Stadium」(写真 06: 記者席のすぐ南の帯)
+    xs_ = P["x0"] - 4.5
+    yo = _west_outline(xs_) + 0.05
+    sl = -12.0 * xs_ / (72.0 ** 2)                 # 弧の傾き dY/dX
+    nrm = (-sl / math.hypot(1, sl), 1.0 / math.hypot(1, sl), 0.0)
+    navy = M.get("text_navy")
+    text_obj("sign_back_jp", "熊谷ラグビー場", 0.95, navy, c, (xs_, yo, zb + 1.85), nrm, jp=True, extrude=0.04)
+    text_obj("sign_back_en", "Kumagaya Rugby Stadium", 0.42, navy, c, (xs_, yo, zb + 0.95), nrm, extrude=0.03)
+    _west_grand_stair(c)
+
+
+def _ball(mb, cen, rl, rs, mat, n=12, m=8):
+    """ラグビーボール(長い軸は X に 30 度傾ける)。"""
+    ca, sa = math.cos(math.radians(30)), math.sin(math.radians(30))
+    rings = []
+    for j in range(m + 1):
+        th = math.pi * j / m
+        ring = []
+        for i in range(n):
+            ph = 2 * math.pi * i / n
+            lx, ly, lz = rl * math.cos(th), rs * math.sin(th) * math.cos(ph), rs * math.sin(th) * math.sin(ph)
+            ring.append((cen[0] + lx * ca - lz * sa, cen[1] + ly, cen[2] + lx * sa + lz * ca))
+        rings.append(ring)
+    for j in range(m):
+        for i in range(n):
+            i2 = (i + 1) % n
+            mb.face((rings[j][i], rings[j][i2], rings[j + 1][i2], rings[j + 1][i]), mat)
+
+
+GS = dict(x0=-30.0, x1=12.0, y_bot=91.0, rise1=0.15, run1=0.33, n1=14, land=1.9, up_x0=-30.0, up_x1=-24.0, n2=14)
+# バックスタンドの裏の大階段(写真 Kumagayarugby-06 の中ほど)。写真の柱の並び(9.5 m おき)の消失点と W8 の柱から、
+# 撮った位置は (−63.6, 110.7)、向き −47°、見上げ 14°。そこから柱の線の上で、上の段が外の通路に着く所は X −30〜−24、
+# 下の段の北の端は X 約 +12(手すり 12 本ほど、約 3.5 m おきとも合う)。前の線 Y 91 と段の数は推定(±2 m)。
+# 西から東(スタンドの方)へ上る。下の広い段 → 踊り場(2.1 m)→ 南の端の狭い段 → 外の通路(4.2 m)
+
+
+def _gaps(x0, x1, cuts):
+    """[x0, x1] から cuts の区間を除いた区間の一覧。"""
+    out, cur = [], x0
+    for c0, c1 in sorted(cuts):
+        if c0 > cur:
+            out.append((cur, min(c0, x1)))
+        cur = max(cur, c1)
+    if cur < x1:
+        out.append((cur, x1))
+    return [(p, q) for p, q in out if q - p > 0.05]
+
+
+def _soffit_z(T, Y0, y, zE):
+    tz = [t for t in T if Y0 + t["d0"] <= y < Y0 + t["d1"]]
+    return (tz[0]["z"] - 0.45) if tz else zE - 0.45
+
+
+def _west_grand_stair(c):
+    g = GS
+    pav = M.get("paving_light")
+    wall = M.get("concrete_light")
+    alu = M.get("aluminium")
+    mb = MB()
+    zl = g["n1"] * g["rise1"]                      # 踊り場の高さ 2.1
+    y_land0 = g["y_bot"] - g["n1"] * g["run1"]     # 下の段の上の端
+    y_land1 = y_land0 - g["land"]                  # 踊り場の東の端(上の段の始まり)
+    zc = WB["conc_z"]
+    rise2 = (zc - zl) / g["n2"]
+    yb = _west_outline(g["up_x1"]) - 1.5           # 外の通路の縁
+    run2 = (y_land1 - yb) / g["n2"]
+    # 下の広い段
+    for k in range(g["n1"]):
+        y1 = g["y_bot"] - k * g["run1"]
+        mb.box(g["x0"], g["x1"], y1 - g["run1"], y1, 0.0, (k + 1) * g["rise1"], pav)
+    # 踊り場: 南は上の段の始まりまで、北は外の通路の縁(腰壁の下)まで
+    mb.box(g["x0"], g["x1"], y_land1, y_land0, 0.0, zl, pav)
+    mb.box(g["up_x1"], g["x1"], _west_outline(g["x1"]) - 1.5, y_land1, 0.0, zl, pav)
+    # 上の狭い段(下は空いていて、斜めの床の裏が見える)
+    prof = []
+    for k in range(g["n2"]):
+        y1 = y_land1 - k * run2
+        z0 = zl + k * rise2
+        mb.box(g["up_x0"], g["up_x1"], y1 - run2, y1, max(0.0, z0 - 0.35), z0 + rise2, pav)
+        prof.append((y1, z0))
+    prof.append((yb, zc))
+    mb.face(((g["up_x0"], y_land1, zl - 0.35), (g["up_x1"], y_land1, zl - 0.35), (g["up_x1"], yb, zc - 0.5), (g["up_x0"], yb, zc - 0.5)), M.get("concrete"))
+    # 側壁(南: 下の段から上の段まで続く白い壁。北: 下の段だけ)。上端は段の 0.9 m 上
+    def side(x, pts, t, zbot):
+        for (ya, za), (yb_, zb_) in zip(pts, pts[1:]):
+            for xx, flip in ((x, False), (x + t, True)):
+                q = ((xx, ya, zbot(ya)), (xx, yb_, zbot(yb_)), (xx, yb_, zb_ + 0.9), (xx, ya, za + 0.9))
+                mb.face(q[::-1] if flip else q, wall)
+            mb.face(((x, ya, za + 0.9), (x, yb_, zb_ + 0.9), (x + t, yb_, zb_ + 0.9), (x + t, ya, za + 0.9)), wall)
+    low = [(g["y_bot"], 0.0), (y_land0, zl), (y_land1, zl)]
+    side(g["x1"], low[:2] + [(y_land1, zl)], 0.3, lambda y: 0.0)
+    side(g["x0"] - 0.3, low, 0.3, lambda y: 0.0)
+    side(g["x0"] - 0.3, prof, 0.3, lambda y: max(0.0, zl - 0.35 + (y_land1 - y) / (y_land1 - yb) * (zc - 0.5 - zl + 0.35)))
+    mb.box(g["x0"] - 0.3, g["x0"], y_land1 - 0.3, y_land1, 0.0, zl, wall)
+    # 手すり: 下の段に約 3 m おき、上の段に 3 本(写真 06)
+    nr = int(round((g["x1"] - g["x0"]) / 3.0))
+    for i in range(1, nr):
+        x = g["x0"] + (g["x1"] - g["x0"]) * i / nr
+        mb.bar((x, g["y_bot"] - 0.2, 0.9 + 0.03), (x, y_land0 + 0.2, zl + 0.9 - 0.03), 0.04, 0.04, alu)
+        for y, z in ((g["y_bot"] - 0.3, g["rise1"]), (y_land0 + 0.3, zl)):
+            mb.cyl((x, y, z), (x, y, z + 0.9), 0.025, alu, n=6)
+        mb.cyl((x, (g["y_bot"] + y_land0) / 2, zl / 2), (x, (g["y_bot"] + y_land0) / 2, zl / 2 + 0.9), 0.025, alu, n=6)
+    for x in (g["up_x0"] + 0.25, (g["up_x0"] + g["up_x1"]) / 2, g["up_x1"] - 0.15):
+        mb.bar((x, y_land1, zl + 0.9), (x, yb, zc + 0.9), 0.04, 0.04, alu)
+        mb.cyl((x, y_land1 - 0.2, zl), (x, y_land1 - 0.2, zl + 0.9), 0.025, alu, n=6)
+    # 踊り場の東の縁(上の段の北)の手すり
+    mb.bar((g["up_x1"], y_land1 + 0.1, zl + 1.0), (g["x1"], y_land1 + 0.1, zl + 1.0), 0.04, 0.04, alu)
+    mb.build("west_grand_stair", c)
+    # 前の赤い植え込み(写真 06 の手前。空中写真の赤い帯の北の端)
+    rb = MB()
+    pts = [(-29.0 + 2.2 * math.cos(t), 96.0 + 2.2 * math.sin(t)) for t in [-math.pi / 2 + math.pi * k / 8 for k in range(9)]]
+    rb.box(-78.0, -29.0, 93.8, 98.2, 0.0, 0.15, M.get("stone_grey"))
+    rb.box(-78.0, -29.2, 94.0, 98.0, 0.15, 0.7, M.get("shrub_red"), bottom=False)
+    for t0, t1 in zip(pts, pts[1:]):
+        rb.face(((-29.0, 96.0, 0.7), (t0[0], t0[1], 0.7), (t1[0], t1[1], 0.7)), M.get("shrub_red"))
+        rb.face(((t0[0], t0[1], 0.0), (t1[0], t1[1], 0.0), (t1[0], t1[1], 0.7), (t0[0], t0[1], 0.7)), M.get("shrub_red"))
+    rb.build("west_bed", c)
 
 
 def _flagpoles(c):
@@ -181,7 +400,7 @@ def _flagpoles(c):
     for u in layout.aisle_us(st):
         if P["x0"] - 2 < u < P["x1"] + 2 or not (a + 1 < u < b - 1):
             continue
-        y = st["wall"] + dE + 0.25
+        y = _west_outline(u) - 0.4          # 帯の上(写真 06・08)
         mb.cyl((u, y, zE - 1.0), (u, y, zE + 8.0), 0.06, M.get("aluminium"), n=6)
     mb.build("flagpoles", c)
 

@@ -132,6 +132,10 @@ def seat_points(name):
         for v in V:
             if v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6:
                 cuts.append((v["u0"] - 0.35, v["u1"] + 0.35))
+        if name == "west":
+            P = config.load()["press_box"]
+            if st["wall"] + t["d1"] > P["y0"] - 0.2:          # 記者席の箱が上の段に食い込む所は席なし
+                cuts.append((P["x0"] - 0.3, P["x1"] + 0.3))
         f = (t["z"] - st["front_wall_h"]) / max(1e-6, zt - st["front_wall_h"])
         if name == "west":
             # 下段(seg 1)は青と紺だけ。上段(seg 4)は段の中の割合で、上の数段だけ白と水色(写真)

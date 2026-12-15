@@ -754,3 +754,8 @@ define("wall_grey", color=srgb(112, 116, 120), rough=0.8)                       
 define("door_red", color=srgb(178, 30, 34), rough=0.5)
 define("door_green", color=srgb(60, 160, 100), rough=0.5)
 define("door_blue", color=srgb(40, 110, 200), rough=0.5)
+
+define("stone_pink", color=srgb(176, 160, 150), rough=0.75)   # ラグビーボールの石の柱(写真 06 の淡い桃色の石)
+define("stone_grey", color=srgb(150, 150, 146), rough=0.8)    # 石の柱の上のボール、植え込みの縁石(写真 06)
+define("text_navy", color=srgb(24, 34, 62), rough=0.5)       # 帯の施設名の文字(写真 06 の濃い紺)
+define("shrub_red", color=srgb(92, 34, 30), rough=0.95)       # バックスタンドの裏の赤い葉の植え込み(写真 06、冬の暗い赤)
