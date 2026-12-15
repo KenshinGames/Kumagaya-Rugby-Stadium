@@ -7,7 +7,7 @@
 - 左右の側面は縦の細かい通気の格子(写真 1 は右の側面、写真 09 は左の側面が見える。前の面には帯はない)。
 - 上の縁に薄いふた。下の縁の中ほどに小さな器具。
 - 脚は丸い灰色の柱 2 本(直径 約 0.9 m、写真 09 で箱の幅との比)、箱の幅の約 20 %・80 % の位置。
-映し出す中身は架空(暗い地に施設名の白い文字と青い帯)。
+映し出す中身は試合中の得点表(写真 2・09 と同じ組み方)。チーム名・選手名・点は架空。
 """
 import math
 
@@ -52,15 +52,36 @@ def build():
     xl = -w / 2 + 0.3
     xc = xl + w * cf
     xr = w / 2 - 0.3
-    # 映像: 写真の映像装置は暗い地に明るい絵が光る。中身は架空(施設名と青い帯)
-    vid = M.emissive("screen_video", (0.010, 0.018, 0.045, 1.0), 1.0, 1.2)
-    mb.face(((xc + 0.1, -h / 2 + 0.3, 0.02), (xr, -h / 2 + 0.3, 0.02), (xr, h / 2 - 0.3, 0.02),
-             (xc + 0.1, h / 2 - 0.3, 0.02)), vid)
-    accent = M.emissive("screen_accent", (0.06, 0.32, 1.0, 1.0), 2.6, 3.2)
-    ya, yb2 = -h / 2 + 1.0, -h / 2 + 2.4
-    mb.face(((xc + 0.1, ya, 0.025), (xr, ya, 0.025), (xr, yb2 + 0.8, 0.025), (xc + 0.1, yb2, 0.025)), accent)
-    thin = M.emissive("screen_accent2", (0.35, 0.75, 1.0, 1.0), 2.6, 3.2)
-    mb.face(((xc + 0.1, yb2 + 0.25, 0.026), (xr, yb2 + 1.05, 0.026), (xr, yb2 + 1.3, 0.026), (xc + 0.1, yb2 + 0.5, 0.026)), thin)
+    # 映像: 試合中の得点表(写真 2・09 と同じ組み方)。チーム名・選手名・点は架空
+    vid = M.emissive("screen_video", (0.012, 0.012, 0.016, 1.0), 1.0, 1.2)
+    v0, v1, w0, w1 = xc + 0.1, xr, -h / 2 + 0.3, h / 2 - 0.3
+    mb.face(((v0, w0, 0.02), (v1, w0, 0.02), (v1, w1, 0.02), (v0, w1, 0.02)), vid)
+    VW, VH = v1 - v0, w1 - w0
+    U = lambda fx, fy: (v0 + VW * fx, w0 + VH * fy)
+    def panel(fx0, fy0, fx1, fy1, mat, z=0.024):
+        (x0, y0), (x1, y1) = U(fx0, fy0), U(fx1, fy1)
+        mb.face(((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)), mat)
+    cell = M.emissive("screen_cell", (0.075, 0.075, 0.08, 1.0), 1.0, 1.2)
+    red = M.emissive("screen_red", (0.75, 0.012, 0.02, 1.0), 0.9, 1.2)
+    green = M.emissive("screen_green", (0.02, 0.42, 0.06, 1.0), 0.9, 1.2)
+    title = M.emissive("screen_title", (0.05, 0.05, 0.07, 1.0), 1.0, 1.2)
+    panel(0.0, 0.925, 0.285, 1.0, red)
+    panel(0.715, 0.925, 1.0, 1.0, green)
+    panel(0.29, 0.925, 0.71, 1.0, title)
+    panel(0.29, 0.86, 0.71, 0.92, title)
+    for k in range(15):                                  # 選手の行の地(1 行ずつ暗い灰色)
+        fy1 = 0.905 - k * 0.058
+        for fx0, fx1 in ((0.0, 0.285), (0.715, 1.0)):
+            panel(fx0, fy1 - 0.052, fx1, fy1, cell, 0.022)
+    cols = (0.33, 0.405, 0.5, 0.595, 0.67)               # 後半・前半・項目・前半・後半
+    for r_ in range(5):                                  # T・G・PG・DG・Score の升
+        fy1 = 0.80 - r_ * 0.085
+        for fx in cols:
+            panel(fx - 0.034, fy1 - 0.072, fx + 0.034, fy1, title if fx == 0.5 else cell, 0.022)
+    for fx in (0.367, 0.633):                            # Total の大きい数字の赤い枠
+        panel(fx - 0.075, 0.07, fx + 0.075, 0.245, red, 0.022)
+        panel(fx - 0.068, 0.08, fx + 0.068, 0.235, cell, 0.023)
+    panel(0.46, 0.10, 0.54, 0.215, cell, 0.022)
     # 時計の板: 枠よりわずかに明るい灰色に細い升目(写真 2)
     mb.face(((xl, -h / 2 + 0.3, 0.012), (xc, -h / 2 + 0.3, 0.012), (xc, h / 2 - 0.3, 0.012), (xl, h / 2 - 0.3, 0.012)), M.get("screen_clock"))
     for i in range(1, 4):
@@ -92,10 +113,35 @@ def build():
     mb.bar((cx2 - r2 * 0.55, -0.1, 0.04), (cx2, -0.1, 0.04), 0.06, 0.02, lit)
     mb.build("screen_box", c)
     text_obj("screen_45", "45", 0.38, lit, c, xf @ Vector((cx2 - r2 * 1.25, 0.12, 0.05)), n)
-    text_obj("screen_time", "12:30", 0.62, lit, c, xf @ Vector((cx, -h / 2 + 0.95, 0.05)), n)
-    text_obj("screen_name", "KUMAGAYA RUGBY STADIUM", 0.8, lit, c,
-             xf @ Vector(((xc + xr) / 2, 0.9, 0.05)), n)
-    text_obj("screen_name_jp", "熊谷ラグビー場", 1.7, lit, c, xf @ Vector(((xc + xr) / 2, 2.7, 0.05)), n, jp=True)
+    text_obj("screen_time", "62:15", 0.62, lit, c, xf @ Vector((cx, -h / 2 + 0.95, 0.05)), n)
+    # 得点表の文字(架空)
+    def txt(name, body, size, fx, fy, align="CENTER", jp=True):
+        x, y = U(fx, fy)
+        text_obj("scr_" + name, body, size, lit, c, xf @ Vector((x, y, 0.05)), n, align=align, jp=jp)
+    txt("home", "サクラギ ホークス", 0.34, 0.1425, 0.9625)
+    txt("away", "アラカワ ブルーズ", 0.34, 0.8575, 0.9625)
+    txt("league", "ラグビー リーグ 2026", 0.30, 0.5, 0.9625)
+    txt("round", "第 5 節", 0.30, 0.5, 0.89)
+    home = ["佐藤 健", "鈴木 大輔", "高橋 翔", "田中 誠", "伊藤 亮", "渡辺 拓", "山本 悠", "中村 剛", "小林 蓮", "加藤 陸",
+            "吉田 颯", "山田 航", "佐々木 優", "山口 匠", "松本 隼"]
+    away = ["井上 聡", "木村 直", "林 大地", "清水 豊", "山崎 晃", "森 隆", "池田 誠", "橋本 敦", "阿部 光", "石川 遼",
+            "山下 駿", "中島 翼", "石井 歩", "小川 迅", "前田 輝"]
+    for k in range(15):
+        fy = 0.905 - k * 0.058 - 0.026
+        txt("h%d" % k, "%d %s" % (k + 1, home[k]), 0.31, 0.012, fy, "LEFT")
+        txt("a%d" % k, "%d %s" % (k + 1, away[k]), 0.31, 0.727, fy, "LEFT")
+    for fx, lab in zip(cols, ("2nd", "1st", "", "1st", "2nd")):
+        if lab:
+            txt("hd%.2f" % fx, lab, 0.26, fx, 0.835, jp=False)
+    rows = (("T", (1, 2), (1, 1)), ("G", (0, 2), (1, 1)), ("PG", (1, 0), (0, 1)), ("DG", (0, 0), (0, 0)), ("Score", (8, 14), (7, 10)))
+    for r_, (lab, hs, as_) in enumerate(rows):
+        fy = 0.80 - r_ * 0.085 - 0.036
+        txt("lab" + lab, lab, 0.3 if lab != "Score" else 0.24, 0.5, fy, jp=False)
+        for fx, v in zip(cols[:2] + cols[3:], hs + as_[::-1]):
+            txt("v%s%.2f" % (lab, fx), str(v), 0.34, fx, fy, jp=False)
+    txt("total", "Total", 0.28, 0.5, 0.157, jp=False)
+    txt("th", "22", 0.85, 0.367, 0.157, jp=False)
+    txt("ta", "17", 0.85, 0.633, 0.157, jp=False)
     # 脚(丸い灰色の柱。写真 3 枚とも斜めの支えは見えない)
     mb = MB()
     for (x, y) in S["legs"]:
