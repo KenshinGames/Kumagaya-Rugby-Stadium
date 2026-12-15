@@ -185,7 +185,8 @@ def _west_back(c):
     for t in up:
         y0, y1, z = Y0 + t["d0"], Y0 + t["d1"], t["z"] - 0.45
         aa, bb = layout.u_range(st, t["d0"])
-        mb.face(((aa, y0, z), (aa, y1, z), (bb, y1, z), (bb, y0, z)), soff)
+        a1, b1 = layout.u_range(st, t["d1"])           # 端の斜めの線にそって台形に(はみ出さない)
+        mb.face(((aa, y0, z), (a1, y1, z), (b1, y1, z), (bb, y0, z)), soff)
     for t0, t1 in zip(up, up[1:]):
         y = Y0 + t1["d0"]
         aa, bb = layout.u_range(st, t1["d0"])
@@ -254,6 +255,8 @@ def _west_back(c):
         mb.bar((x0, y0_, z0_ + 0.2), (x1, y1_, z1_ + 0.2), 0.7, 1.0, conc)
     # 出入口の札(出入口の位置の柱の外の面、通路の床の上)
     for x, g in zip(vx, st["gate_nos"]):
+        if not (a + 2 < x < b - 2):
+            continue                       # 柱のない端の出入口(W1・W10)には札を出さない(写真がない)
         yc = _west_outline(x) - WB["col_set"] + WB["col_d"] / 2 + 0.03
         zg = WB["conc_z"] + 2.4
         text_obj("gate_t_" + g, "GATE", 0.16, M.get("text_dark"), c, (x, yc, zg + 0.62), (0.0, 1.0, 0.0), extrude=0.005)
@@ -282,6 +285,7 @@ def _west_back(c):
     text_obj("sign_back_jp", "熊谷ラグビー場", 0.95, navy, c, (xs_, yo, zb + 1.85), nrm, jp=True, extrude=0.04)
     text_obj("sign_back_en", "Kumagaya Rugby Stadium", 0.42, navy, c, (xs_, yo, zb + 0.95), nrm, extrude=0.03)
     _west_grand_stair(c)
+    _west_end_stairs(c)
 
 
 def _ball(mb, cen, rl, rs, mat, n=12, m=8):
@@ -307,6 +311,53 @@ GS = dict(x0=-37.0, x1=-6.0, y_bot=88.5, rise1=0.15, run1=0.33, n1=11, land=0.9,
 # 撮った位置は (−58.0, 101.2)、向き −47°、見上げ 14°。そこから柱の線の上で、上の段が外の通路に着く所は X −37〜−31、
 # 下の段の北の端は X 約 −6(手すり 12 本ほど、約 2.6 m おきとも合う)。前の線 Y 88.5 は写真の下の段の根元(地平線からの角度)から(±1.5 m)。
 # 西から東(スタンドの方)へ上る。下の広い段 → 踊り場(2.1 m)→ 南の端の狭い段 → 外の通路(4.2 m)
+
+
+def _west_end_stairs(c):
+    """バックスタンドの裏の南北の端の階段(空中写真: 南は X −64〜−79・Y 76〜86 の明るい斜めの形と北の端の影、北は X 70〜80 の暗い形)。
+    端から中央へ向かって上り、外の通路(3.2 m)に着く。幅 7 m、途中に踊り場。段の寸法と側壁は推定(位置は ±2 m)"""
+    pav = M.get("paving_light")
+    wall = M.get("concrete_light")
+    alu = M.get("aluminium")
+    zc = WB["conc_z"]
+    mb = MB()
+    n = 20
+    rise, run, land = zc / n, 0.33, 1.6
+    for sg, x_bot in ((1, -79.5), (-1, 79.5)):           # sg: 上る向き(+1 = 北へ)
+        y0, y1 = 78.3, 85.3
+        x = x_bot
+        z = 0.0
+        prof = [(x, 0.0)]
+        for k in range(n):
+            if k == n // 2:
+                xa, xb = sorted((x, x + sg * land))
+                mb.box(xa, xb, y0, y1, 0.0, z, pav)
+                x += sg * land
+                prof.append((x, z))
+            xa, xb = sorted((x, x + sg * run))
+            mb.box(xa, xb, y0, y1, 0.0, z + rise, pav)
+            x += sg * run
+            z += rise
+            prof.append((x, z))
+        xt = x
+        xa, xb = sorted((xt, xt + sg * 4.0))           # 上の踊り場(外の通路へつながる)
+        mb.box(xa, xb, _west_outline(xt) - 1.5, y1, 0.0, zc, pav)
+        for yy in (y0 - 0.3, y1):                       # 側壁(段の 1.0 m 上が上端)
+            for pa, pb in zip(prof, prof[1:]):
+                q = ((pa[0], yy, 0.0), (pb[0], yy, 0.0), (pb[0], yy, pb[1] + 1.0), (pa[0], yy, pa[1] + 1.0))
+                mb.face(q if sg > 0 else q[::-1], wall)
+                q2 = tuple((v[0], v[1] + 0.3, v[2]) for v in q[::-1])
+                mb.face(q2 if sg > 0 else q2[::-1], wall)
+                tq = ((pa[0], yy, pa[1] + 1.0), (pb[0], yy, pb[1] + 1.0), (pb[0], yy + 0.3, pb[1] + 1.0), (pa[0], yy + 0.3, pa[1] + 1.0))
+                mb.face(tq if sg > 0 else tq[::-1], wall)
+        xa, xb = sorted((xt, xt + sg * 4.0))
+        mb.box(xa, xb, y1, y1 + 0.3, 0.0, zc + 1.1, wall)   # 上の踊り場の外の腰壁
+        for yy in ((y0 + y1) / 2,):                     # 中間の手すり
+            for pa, pb in zip(prof, prof[1:]):
+                mb.cyl((pa[0], yy, pa[1] + 0.85), (pb[0], yy, pb[1] + 0.85), 0.025, alu, n=6)
+            for pa in prof[::4]:
+                mb.cyl((pa[0], yy, pa[1]), (pa[0], yy, pa[1] + 0.85), 0.022, alu, n=6)
+    mb.build("west_end_stairs", c)
 
 
 def _gaps(x0, x1, cuts):
