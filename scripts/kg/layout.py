@@ -226,7 +226,7 @@ def voms(st):
                 side = [(u - vw / 2 - g - sw, u - vw / 2 - g), (u + vw / 2 + g, u + vw / 2 + g + sw)]
             out.append(dict(u0=u - vw / 2, u1=u + vw / 2, d0=flat["d1"], d1=rows[-1]["d1"],
                             zf=flat["z"], ztop=rows[-1]["z"] + rows[-1]["riser"] + 1.1,
-                            no=nos.pop(0) if nos else None, side=side))
+                            no=nos.pop(0) if nos else None, side=side, open_stair=v.get("open_stair", False)))
     return out
 
 

@@ -45,10 +45,7 @@ def _plaza(c):
     south = [(-112.0, 100.0), (-112.0, -96.0), (-149.0, -96.0), (-149.0, 40.0), (-147.0, 57.0),
              (-141.0, 71.0), (-130.0, 84.0), (-118.0, 95.0)]
     mb.face([(x, y, -0.089) for (x, y) in south[::-1]], M.get("asphalt"))
-    # 南の広場の赤い花の植え込み(空中写真の南の広場の赤茶の帯、写真 02 の赤い花)。位置は空中写真から。縁は低いコンクリート
-    for (x0, x1, y0, y1) in ((-108.0, -104.5, -30.0, 30.0), (-104.5, -92.0, 30.0, 33.0), (-104.5, -92.0, -33.0, -30.0)):
-        mb.box(x0, x1, y0, y1, 0.0, 0.3, M.get("concrete_light"))
-        mb.box(x0 + 0.15, x1 - 0.15, y0 + 0.15, y1 - 0.15, 0.3, 0.62, M.get("flowers_red"), bottom=False)
+    # 南の広場の赤い花の植え込みは、南スタンドの床の張り出しの縁(exterior._south_terrace)
     mb.build("plaza", c)
 
 
@@ -538,8 +535,14 @@ def _flagpoles(c):
 
 def _end_back(name, c):
     """北・南のスタンドの裏(写真 Kumagayarugby-02・03): 上の縁の角の丸い帯、帯を持ち上げる柱、屋根のある通路(広場より高い床)、
-    段の裏の斜めの面と梁、奥の灰色の壁と色の扉、鉄の階段、柱の出入口の番号。寸法は end_back(写真の比からの推定)。"""
-    E = config.load()["end_back"]
+    段の裏の面と梁、奥の灰色の壁と色の扉、鉄の階段、柱の出入口の番号。寸法は end_back。
+    南は写真 02 のカメラ(tools/cams/p02.json)で測った値(end_back.south)で作る: 柱はブロックの真ん中、段の裏は段なり、
+    鉄の階段は出入口の真下の踊り場から左右へ下りる形。北は写真がないので 1 回目の作りのまま(推定)。"""
+    E0 = config.load()["end_back"]
+    SO = E0.get(name, {})
+    E = dict(E0)
+    E.update(SO)
+    south = bool(SO)
     st = layout.stand(name)
     xf = layout.xf(name)
     T = layout.treads(st)
@@ -555,6 +558,7 @@ def _end_back(name, c):
     conc = M.get("concrete_light")
     soff = M.get("concrete")
     mb = MB(xf)
+    V = [v for v in layout.voms(st) if v.get("open_stair")]
 
     # 帯: 外の面、丸い下の縁(4 分の 1 円)、下の面、両端の回り込み
     mb.face(((bE, do, zb + r), (aE, do, zb + r), (aE, do, ztop), (bE, do, ztop)), band)
@@ -575,57 +579,105 @@ def _end_back(name, c):
         mb.box(u - 0.02, u + 0.02, do, do + 0.01, zb + r, ztop, joint, bottom=False)
     mb.box(aE, bE, do, do + 0.01, zb + E["band_h"] * 0.55 - 0.02, zb + E["band_h"] * 0.55 + 0.02, joint, bottom=False)
 
-    # 段の裏の斜めの面(通路の天井): 奥の壁の上から帯の下まで
     di = dE - E["room_set"]
     ti = [t for t in T if t["d0"] <= di < t["d1"]]
     zi = (ti[0]["z"] if ti else zE) - 0.6
-    mb.face(((aE + 0.3, di, zi), (bE - 0.3, di, zi), (bE - 0.3, dE - 0.3, zb), (aE + 0.3, dE - 0.3, zb)), soff)
-
-    # 柱と斜めの梁(縦通路の位置と両端)
-    us = sorted(set([aE + 1.0, bE - 1.0] + [u for u in layout.aisle_us(st) if aE + 3 < u < bE - 3]))
     cw, cd = E["col_w"] / 2, E["col_d"]
-    for u in us:
-        mb.box(u - cw, u + cw, dE - 0.4, dE - 0.4 + cd, hp, zb + 0.05, conc)
-        mb.bar((u, di, zi - 0.45), (u, dE - 0.4, zb - 0.45), 0.5, 0.9, conc)
+    if south:
+        us = list(E["col_us"])
+        # 段の裏(写真 02 の段なりの天井): 各段の下 0.5 m に水平の面、段の境に縦の面。出入口の溝の上は抜く
+        rows = [t for t in T if t["kind"] == "row" and t["d1"] > di]
+        prev = None
+        for t in rows:
+            da, db, zs = max(t["d0"], di), min(t["d1"], dE - 0.3), t["z"] - 0.5
+            if db <= da:
+                continue
+            cuts = [(v["u0"] - 0.2, v["u1"] + 0.2) for v in V if da < v["d1"] - 1e-6]
+            for (p0, p1) in layout.subtract(aE + 0.3, bE - 0.3, cuts):
+                mb.face(((p0, da, zs), (p1, da, zs), (p1, db, zs), (p0, db, zs)), soff)
+                if prev is not None:
+                    mb.face(((p0, da, prev), (p1, da, prev), (p1, da, zs), (p0, da, zs)), soff)
+            prev = zs
+        # 梁: 柱から奥の壁へ段なりに下りる(写真 02 の斜めの梁)
+        zr0 = (ti[0]["z"] if ti else zE) - 1.2
+        zr1 = zE - 1.2
+        for u in us:
+            mb.bar((u, di, zr0), (u, dE - 0.4, zr1), 0.5, 0.9, conc)
+            mb.box(u - cw, u + cw, dE - 0.4, dE + 0.6, zb, zr1, conc)
+            mb.box(u - cw, u + cw, dE - 0.4, dE - 0.4 + cd, hp, zb + 0.05, conc)
+    else:
+        # 段の裏の斜めの面(通路の天井): 奥の壁の上から帯の下まで
+        mb.face(((aE + 0.3, di, zi), (bE - 0.3, di, zi), (bE - 0.3, dE - 0.3, zb), (aE + 0.3, dE - 0.3, zb)), soff)
+        # 柱と斜めの梁(縦通路の位置と両端)
+        us = sorted(set([aE + 1.0, bE - 1.0] + [u for u in layout.aisle_us(st) if aE + 3 < u < bE - 3]))
+        for u in us:
+            mb.box(u - cw, u + cw, dE - 0.4, dE - 0.4 + cd, hp, zb + 0.05, conc)
+            mb.bar((u, di, zi - 0.45), (u, dE - 0.4, zb - 0.45), 0.5, 0.9, conc)
 
-    # 床(広場より高い)、前の縁、中ほどの広い階段
+    # 床(広場より高い)、前の縁、広い階段
     d0p, d1p = di, dE + E["podium_out"]
-    mb.box(aE + 0.3, bE - 0.3, d0p, d1p, 0.0, hp, M.get("paving_light"))
-    uc, sw = (aE + bE) / 2 + 6.0, 16.0
-    ns = 5
-    for k in range(ns):
-        dk = d1p + (ns - k) * 0.33
-        mb.box(uc - sw / 2, uc + sw / 2, d1p, dk, 0.0, hp * (k + 1) / ns, M.get("paving_light"))
+    pave = M.get("paving_light")
+    mb.box(aE + 0.3, bE - 0.3, d0p, d1p, 0.0, hp, pave)
+    ns = max(2, round(hp / 0.16))
+    if south:
+        _south_terrace(mb, E["terrace"], d1p, hp, ns, pave)
+    else:
+        uc, sw = (aE + bE) / 2 + 6.0, 16.0
+        s0, s1 = uc - sw / 2, uc + sw / 2
+        for k in range(ns):
+            dk = d1p + (ns - k) * 0.33
+            mb.box(s0, s1, d1p, dk, 0.0, hp * (k + 1) / ns, pave)
 
-    # 奥の壁(便所・売店の列)と色の扉、暗い口
+    # 奥の壁(便所・売店の列)と色の扉、暗い口。南は出入口の溝の下を開ける
     wallg = M.get("wall_grey")
-    mb.face(((bE - 1.0, di, hp), (aE + 1.0, di, hp), (aE + 1.0, di, E["room_h"]), (bE - 1.0, di, E["room_h"])), wallg)
-    mb.face(((bE - 1.0, di, E["room_h"]), (aE + 1.0, di, E["room_h"]), (aE + 1.0, di, zi), (bE - 1.0, di, zi)), soff)
-    L = bE - aE
-    for (f, mat, w) in ((0.22, "door_red", 2.4), (0.34, "door_green", 2.4), (0.86, "door_blue", 2.4),
-                        (0.10, "black", 3.0), (0.47, "glass_dark", 4.0), (0.58, "black", 3.0), (0.72, "grey_steel", 3.2)):
-        u = bE - f * L
-        mb.box(u - w / 2, u + w / 2, di + 0.02, di + 0.08, hp, hp + 2.6, M.get(mat))
+    gaps = [(v["u0"] - 0.2, v["u1"] + 0.2) for v in V]
+    zsi = zi if not south else (ti[0]["z"] - 0.5 if ti else zi)
+    for (p0, p1) in layout.subtract(aE + 1.0, bE - 1.0, gaps):
+        mb.face(((p1, di, hp), (p0, di, hp), (p0, di, E["room_h"]), (p1, di, E["room_h"])), wallg)
+        mb.face(((p1, di, E["room_h"]), (p0, di, E["room_h"]), (p0, di, zsi), (p1, di, zsi)), soff)
+    if south:
+        lightg = M.get("concrete_light")
+        for (u, w, mat) in E["doors"]:
+            mb.box(u - w / 2, u + w / 2, di + 0.02, di + 0.08, hp, hp + 2.2, M.get(mat))
+        g0, g1, gh = E["shop"]
+        mb.box(g0, g1, di + 0.02, di + 0.1, hp, hp + gh, M.get("glass_dark"))
+        for k in range(5):
+            u = g0 + (g1 - g0) * k / 4
+            mb.box(u - 0.04, u + 0.04, di + 0.1, di + 0.14, hp, hp + gh, M.get("aluminium"))
+        mb.box(g0, g1, di + 0.1, di + 0.14, hp + gh - 0.08, hp + gh, M.get("aluminium"))
+        # 壁の下半分は明るい灰色の帯(写真 02 の 2 色の板)
+        for (p0, p1) in layout.subtract(aE + 1.0, bE - 1.0, gaps + [(g0, g1)]):
+            mb.box(p0, p1, di, di + 0.02, hp, hp + 1.2, lightg, bottom=False)
+    else:
+        L = bE - aE
+        for (f, mat, w) in ((0.22, "door_red", 2.4), (0.34, "door_green", 2.4), (0.86, "door_blue", 2.4),
+                            (0.10, "black", 3.0), (0.47, "glass_dark", 4.0), (0.58, "black", 3.0), (0.72, "grey_steel", 3.2)):
+            u = bE - f * L
+            mb.box(u - w / 2, u + w / 2, di + 0.02, di + 0.08, hp, hp + 2.6, M.get(mat))
 
-    # 鉄の階段(2 か所、通路の中で u に沿って上る)。手すりつき
     steel = M.get("grey_steel")
-    for uf, sgn in ((0.30, 1), (0.80, -1)):
-        ua = bE - uf * L
-        ub = ua + sgn * 9.0
-        ds = dE - 4.2
-        mb.bar((ua, ds, hp + 0.15), (ub, ds, 5.4), 1.6, 0.3, steel)
-        for k in range(16):
-            t0 = k / 16
-            uk = ua + (ub - ua) * t0
-            zk = hp + (5.4 - hp) * t0
-            mb.box(min(uk, uk + sgn * 0.56), max(uk, uk + sgn * 0.56), ds - 0.8, ds + 0.8, zk + 0.1, zk + 0.16, steel)
-        for dy in (-0.8, 0.8):
-            mb.cyl((ua, ds + dy, hp + 1.1), (ub, ds + dy, 5.4 + 1.1), 0.03, steel, n=5)
-        mb.box(min(ub, ub + sgn * 2.4), max(ub, ub + sgn * 2.4), ds - 0.9, ds + 0.9, 5.25, 5.4, steel)
+    if south:
+        _south_stairs(mb, E, V, T, hp, di, M.get("stair_steel"))
+    else:
+        # 鉄の階段(2 か所、通路の中で u に沿って上る)。手すりつき
+        L = bE - aE
+        for uf, sgn in ((0.30, 1), (0.80, -1)):
+            ua = bE - uf * L
+            ub = ua + sgn * 9.0
+            ds = dE - 4.2
+            mb.bar((ua, ds, hp + 0.15), (ub, ds, 5.4), 1.6, 0.3, steel)
+            for k in range(16):
+                t0 = k / 16
+                uk = ua + (ub - ua) * t0
+                zk = hp + (5.4 - hp) * t0
+                mb.box(min(uk, uk + sgn * 0.56), max(uk, uk + sgn * 0.56), ds - 0.8, ds + 0.8, zk + 0.1, zk + 0.16, steel)
+            for dy in (-0.8, 0.8):
+                mb.cyl((ua, ds + dy, hp + 1.1), (ub, ds + dy, 5.4 + 1.1), 0.03, steel, n=5)
+            mb.box(min(ub, ub + sgn * 2.4), max(ub, ub + sgn * 2.4), ds - 0.9, ds + 0.9, 5.25, 5.4, steel)
     mb.build("end_back_" + name, c)
 
-    # 柱の出入口の番号(西から数えた柱の番号に。写真 02 で S2〜S6)
-    labels = E["labels"].get(name, [])
+    # 柱の出入口の番号(西から数えた柱の番号に。写真 02 で S2〜S5、S6 は角の柱)
+    labels = SO.get("labels") or E0["labels"].get(name, [])
     if labels:
         cols = sorted(us, key=lambda u: -(xf @ Vector((u, 0, 0))).y)      # 西(+Y)から
         nrm = xf.to_3x3() @ Vector((0, 1, 0))
@@ -634,6 +686,131 @@ def _end_back(name, c):
                 u = cols[k]
                 pos = xf @ Vector((u, dE - 0.4 + cd + 0.02, hp + 0.62 * (zb - hp)))
                 text_obj("gate_%s" % txt, txt, 0.55, M.get("text_dark"), c, pos, tuple(nrm), extrude=0.01)
+
+
+def _south_terrace(mb, R, d1p, hp, ns, pave):
+    """南の床の張り出し(国土地理院の空中写真、写真 02): 前の縁の細い花壇、真ん中の広い階段、両脇の花壇と下り坂。"""
+    u0, u1 = R["u"]
+    dF = R["d1"]
+    bw = R["bed_w"]
+    mb.box(u0, u1, d1p, dF, 0.0, hp, pave)
+    kerb, fl = M.get("concrete_light"), M.get("flowers_red")
+    s0, s1 = R["steps"]
+    for k in range(ns):
+        mb.box(s0, s1, dF, dF + (ns - k) * 0.3, 0.0, hp * (k + 1) / ns, M.get("white_paint"))
+    for (a, b) in layout.subtract(u0, u1, [(s0, s1)]):
+        mb.box(a, b, dF, dF + bw, 0.0, 0.3, kerb)
+        _flower_bed(mb, a + 0.1, b - 0.1, dF + 0.1, dF + bw - 0.1, 0.3, hp + 0.4, fl)     # 花は床より 0.4 m 高く茂る(写真 02)
+    for (a, b) in R["side_beds"]:
+        mb.box(a, b, d1p, dF + bw, 0.0, hp + 0.1, kerb)
+        _flower_bed(mb, a + 0.1, b - 0.1, d1p + 0.1, dF + bw - 0.1, hp + 0.1, hp + 0.4, fl)
+    # 両脇の下り坂: 床の高さから広場へ
+    dR = R["ramp_d1"]
+    for (a, b) in R["ramps"]:
+        mb.face(((a, d1p, hp), (b, d1p, hp), (b, dR, 0.0), (a, dR, 0.0)), pave)
+        for u in (a, b):
+            q = [(u, d1p, 0.0), (u, dR, 0.0), (u, d1p, hp)]
+            mb.face(q if u == b else q[::-1], pave)
+
+
+def _flower_bed(mb, u0, u1, d0, d1, z0, z1, fl, step=0.15):
+    """花壇: 上の面を細かい格子にして高さを波と乱数で揺らした、こんもりした茂み(写真 02 の赤い葉)。乱数の種は位置から(毎回同じ形)。"""
+    import random
+    rng = random.Random(int(abs(u0) * 100 + abs(d0) * 7))
+    nu, nd = max(1, int((u1 - u0) / step)), max(1, int((d1 - d0) / step))
+    U = [u0 + (u1 - u0) * i / nu for i in range(nu + 1)]
+    D = [d0 + (d1 - d0) * j / nd for j in range(nd + 1)]
+    H = [[z1 - 0.1 + 0.06 * math.sin(u * 5.3 + d * 2.1) + 0.05 * math.sin(u * 11.7 - d * 8.3) + rng.uniform(-0.05, 0.05)
+          for d in D] for u in U]
+    for i in range(nu):
+        for j in range(nd):
+            mb.face(((U[i], D[j], H[i][j]), (U[i + 1], D[j], H[i + 1][j]), (U[i + 1], D[j + 1], H[i + 1][j + 1]),
+                     (U[i], D[j + 1], H[i][j + 1])), fl)
+    for i in range(nu):                                     # 前後の縁
+        mb.face(((U[i], d0, z0), (U[i + 1], d0, z0), (U[i + 1], d0, H[i + 1][0]), (U[i], d0, H[i][0])), fl)
+        mb.face(((U[i + 1], d1, z0), (U[i], d1, z0), (U[i], d1, H[i][nd]), (U[i + 1], d1, H[i + 1][nd])), fl)
+    for j in range(nd):                                     # 左右の縁
+        mb.face(((u0, D[j + 1], z0), (u0, D[j], z0), (u0, D[j], H[0][j]), (u0, D[j + 1], H[0][j + 1])), fl)
+        mb.face(((u1, D[j], z0), (u1, D[j + 1], z0), (u1, D[j + 1], H[nu][j + 1]), (u1, D[j], H[nu][j])), fl)
+
+
+def _flight(mb, p0, p1, w, steel, rail=True):
+    """鉄の階段 1 本: p0 (下) から p1 (上) へ、幅 w。側桁 2 本、踏み板、両側の手すり(縦の格子)。局所座標。"""
+    dx, dy, dz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+    L = math.hypot(dx, dy)
+    tx, ty = dx / L, dy / L
+    nx, ny = -ty, tx
+    nst = max(2, round(dz / 0.18))
+    for sgn in (-1, 1):
+        o = (nx * sgn * w / 2, ny * sgn * w / 2)
+        a = (p0[0] + o[0], p0[1] + o[1], p0[2] - 0.15)
+        b = (p1[0] + o[0], p1[1] + o[1], p1[2] - 0.15)
+        mb.bar(a, b, 0.08, 0.45, steel)
+        if rail:
+            mb.cyl((a[0], a[1], a[2] + 1.25), (b[0], b[1], b[2] + 1.25), 0.03, steel, n=5)
+            nb = max(2, int(L / 0.12))
+            for j in range(nb + 1):
+                s = j / nb
+                q = (a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s)
+                mb.box(q[0] - 0.01, q[0] + 0.01, q[1] - 0.01, q[1] + 0.01, q[2] + 0.2, q[2] + 1.25, steel, bottom=False)
+    for k in range(nst):
+        s = (k + 0.5) / nst
+        cx, cy = p0[0] + dx * s, p0[1] + dy * s
+        z = p0[2] + dz * (k + 1) / nst
+        hl = L / nst / 2 + 0.02
+        pts = [(cx + tx * a + nx * b, cy + ty * a + ny * b) for (a, b) in ((-hl, -w / 2), (hl, -w / 2), (hl, w / 2), (-hl, w / 2))]
+        mb.face([(x, y, z) for (x, y) in pts], steel)
+        mb.face([(x, y, z - 0.05) for (x, y) in pts[::-1]], steel)
+
+
+def _south_stairs(mb, E, V, T, hp, di, steel):
+    """南の鉄の階段(写真 02): 出入口の真下の踊り場(1 本の丸い柱)から左右へ下りる 2 本(「へ」の字)と、
+    踊り場から裏の溝へ上る 1 本。溝の中(奥の壁より前)はコンクリートの段と床。"""
+    l0, l1 = E["land_d"]
+    dm = (l0 + l1) / 2
+    for s in E["stairs"]:
+        v = min(V, key=lambda v: abs((v["u0"] + v["u1"]) / 2 - s["vom_u"]))
+        uc, zl, run = s["vom_u"], s["z"], s["run"]
+        hw = (v["u1"] - v["u0"]) / 2 + 0.2
+        # 踊り場と柱
+        mb.box(uc - hw, uc + hw, l0, l1, zl - 0.25, zl, steel)
+        mb.cyl((uc, dm, 0.0), (uc, dm, zl - 0.25), 0.15, steel, n=10)
+        rail_c = M.get("grey_steel")
+        mb.cyl((uc - hw, l1, zl + 1.1), (uc + hw, l1, zl + 1.1), 0.03, rail_c, n=5)
+        for k in range(9):
+            u = uc - hw + 2 * hw * k / 8
+            mb.box(u - 0.012, u + 0.012, l1 - 0.012, l1 + 0.012, zl, zl + 1.1, rail_c, bottom=False)
+        # 左右へ下りる 2 本(踊り場の後ろ寄りの帯)
+        dw = 1.5
+        dc = l1 - dw / 2 - 0.1
+        _flight(mb, (uc + hw + run, dc, hp), (uc + hw, dc, zl), dw, steel)
+        _flight(mb, (uc - hw - run, dc, hp), (uc - hw, dc, zl), dw, steel)
+        # 裏の溝へ上る段: 踊り場の前の縁から出入口の床(横通路の高さ)まで
+        zf = v["zf"]
+        n = max(2, round((zf - zl) / 0.17))
+        dtop = l0 - n * 0.3
+        w = v["u1"] - v["u0"] - 0.1
+        dout = di                                     # 奥の壁より前はコンクリートの段
+        conc = M.get("concrete_light")
+        for k in range(n):
+            d1 = l0 - k * 0.3
+            d0 = d1 - 0.3
+            z = zl + (zf - zl) * (k + 1) / n
+            if d0 >= dout:
+                mb.box(uc - w / 2, uc + w / 2, d0, d1, z - 0.06, z, steel)
+            else:
+                mb.box(uc - w / 2, uc + w / 2, d0, d1, hp, z, conc)
+        mb.box(uc - w / 2, uc + w / 2, v["d0"], dtop, hp, zf, conc)
+        # 外の部分の側桁と手すり
+        for sg in (-1, 1):
+            u = uc + sg * w / 2
+            a = (u, l0, zl - 0.15)
+            b = (u, dout, zl + (zf - zl) * (l0 - dout) / (l0 - dtop) - 0.15)
+            mb.bar(a, b, 0.06, 0.32, steel)
+            mb.cyl((a[0], a[1], a[2] + 1.25), (b[0], b[1], b[2] + 1.25), 0.03, steel, n=5)
+            # 奥の壁から踊り場までの両脇の灰色の壁(写真 02 の踊り場の奥の箱)
+            x0, x1 = (u - 0.25, u - 0.05) if sg < 0 else (u + 0.05, u + 0.25)
+            mb.box(x0, x1, di, l0 - 0.6, hp, b[2] + 1.4, M.get("wall_grey"))
 
 
 def _obox(mb, a, t, n, ht, n0, n1, z0, z1, mat):
@@ -709,6 +886,10 @@ def _end_corner(name, c):
         s = 1.0 + i * (Ls - 2.0) / m
         a = (C[0] + tt[0] * s, C[1] + tt[1] * s)
         _obox(mb, a, tt, n, cw, -cd, 0.0, 0.0, zb + 0.05, conc)
+        lab = E.get(name, {}).get("corner_label") if isinstance(E.get(name), dict) else None
+        if lab and i == 0:
+            pos = xf @ Vector((a[0] + n[0] * 0.02, a[1] + n[1] * 0.02, 0.62 * zb))
+            text_obj("gate_%s" % lab, lab, 0.55, M.get("text_dark"), c, pos, tuple(xf.to_3x3() @ Vector((n[0], n[1], 0.0))), extrude=0.01)
     joint = M.get("joint_dark")
     for i in range(1, int(Ls / 3.6)):
         s = i * Ls / int(Ls / 3.6)

@@ -66,6 +66,16 @@ def _vom(mb, name, T, v):
     rows = [t for t in T if d0 - 1e-6 <= t["d0"] < d1 - 1e-6]
     nxt = [t for t in T if t["d0"] >= d1 - 1e-6]
     zn = nxt[0]["z"] if nxt else rows[-1]["z"] + rows[-1]["riser"]
+    if v.get("open_stair"):
+        # 南の上段の出入口(写真 02・空中写真): 段を切った溝が裏まで抜け、下から鉄の階段が上ってくる(床と階段は exterior._end_back)。
+        # 奥の壁と口はなく、溝の両脇の壁は床まで下ろす。後ろの列の前に手すり
+        for t in rows:
+            for (x0, x1) in ((u0 - 0.2, u0), (u1, u1 + 0.2)):
+                mb.box(x0, x1, t["d0"], t["d1"], 0.0, t["z"] + 0.9, wall)
+        for u in (u0 - 0.1, u1 + 0.1):
+            rail_line(mb, (u, d0 + 0.1, rows[0]["z"] + 0.9), (u, d1 - 0.1, rows[-1]["z"] + 0.9), h=0.5)
+        rail_u(mb, u0 - 0.2, u1 + 0.2, d1 - 0.1, zn, h=0.9)
+        return
     mb.face(((u0, d0, zf + 0.01), (u1, d0, zf + 0.01), (u1, d1 - 0.2, zb), (u0, d1 - 0.2, zb)), conc)
     hood = _hood(name)
     zr = zn + 0.9                      # 箱の屋根の高さ(後ろの列の手すりの高さ)
@@ -154,8 +164,11 @@ def build():
             for v in V:
                 if v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6:
                     lanes += [((s0, s1), (s0, s1)) for (s0, s1) in v.get("side", [])]
+            dk = st.get("deck")
             for (l0a, l1a), (l0b, l1b) in lanes:
                 um = (l0a + l1a) / 2
+                if dk and t["seg"] == 1 and dk["area_u"][0] < um < dk["area_u"][1]:
+                    continue
                 if any(v["u0"] - 0.3 < um < v["u1"] + 0.3 and v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6 for v in V):
                     continue
                 zl = t["z"] + 0.006

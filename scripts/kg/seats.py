@@ -191,8 +191,14 @@ def seat_points(name):
         if b - a < 2 * sc["edge_w"] + sc["pitch"]:
             continue
         cuts = [(a - 1, a + sc["edge_w"]), (b - sc["edge_w"], b + 1)]
+        dk = st.get("deck")
+        in_deck_seg = dk and t["seg"] == 1
         for u in A:
+            if in_deck_seg and dk["area_u"][0] < u < dk["area_u"][1]:
+                continue                     # 南の下段の真ん中の台の前後の席は縦通路で切れない(空中写真)
             cuts.append((u - sc["aisle_w"] / 2, u + sc["aisle_w"] / 2))
+        if dk and dk["d"][0] - 1e-6 <= t["d0"] < dk["d"][1] - 1e-6:
+            cuts.append((dk["area_u"][0], dk["area_u"][1]))
         for v in V:
             if v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6:
                 cuts.append((v["u0"] - 0.35, v["u1"] + 0.35))

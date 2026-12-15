@@ -653,6 +653,7 @@ define("line_yellow", color=srgb(214, 168, 52), rough=0.8)        # 道路の黄
 define("white_steel", color=srgb(228, 230, 230), rough=0.4, metal=0.0)
 define("grey_steel", color=srgb(140, 144, 148), rough=0.45, metal=0.6)
 define("dark_steel", color=srgb(38, 40, 44), rough=0.5, metal=0.3)
+define("stair_steel", color=srgb(96, 100, 106), rough=0.6, metal=0.2)   # 南の裏の鉄の階段(写真 02 の日陰で 70〜85)
 define("black", color=srgb(16, 16, 18), rough=0.6)
 define("pad_white", color=srgb(240, 240, 240), rough=0.55)
 define("pad_red", color=srgb(196, 30, 36), rough=0.55)
@@ -748,7 +749,7 @@ define("riser_blue", color=srgb(40, 110, 190), rough=0.6)
 # スタンドの外側(写真 Kumagayarugby-02・03、Facade_01)
 _builders.update({
     "asphalt": lambda: _noisy("asphalt", srgb(56, 58, 62), 0.92, scale=0.9, amount=0.12)(),             # 南と東の広場の黒いアスファルト(写真 02・03)
-    "flowers_red": lambda: _noisy("flowers_red", srgb(150, 22, 26), 0.95, scale=4.0, amount=0.35, bump=0.3)(),
+    "flowers_red": lambda: _noisy("flowers_red", srgb(84, 16, 22), 0.9, scale=18.0, amount=0.6, bump=1.0)(),   # 写真 02 の日なたで (112, 37, 40)
     "shrub_red": lambda: _noisy("shrub_red", srgb(70, 22, 22), 0.95, scale=3.0, amount=0.4, bump=0.5)(),   # バックスタンドの裏の赤い葉の植え込み(写真 06、冬の暗い赤)   # 植え込みの赤い花(写真 02・03)
     "band_white": lambda: _concrete("band_white", srgb(206, 208, 206), rough=0.7, bump=0.05, patch=0.06, streak=0.05)(),  # 北南の上の縁の帯
 })

@@ -75,7 +75,8 @@ def solve(cfg):
         if trial:
             p[:3] += rng.normal(0, 8, 3)
             p[3:5] += rng.normal(0, 0.08, 2)
-            p[6] *= math.exp(rng.normal(0, 0.25))
+            if not fix_lens:
+                p[6] *= math.exp(rng.normal(0, 0.25))
         lam = 1e-2
         for it in range(300):
             e = res(p)

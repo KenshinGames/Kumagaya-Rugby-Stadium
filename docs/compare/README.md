@@ -15,3 +15,4 @@ CC BY-SA の写真を含む比較画像は、同じ CC BY-SA 4.0 で公開する
 | [05_main_south_2025.jpg](05_main_south_2025.jpg) | [File:Kumagaya_Rugby_Stadium_16-Aug-2025.jpg](https://commons.wikimedia.org/wiki/File:Kumagaya_Rugby_Stadium_16-Aug-2025.jpg) | Kenkinau | CC BY-SA 4.0 |
 | [06_back_outside.jpg](06_back_outside.jpg) | [File:Kumagayarugby-06.JPG](https://commons.wikimedia.org/wiki/File:Kumagayarugby-06.JPG) | Waka77 | Public domain |
 | [07_main_back.jpg](07_main_back.jpg) | [File:KumagayaRugbyGround-B_03.jpg](https://commons.wikimedia.org/wiki/File:KumagayaRugbyGround-B_03.jpg) | Wakuna99 | CC BY-SA 4.0 |
+| [08_south_back.jpg](08_south_back.jpg) | [File:Kumagayarugby-02.JPG](https://commons.wikimedia.org/wiki/File:Kumagayarugby-02.JPG) | Waka77 | Public domain |

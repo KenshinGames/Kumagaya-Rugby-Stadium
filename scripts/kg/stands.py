@@ -43,6 +43,9 @@ def _mass(name, c):
         d0, d1, z = t["d0"], t["d1"], t["z"]
         dm = (d0 + d1) / 2
         cuts = [(v["u0"], v["u1"]) for v in V if v["d0"] - 1e-6 <= dm < v["d1"]]
+        dk = st.get("deck")
+        if dk and dk["d"][0] <= dm < dk["d"][1]:
+            cuts.append(tuple(dk["area_u"]))
         if z > zprev:
             for (p, q) in _pieces(st, d0, cuts):
                 mb.face(((p, d0, zprev), (q, d0, zprev), (q, d0, z), (p, d0, z)), wall if i == 0 else conc)
@@ -61,6 +64,8 @@ def _mass(name, c):
         if ph:
             mb.box(aE, bE, dE - 0.2, dE, zprev, zprev + ph, wall)
     _end_walls(st, mb, ph)
+    if st.get("deck"):
+        _deck(st, T, mb)
     mb.build("stand_" + name, c)
 
 
@@ -190,3 +195,43 @@ def _press_box(c):
     mb.box(x0, x1, y0 + 0.4, y1, P["glass_top"], P["band_top"], conc)
     mb.box(x0, x1, y0 + 1.0, y1, P["band_top"], P["roof"]["z_top"] - P["roof"]["thick"], conc)
     mb.build("press_box", c)
+
+
+def _deck(st, T, mb):
+    """南の下段の後ろの真ん中の箱(写真 01・SouthStands_-_ViewFromSouthEastStands、空中写真): 段を切った一段低い床、
+    横通路側の壁、両端の壁(上が斜め)と札、グラウンド側の手すり。両脇は横通路から下の段へ下りる階段(推定)。"""
+    from .details import rail_u, rail_line
+    dk = st["deck"]
+    u0, u1 = dk["u"]
+    a0, a1 = dk["area_u"]
+    d0, d1 = dk["d"]
+    z, zr, zrf = dk["z"], dk["rim"], dk["rim_front"]
+    conc, wall = M.get("concrete_light"), M.get("concrete")
+    zb = max([t["z"] for t in T if t["d1"] <= d0 + 1e-6] or [0.0])       # 前の段(箱の前の縁の下)
+    zx = [t for t in T if t["d0"] >= d1 - 1e-6][0]["z"]                   # 横通路
+    # 床と前の縁の壁、横通路側の壁
+    mb.box(u0, u1, d0, d1, zb - 0.3, z, conc)
+    mb.box(u0, u1, d1 - 0.25, d1, z, zr, conc)
+    # 両端の壁: 上は横通路側 zr から前の縁 zrf - 1.1 + 0.3 へ斜め
+    zfe = zrf - 0.8
+    for (a, b) in ((u0 - 0.25, u0), (u1, u1 + 0.25)):
+        pts = [(d0, zb - 0.3), (d1, zb - 0.3), (d1, zr), (d0, zfe)]
+        for uu, flip in ((a, True), (b, False)):
+            q = [(uu, dd, zz) for (dd, zz) in pts]
+            mb.face(q[::-1] if flip else q, wall)
+        mb.face([(a, d0, zb - 0.3), (b, d0, zb - 0.3), (b, d0, zfe), (a, d0, zfe)], wall)
+        mb.face([(a, d0, zfe), (b, d0, zfe), (b, d1, zr), (a, d1, zr)], wall)
+        # 端の札(写真 01 の黒い札、横通路のほうを向く)
+        um = (a + b) / 2
+        mb.box(um - 0.5, um + 0.5, d0 + 0.55, d0 + 0.6, zfe + 0.15, zfe + 0.45, M.get("black"))
+        rail_line(mb, (um, d1, zr), (um, d0 + 0.05, zfe), h=0.4)
+    rail_u(mb, u0, u1, d0 + 0.06, z, h=zrf - z, post=1.25)
+    # 両脇の階段: 前の段の高さから横通路の高さまで(段 0.17 m)
+    n = max(2, round((zx - zb) / 0.17))
+    for (p, q) in ((a0, u0 - 0.25), (u1 + 0.25, a1)):
+        if q - p < 0.5:
+            continue
+        for k in range(n):
+            dd0 = d0 + (d1 - d0) * k / n
+            mb.box(p, q, dd0, d1, zb - 0.3, zb + (zx - zb) * (k + 1) / n, conc)
+        rail_line(mb, ((p + q) / 2, d0 + 0.1, zb), ((p + q) / 2, d1 - 0.1, zx), h=0.9)
