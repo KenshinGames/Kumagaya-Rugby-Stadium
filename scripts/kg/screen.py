@@ -2,7 +2,7 @@
 
 写真 LargeScaleVideoScreen_1(Wakuna99、CC BY-SA 4.0)で面の割り付けを読んだ: 黒い枠の左 13 % が縦長の黒い板で、
 上にアナログ時計、中ほどに 45 分の試合時間の丸い目盛り、下に白い数字の時刻。右が映像。右の端に縦の通気の帯。
-下に丸い黒い脚 2 本。映し出す中身は架空(施設名の文字と芝の映像風の色)。
+下に丸い黒い脚 2 本。映し出す中身は架空(暗い地に施設名の白い文字と青い帯)。
 """
 import math
 
@@ -36,13 +36,15 @@ def build():
     xl = -w / 2 + 0.25
     xc = xl + w * cf
     xr = w / 2 - 0.55
-    vid = M.emissive("screen_video", (0.30, 0.48, 0.62, 1.0), 2.2, 3.0)
+    # 映像: 写真(LargeScaleVideoScreen 1・2、2025-08-16)の映像装置は暗い地に明るい絵が光る。中身は架空(施設名と青い帯)
+    vid = M.emissive("screen_video", (0.010, 0.018, 0.045, 1.0), 1.0, 1.2)
     mb.face(((xc + 0.1, -h / 2 + 0.3, 0.02), (xr, -h / 2 + 0.3, 0.02), (xr, h / 2 - 0.25, 0.02),
              (xc + 0.1, h / 2 - 0.25, 0.02)), vid)
-    # 映像の下の芝の色の帯(試合の中継の絵の代わり)
-    turf = M.emissive("screen_turf", (0.20, 0.42, 0.16, 1.0), 2.0, 2.6)
-    mb.face(((xc + 0.1, -h / 2 + 0.3, 0.025), (xr, -h / 2 + 0.3, 0.025), (xr, -h / 2 + 3.0, 0.025),
-             (xc + 0.1, -h / 2 + 3.0, 0.025)), turf)
+    accent = M.emissive("screen_accent", (0.06, 0.32, 1.0, 1.0), 2.6, 3.2)
+    ya, yb2 = -h / 2 + 1.0, -h / 2 + 2.4
+    mb.face(((xc + 0.1, ya, 0.025), (xr, ya, 0.025), (xr, yb2 + 0.8, 0.025), (xc + 0.1, yb2, 0.025)), accent)
+    thin = M.emissive("screen_accent2", (0.35, 0.75, 1.0, 1.0), 2.6, 3.2)
+    mb.face(((xc + 0.1, yb2 + 0.25, 0.026), (xr, yb2 + 1.05, 0.026), (xr, yb2 + 1.3, 0.026), (xc + 0.1, yb2 + 0.5, 0.026)), thin)
     # 右の端の通気の帯
     for i in range(16):
         y = -h / 2 + 0.4 + i * (h - 0.8) / 16
@@ -64,9 +66,9 @@ def build():
     mb.bar((cx, 0.0, 0.04), (cx, r * 0.8, 0.04), 0.12, 0.02, lit)
     mb.build("screen_box", c)
     text_obj("screen_time", "2:00", 0.8, lit, c, xf @ Vector((cx, -h / 2 + 1.2, 0.05)), n)
-    text_obj("screen_name", "KUMAGAYA RUGBY STADIUM", 1.0, lit, c,
-             xf @ Vector(((xc + xr) / 2, 1.2, 0.05)), n)
-    text_obj("screen_name_jp", "熊谷ラグビー場", 1.5, lit, c, xf @ Vector(((xc + xr) / 2, 3.0, 0.05)), n, jp=True)
+    text_obj("screen_name", "KUMAGAYA RUGBY STADIUM", 0.8, lit, c,
+             xf @ Vector(((xc + xr) / 2, 0.9, 0.05)), n)
+    text_obj("screen_name_jp", "熊谷ラグビー場", 1.7, lit, c, xf @ Vector(((xc + xr) / 2, 2.7, 0.05)), n, jp=True)
     # 脚(丸い黒い柱)と、後ろの斜めの支え
     mb = MB()
     for (x, y) in S["legs"]:

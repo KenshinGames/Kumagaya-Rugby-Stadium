@@ -4,6 +4,8 @@
   両端の青いガラスの台形の妻壁(写真 p01・SS1・SS2)
 - バックスタンド(西)の記者席の屋根: 平らな薄い板で、前へ大きく張り出し、縁は波板(写真 SE2)
 """
+import math
+
 from . import config, materials as M
 from .util import MB, coll
 
@@ -72,29 +74,62 @@ def _main_roof(c):
         mb.box(x - 0.05, x + 0.05, yk - 0.05, yk + 0.05, zk, z1, steel)
     mb.build("main_roof", c)
 
-    # 妻壁: 前は屋根の下の前寄り (y_ft, z_ft) から斜めに先端 (y_tip, z_tip) へ下り、下の縁は水平に後ろへ
+    # 妻壁: 前は屋根の下の前寄り (y_ft, z_ft) から斜めに先端 (y_tp, z_tp) へ下り、下の縁は先から後ろへ斜めに上って
+    # (bottom)、後ろの角で丸く上へ曲がり (corner)、屋根の後ろの縁へ。下の縁に白い太い縁(写真 Kumagayarugby-03)。
+    # 下の縁より下で、もとの水平の縁(z_tp)より上は灰色の壁と白い縦のルーバー
     mb = MB()
     gl = M.get("glass_blue")
     fr = M.get("white_steel")
+    rim = M.get("band_white")
     (y_ft, z_ft), (y_tp, z_tp) = G["front_top"], G["tip"]
+    (y_bt, z_bt), (y_cn, z_cn) = G["bottom"], G["corner"]
     yb2 = G["back"]
-    for x in (B["x0"], B["x1"]):
-        poly = [(y_ft, zund(y_ft) + 0.3), (y_tp, z_tp), (yb2, z_tp), (yb2, zund(yb2) + 0.5)]
-        poly = [(y_ft, ztop(y_ft) - 1.0), (y_tp, z_tp), (yb2, z_tp), (yb2, ztop(yb2) - 1.0)]
-        for s in (-1, 1):
-            pts = [(x + s * 0.05, y, z) for (y, z) in poly]
-            mb.face(pts if s > 0 else pts[::-1], gl)
-        # 枠(前の斜めの縁と下の縁)と、縦の桟(約 3 m おき)
+    rw = G["rim"]
+    # 丸い角: (y_bt, z_bt) から (y_cn, z_cn) へ、4 分の 1 円に近い曲線(6 分割)
+    arc = []
+    for i in range(1, 7):
+        a_ = (math.pi / 2) * i / 6
+        arc.append((y_bt + (y_cn - y_bt) * math.sin(a_), z_bt + (z_cn - z_bt) * (1 - math.cos(a_))))
+    bottom = [(y_tp, z_tp), (y_bt, z_bt)] + arc
+    zt_b = ztop(y_cn) - 1.0
+    for x, s in ((B["x0"], -1), (B["x1"], 1)):
+        poly = [(y_ft, ztop(y_ft) - 1.0)] + bottom + [(y_cn, zt_b)]
+        for sg in (-1, 1):
+            pts = [(x + sg * 0.05, y, z) for (y, z) in poly]
+            mb.face(pts if sg > 0 else pts[::-1], gl)
+        # 枠(前の斜めの縁)と、下の縁の白い太い縁(外へ 0.4 m 出る)、後ろの縦の縁
         mb.bar((x, y_ft, ztop(y_ft) - 1.0), (x, y_tp, z_tp), 0.35, 0.35, fr)
-        mb.bar((x, y_tp, z_tp), (x, yb2, z_tp), 0.35, 0.35, fr)
-        k = int((y_tp - yb2) / 3.0)
+        for (p0, p1) in zip(bottom[:-1], bottom[1:]):
+            mb.bar((x + s * 0.1, p0[0], p0[1] - rw / 2 + 0.15), (x + s * 0.1, p1[0], p1[1] - rw / 2 + 0.15), 0.8, rw, rim)
+        mb.bar((x + s * 0.1, y_cn, z_cn), (x + s * 0.1, y_cn, ztop(y_cn)), 0.8, rw, rim)
+        mb.box(x - 0.4, x + 0.4, yb2, y_cn - rw / 2 + 0.1, z_tp, ztop(yb2), rim)
+        # 縦の桟(約 3 m おき): 上の縁から下の縁まで
+        def zbot(y):
+            for (p0, p1) in zip(bottom[:-1], bottom[1:]):
+                if p1[0] <= y <= p0[0]:
+                    return _lerp(p0[1], p1[1], (y - p0[0]) / (p1[0] - p0[0]))
+            return z_tp
+        k = int((y_tp - y_cn) / 3.0)
         for i in range(1, k + 1):
-            y = y_tp - i * (y_tp - yb2) / (k + 1)
-            mb.bar((x, y, z_tp), (x, y, ztop(y) - 1.0), 0.15, 0.25, fr)
+            y = y_tp - i * (y_tp - y_cn) / (k + 1)
+            mb.bar((x, y, zbot(y)), (x, y, ztop(y) - 1.0), 0.15, 0.25, fr)
         for i in range(1, 3):
             t = i / 3
             ya, za = _lerp(y_ft, y_tp, t), _lerp(ztop(y_ft) - 1.0, z_tp, t)
-            mb.bar((x, ya, za), (x, yb2, za), 0.12, 0.12, fr)
+            yc = y_tp - (za - z_tp) / max(1e-6, (z_bt - z_tp)) * (y_tp - y_bt)
+            mb.bar((x, ya, za), (x, max(yc, y_cn), za), 0.12, 0.12, fr)
+        # 下の縁の下の灰色の壁(1 m 奥へ)と白い縦のルーバー(写真の中ほど)
+        xi = x - s * 1.0
+        wall = [(y_tp, z_tp)] + bottom[1:] + [(yb2, zt_b), (yb2, z_tp)]
+        pts = [(xi, y, z) for (y, z) in wall]
+        mb.face(pts if s > 0 else pts[::-1], M.get("wall_grey"))
+        for i in range(18):
+            y = y_tp - 3.0 - i * 0.55
+            if y < y_bt:
+                break
+            zb_ = zbot(y) - rw
+            if zb_ > z_tp + 0.3:
+                mb.box(xi + s * 0.05 - 0.04, xi + s * 0.05 + 0.04 + s * 0.3, y - 0.12, y + 0.12, z_tp, zb_, M.get("white_paint"))
     mb.build("main_glass_ends", c)
 
 

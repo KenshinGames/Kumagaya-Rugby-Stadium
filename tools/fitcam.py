@@ -11,7 +11,7 @@ Blender 付属の Python(numpy がある)で動かす:
 cams/*.json の形:
   {"photo": "refs/commons/xxx.jpg", "W": 3648, "H": 2736,      # 画素は原寸の写真で読む
    "init": [X, Y, Z, yaw度, pitch度, 焦点距離mm],              # 初めの値(yaw は +X から反時計回り、pitch は下向きが正)
-   "fix_roll": false,
+   "fix_roll": false, "free_pp": false,                          # free_pp: 光軸の位置も解く(切り抜いた写真)
    "points": [[X, Y, Z, px, py, "名前"], ...]}                 # 規定で位置のわかる点だけ(ライン・ポストの根元・クロスバー)
 解いた値は同じファイルの "solved" に書き戻す。座標は模型の座標(原点=芝の中心、+X=北寄り、+Y=西、+Z=上、m)。
 焦点距離は横 36 mm の撮像面に直した値(Blender の sensor_fit=HORIZONTAL、sensor_width=36 と同じ)。
@@ -37,9 +37,10 @@ def project(p, P, W, H):
     C = np.array(p[:3])
     f, r, u = basis(p[3], p[4], p[5])
     fp = W * p[6] / 36.0
+    cx, cy = (W / 2 + p[7], H / 2 + p[8]) if len(p) > 8 else (W / 2, H / 2)   # 切り抜いた写真は光軸が中央からずれる
     d = np.atleast_2d(P) - C
     z = d @ f
-    return np.stack([W / 2 + fp * (d @ r) / z, H / 2 - fp * (d @ u) / z], axis=1)
+    return np.stack([cx + fp * (d @ r) / z, cy - fp * (d @ u) / z], axis=1)
 
 
 def solve(cfg):
@@ -48,7 +49,9 @@ def solve(cfg):
     obs = np.array([q[3:5] for q in cfg["points"]], float)
     x, y, z, yaw, pitch, lens = cfg["init"]
     fix_roll = cfg.get("fix_roll", False)
-    p0 = np.array([x, y, z, math.radians(yaw), math.radians(pitch), 0.0, lens], float)
+    free_pp = cfg.get("free_pp", False)   # 光軸の位置(画素のずれ)も解く。切り抜かれた写真用
+    p0 = np.array([x, y, z, math.radians(yaw), math.radians(pitch), 0.0, lens] + ([0.0, 0.0] if free_pp else []), float)
+    NP = len(p0)
 
     L = cfg.get("lines", [])   # [[Ax, Ay, Az, Bx, By, Bz, px, py, 名前], ...] 線 AB の上にある画素
     LA = np.array([q[0:3] for q in L], float).reshape(-1, 3)
@@ -75,11 +78,11 @@ def solve(cfg):
         lam = 1e-2
         for it in range(300):
             e = res(p)
-            J = np.zeros((e.size, 7))
-            for k in range(7):
+            J = np.zeros((e.size, NP))
+            for k in range(NP):
                 if fix_roll and k == 5:
                     continue
-                dp = np.zeros(7)
+                dp = np.zeros(NP)
                 dp[k] = 1e-5 * max(1.0, abs(p[k]))
                 J[:, k] = (res(p + dp) - e) / dp[k]
             A = J.T @ J
@@ -108,7 +111,8 @@ def load(path):
 
 def cam_of(cfg):
     s = cfg["solved"]
-    return [s["x"], s["y"], s["z"], math.radians(s["yaw"]), math.radians(s["pitch"]), math.radians(s["roll"]), s["lens"]]
+    return [s["x"], s["y"], s["z"], math.radians(s["yaw"]), math.radians(s["pitch"]), math.radians(s["roll"]), s["lens"]] + \
+        ([s["pp_dx"], s["pp_dy"]] if "pp_dx" in s else [])
 
 
 def ray(cfg, px, py):
@@ -117,7 +121,8 @@ def ray(cfg, px, py):
     H = cfg["H"]
     f, r, u = basis(p[3], p[4], p[5])
     fp = W * p[6] / 36.0
-    d = f + r * (px - W / 2) / fp - u * (py - H / 2) / fp
+    cx, cy = (W / 2 + p[7], H / 2 + p[8]) if len(p) > 8 else (W / 2, H / 2)
+    d = f + r * (px - cx) / fp - u * (py - cy) / fp
     return np.array(p[:3]), d / np.linalg.norm(d)
 
 
@@ -132,10 +137,12 @@ def main():
         cfg["solved"] = {"x": round(p[0], 2), "y": round(p[1], 2), "z": round(p[2], 2), "yaw": round(math.degrees(p[3]), 3),
                          "pitch": round(math.degrees(p[4]), 3), "roll": round(math.degrees(p[5]), 3), "lens": round(p[6], 2),
                          "target": [round(t, 2) for t in tgt], "rms_px": round(rms, 2)}
+        if len(p) > 8:
+            cfg["solved"].update(pp_dx=round(p[7], 1), pp_dy=round(p[8], 1))
         json.dump(cfg, open(path, "w"), ensure_ascii=False, indent=1)
         print("rms %.2f px  cam (%.2f, %.2f, %.2f)  yaw %.2f  pitch %.2f  roll %.2f  lens %.2f mm" % (
             rms, p[0], p[1], p[2], math.degrees(p[3]), math.degrees(p[4]), math.degrees(p[5]), p[6]))
-        print("見る先(100 m 先)", [round(t, 1) for t in tgt])
+        print("見る先(100 m 先)", [round(float(t), 1) for t in tgt], ("光軸のずれ %.0f, %.0f px" % (p[7], p[8])) if len(p) > 8 else "")
         for q, ee in zip(cfg["points"], e):
             print("   %-18s  dx %6.1f  dy %6.1f" % (q[5] if len(q) > 5 else "", ee[0], ee[1]))
         for q, ee in zip(cfg.get("lines", []), el):

@@ -56,7 +56,7 @@ def _mass(name, c):
     dE = T[-1]["d1"]
     aE, bE = layout.u_range(st, dE)
     ph = st.get("back_parapet", 0.0)
-    if bE - aE > 0.05:
+    if bE - aE > 0.05 and not st.get("open_back"):      # open_back: 後ろは柱の並ぶ通路(exterior._end_back)
         mb.face(((bE, dE, 0), (aE, dE, 0), (aE, dE, zprev + ph), (bE, dE, zprev + ph)), wall)
         if ph:
             mb.box(aE, bE, dE - 0.2, dE, zprev, zprev + ph, wall)

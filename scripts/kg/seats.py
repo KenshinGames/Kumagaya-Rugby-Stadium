@@ -1,7 +1,8 @@
 """⑤座席: 1 脚の形を点の上に並べる。色ごと・スタンドごとに点の集まりを分ける。
 
-色(コトブキの事例「下から紺→青→水色→白のグラデーション」と写真): 紺・青・水色・白の 4 色を、上の段ほど白が多くなるように
-1 席ずつ散らす(種は固定)。バックスタンド(西)は 1 ブロックに 1 文字ずつ白い席で文字を描く(下段 KUMAGAYA、上段 SAITAMA)。
+色(コトブキの事例「下から紺→青→水色→白のグラデーション」と写真): 紺・青・水色・白の 4 色を 1 席ずつ散らす(種は固定)。
+白と水色は上のほうの段だけ(_mix)。バックスタンド(西)は下段が青と紺だけで、上段の上の数段だけ白が散る(2025-08-16 の写真)。
+バックスタンドは縦通路の間の 1 ブロックに 1 文字ずつ白い席で文字を描く(下段 KUMAGAYA、上段 SAITAMA)。文字の箱の中の地は青と紺だけ。
 メインの上段(stands.upper_treads)は白(写真 p01・SS2)。
 """
 import random
@@ -18,11 +19,11 @@ FONT = {
     "K": ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
     "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
     "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
-    "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
-    "G": ["01110", "10001", "10000", "10111", "10001", "10001", "01111"],
+    "A": ["00100", "01010", "01010", "10001", "11111", "10001", "10001"],   # 上がとがった A(写真)
+    "G": ["01110", "10001", "10000", "10011", "10001", "10001", "01110"],
     "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
     "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
-    "I": ["01110", "00100", "00100", "00100", "00100", "00100", "01110"],
+    "I": ["00100", "00100", "00100", "00100", "00100", "00100", "00100"],   # 写真の I は縦の線だけ
     "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
 }
 
@@ -45,11 +46,21 @@ def _seat_mesh(name, mat):
     return ob.data
 
 
+def _ss(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
 def _mix(f):
-    """高さの割合 f(0=最前、1=最上段)での 4 色の割合。"""
-    lo = (0.12, 0.84, 0.03, 0.01)
-    hi = (0.02, 0.45, 0.10, 0.43)
-    return [a + (b - a) * f for a, b in zip(lo, hi)]
+    """高さの割合 f(0=最前、1=最上段)での 4 色(紺・青・水色・白)の割合。下の数段は紺が多く、白と水色は上の 4 割だけ
+    (写真 LargeScaleVideoScreen・SS1 の北スタンド: 最上段は白が半分ほど、中ほどから下は青)。"""
+    navy = 0.30 * (1 - _ss(0.0, 0.3, f)) + 0.06
+    sky = 0.14 * _ss(0.3, 1.0, f)
+    white = 0.44 * _ss(0.55, 1.0, f)
+    return [navy, max(0.0, 1 - navy - sky - white), sky, white]
+
+
+SOLID = (0.22, 0.78, 0.0, 0.0)      # 青と紺だけ(バックスタンドの下段、文字の箱の中の地)
 
 
 def _pick(rng, w):
@@ -74,7 +85,7 @@ def _letter_mask(name, st):
         n = len(w["word"])
         for i, ch in enumerate(w["word"]):
             uc = w["x_center"] + (i - (n - 1) / 2) * w["spacing"]
-            out.append(dict(seg=w["seg"], rows=rows, r0=r0, r1=r1, uc=uc, w=w["spacing"] * 0.78,
+            out.append(dict(seg=w["seg"], rows=rows, r0=r0, r1=r1, uc=uc, w=w["spacing"] * w.get("fill", 0.78),
                             slant=w["slant"], glyph=FONT[ch]))
     return out
 
@@ -122,6 +133,13 @@ def seat_points(name):
             if v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6:
                 cuts.append((v["u0"] - 0.35, v["u1"] + 0.35))
         f = (t["z"] - st["front_wall_h"]) / max(1e-6, zt - st["front_wall_h"])
+        if name == "west":
+            # 下段(seg 1)は青と紺だけ。上段(seg 4)は段の中の割合で、上の数段だけ白と水色(写真)
+            seg_rows = [q for q in T if q["kind"] == "row" and q["seg"] == t["seg"]]
+            fl = seg_rows.index(t) / max(1, len(seg_rows) - 1)
+            base = SOLID if t["seg"] == 1 else _mix(0.35 + 0.65 * fl)
+        else:
+            base = _mix(f)
         for (x0, x1) in layout.subtract(a, b, cuts):
             n = int((x1 - x0 + 1e-6) // sc["pitch"])
             if n <= 0:
@@ -134,11 +152,11 @@ def seat_points(name):
                     if lt is True:
                         col = "white"
                     elif lt is False:
-                        col = _pick(rng, _mix(f * 0.5))
+                        col = _pick(rng, SOLID)
                     else:
-                        col = _pick(rng, _mix(f))
+                        col = _pick(rng, base)
                 else:
-                    col = _pick(rng, _mix(f))
+                    col = _pick(rng, base)
                 pts.append((u, d, t["z"], col))
     return pts
 
