@@ -41,6 +41,9 @@ ITEMS = [
     # バックスタンドの裏。柱の並び(6.33 m おき)の消失点と W8 の柱から解いた(±2 m。28 mm 相当、Canon G9 X II の広角端)
     ("06_back_outside", "Kumagayarugby-06.JPG", "Waka77", "Public domain", "day",
      (-58.0, 101.2, 1.5), (8.1, 30.4, 26.4), 28.0, (3, 2)),
+    # メインスタンドの裏(東の B グラウンドから)。帯の両端(PLATEAU)とガラスの妻壁の角から解いた(30 画素、±5 m)
+    ("07_main_back", "KumagayaRugbyGround-B_03.jpg", "Wakuna99", "CC BY-SA 4.0", "day",
+     (-148.0, -144.6, 1.6), (-65.6, -90.3, 17.8), 28.2, (4, 3)),
 ]
 
 

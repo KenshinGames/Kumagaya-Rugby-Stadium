@@ -78,42 +78,71 @@ def _main_back(c):
     for i in range(n):
         x = x0 + (i + 0.5) * (x1 - x0) / n
         mb.box(x - 0.06, x + 0.06, yo - 0.06, yo, zb + 0.6, zt, rib, bottom=False)
-    # 帯の下: 灰色の床の重なり(4 階、床の縁 0.5 m)、奥の壁(窓の帯)
+    # 帯の下の並び(写真 KumagayaRugbyGround-B_03 で解いたカメラから読んだ X、±3 m。写真 Facade_01 の寄りと合う):
+    # 南の端 X −63.5〜−49 と北の端 49〜63.5 は吹きさらしの床が重なり、黒い鋼の外階段。その内側に縦じまの板の張り出し
+    # (X −49〜−31 と 31〜49)。真ん中(−31〜31)は閉じた外壁で、上に背の高い横長のガラス、その下に白い腰、さらに下に暗い開口の列
+    PX = ((-49.0, -31.0), (31.0, 49.0))
+    xm0, xm1 = PX[0][1], PX[1][0]
     yw = yb + 1.5
     mb.face(((x0, yw, 0), (x1, yw, 0), (x1, yw, zb), (x0, yw, zb)), conc)
-    for z in (4.6, 8.8, 12.4):
-        mb.box(x0, x1, yb - 0.3, yw, z - 0.5, z, conc)
-        mb.box(x0, x1, yw - 0.05, yw, z + 0.9, z + 2.6, M.get("glass_dark"))
-    # 柱(8.6 m おき)
-    k = int((x1 - x0) / 8.6)
-    for i in range(k + 1):
-        x = x0 + 0.5 + i * (x1 - x0 - 1.0) / k
-        mb.box(x - 0.45, x + 0.45, yb - 0.6, yb + 0.3, 0.0, zb, conc)
-    # 縦じまの板を張った張り出し(写真の右: 灰色と白の縦の帯)。位置は推定
-    for xc in (-38.0, 0.0, 38.0):
-        w = 9.0
-        mb.box(xc - w / 2, xc + w / 2, yb - 2.6, yb - 0.3, 0.0, zb - 0.2, conc)
-        # 写真 Facade_01: 細い縦の帯が約 26 本、白・明るい灰色・濃い灰色の 3 色が不規則に並ぶ。高さの 1/3 ごとに横の目地
-        m = 26
-        tones = ("white_paint", "concrete_light", "louver_grey")
-        seq = [2, 0, 1, 2, 0, 2, 1, 0, 2, 1, 0, 0, 2, 1, 2, 0, 1, 2, 0, 1, 2, 2, 0, 1, 0, 2]
-        for j in range(m):
-            xa = xc - w / 2 + j * w / m
-            mb.box(xa, xa + w / m, yb - 2.75, yb - 2.6, 0.3, zb - 0.4, M.get(tones[seq[j]]))
-        for zj in (0.3 + (zb - 0.7) / 3, 0.3 + 2 * (zb - 0.7) / 3):
-            mb.box(xc - w / 2, xc + w / 2, yb - 2.77, yb - 2.75, zj - 0.03, zj + 0.03, M.get("joint_dark"), bottom=False)
+    for (xa, xb) in ((x0, PX[0][0]), (PX[1][1], x1)):
+        for z in (4.6, 8.8, 12.4):
+            mb.box(xa, xb, yb - 0.3, yw, z - 0.5, z, conc)
+            mb.box(xa, xb, yw - 0.05, yw, z + 0.9, z + 2.6, M.get("glass_dark"))
+        k = max(1, int(round((xb - xa) / 7.0)))
+        for i in range(k + 1):
+            x = xa + 0.5 + i * (xb - xa - 1.0) / k
+            mb.box(x - 0.45, x + 0.45, yb - 0.6, yb + 0.3, 0.0, zb, conc)
+    # 真ん中の外壁(面は yb − 0.3)
+    yf = yb - 0.3
+    glass = M.get("glass_dark")
+    mb.box(xm0, xm1, yf, yb + 1.6, 0.0, 3.4, conc)                       # 1 階の腰(前の別棟と植え込みでほぼ隠れる)
+    mb.box(xm0, xm1, yf, yb + 0.6, 6.6, 9.4, conc)                       # 白い腰
+    mb.box(xm0, xm1, yf, yb + 0.6, 15.0, zb, conc)                       # ガラスの上の見付け
+    mb.box(xm0, xm1, yf + 1.5, yf + 1.55, 3.4, 6.6, glass)                # 暗い開口の奥(1.5 m 引っ込む)
+    mb.box(xm0, xm1, yf, yf + 1.5, 6.45, 6.6, conc)                      # 開口の天井
+    mb.box(xm0, xm1, yf + 0.3, yf + 0.35, 9.4, 15.0, glass)              # 横長のガラス(0.3 m 引っ込む)
+    nb = int(round((xm1 - xm0) / 4.3))
+    for i in range(nb + 1):                                              # 開口の間の柱(約 4.3 m おき)
+        x = xm0 + i * (xm1 - xm0) / nb
+        mb.box(x - 0.35, x + 0.35, yf, yf + 1.5, 3.4, 6.6, conc)
+    nm = int(round((xm1 - xm0) / 1.6))
+    for i in range(1, nm):                                               # ガラスの縦の方立(約 1.6 m おき)と横の桟 1 本
+        x = xm0 + i * (xm1 - xm0) / nm
+        mb.box(x - 0.05, x + 0.05, yf + 0.15, yf + 0.3, 9.4, 15.0, dark)
+    mb.box(xm0, xm1, yf + 0.15, yf + 0.3, 13.35, 13.5, dark)
+    mb.box(xm0, xm1, yf - 0.15, yf, 9.3, 9.4, conc)                      # ガラスの下の水切り
+    # 縦じまの板を張った張り出し(写真 Facade_01・B_03: 細い縦の帯が白・明るい灰色・濃い灰色の 3 色で不規則に並び、
+    # 高さを 3 つに分ける横の目地ごとに並びがずれる)。帯は 0.75 m、並びは写真の見た目からの作り
+    tones = ("white_paint", "concrete_light", "louver_grey")
+    seqs = ([2, 0, 1, 2, 0, 2, 1, 0, 2, 1, 0, 0, 2, 1, 2, 0, 1, 2, 0, 1, 2, 2, 0, 1],
+            [0, 2, 2, 1, 0, 1, 2, 0, 0, 2, 1, 2, 0, 2, 1, 0, 2, 0, 1, 1, 2, 0, 2, 1],
+            [1, 2, 0, 2, 1, 0, 0, 2, 1, 2, 0, 1, 2, 2, 0, 1, 0, 2, 1, 0, 0, 2, 1, 2])
+    tiers = (0.3, 0.3 + (zb - 0.7) / 3, 0.3 + 2 * (zb - 0.7) / 3, zb - 0.4)
+    for (xa, xb) in PX:
+        w = xb - xa
+        mb.box(xa, xb, yb - 2.6, yb - 0.3, 0.0, zb - 0.2, conc)
+        m = int(round(w / 0.75))
+        for t in range(3):
+            for j in range(m):
+                xs_ = xa + j * w / m
+                tone = tones[seqs[t][j % 24]]
+                mb.box(xs_, xs_ + w / m, yb - 2.75, yb - 2.6, tiers[t], tiers[t + 1], M.get(tone), bottom=False)
+        for zj in tiers[1:3]:
+            mb.box(xa, xb, yb - 2.77, yb - 2.75, zj - 0.03, zj + 0.03, M.get("joint_dark"), bottom=False)
     mb.build("main_back", c)
-    # 黒い鋼の外階段(写真 Facade_01: 1 階ごとに 1 本のまっすぐな段で、向きを交互に変えて上る。踏み板、両側の桁、
-    # 端の踊り場、手すり(上の横棒と縦の細い桟)。位置は推定
+    # 黒い鋼の外階段(写真 Facade_01・B_03): 南と北の端の吹きさらしの床の前に 1 つずつ。1 階ごとに 1 本のまっすぐな段で、
+    # どの段も同じ向き(張り出しのほうへ)に上り、下の端に床から出た踊り場がつく。踏み板、両側の桁、手すり(上の横棒と縦の細い桟)。
+    # 南の階段の上の端は張り出しの南の面に届く(写真 Facade_01)。北は南と同じ形と仮定
     mb = MB()
     mesh = M.get("fence_mesh")
-    for xc in (-52.0, -19.0, 19.0, 52.0):
-        ys = yb - 3.6
-        levels = (0.0, 4.6, 8.8, 12.4)
+    levels = (0.0, 4.6, 8.8, 12.4)
+    ys = yb - 2.0
+    for (xs0, xs1) in ((-62.0, -50.0), (62.0, 50.0)):
+        sg = 1 if xs1 > xs0 else -1
         for i in range(3):
             za, zc = levels[i], levels[i + 1]
-            xa, xe = (xc - 1.0, xc + 6.0) if i % 2 == 0 else (xc + 6.0, xc - 1.0)
-            sg = 1 if xe > xa else -1
+            xa, xe = xs0 + sg * 2.0, xs1
             n = int(round((zc - za) / 0.18))
             run = abs(xe - xa) / n
             for k in range(n):
@@ -129,17 +158,24 @@ def _main_back(c):
                     x = xa + (xe - xa) * j / m
                     z = za + (zc - za) * j / m
                     mb.cyl((x, ys + dy, z), (x, ys + dy, z + 1.1), 0.02, dark, n=4)
-            # 上の端の踊り場(床へ渡る)と、その手すり
-            xl0, xl1 = (xe, xe + sg * 1.6)
-            mb.box(min(xl0, xl1), max(xl0, xl1), ys - 0.8, ys + 0.8, zc - 0.2, zc, dark)
+            # 下の端の踊り場(床から張り出す)と外側の手すり。地上の段は踊り場なし
+            if i > 0:
+                xl0, xl1 = xs0, xa
+                mb.box(min(xl0, xl1), max(xl0, xl1), ys - 0.8, yb - 0.3, za - 0.25, za, dark)
+                mb.cyl((xl0, ys - 0.8, za + 1.1), (xl1, ys - 0.8, za + 1.1), 0.025, dark, n=5)
+                mb.face(((xl0, ys - 0.8, za + 0.1), (xl1, ys - 0.8, za + 0.1), (xl1, ys - 0.8, za + 1.05), (xl0, ys - 0.8, za + 1.05)), mesh)
+                mb.cyl((xl0, ys - 0.8, za + 1.1), (xl0, yb - 0.3, za + 1.1), 0.025, dark, n=5)
+                mb.face(((xl0, ys - 0.8, za + 0.1), (xl0, yb - 0.3, za + 0.1), (xl0, yb - 0.3, za + 1.05), (xl0, ys - 0.8, za + 1.05)), mesh)
+            # 上の端の踊り場(床へ渡る)
+            xl1 = xe + sg * 1.2
+            mb.box(min(xe, xl1), max(xe, xl1), ys - 0.8, yb - 0.3, zc - 0.2, zc, dark)
             mb.cyl((xl1, ys - 0.8, zc + 1.1), (xl1, ys + 0.8, zc + 1.1), 0.025, dark, n=5)
-            mb.face(((xl1, ys - 0.8, zc + 0.1), (xl1, ys + 0.8, zc + 0.1), (xl1, ys + 0.8, zc + 1.05), (xl1, ys - 0.8, zc + 1.05)), mesh)
-        mb.box(xc - 3.0, xc + 8.0, ys - 0.05, ys + 0.05, 0.0, 0.05, dark)
+        mb.box(min(xs0, xs1) - 0.5, max(xs0, xs1) + 0.5, ys - 0.05, ys + 0.05, 0.0, 0.05, dark)
     mb.build("main_back_stairs", c)
     # 文字(帯の南の端の寄り。写真の文字の高さは帯の約 1/7)
     grey = M.get("text_dark")
     n = (0.0, -1.0, 0.0)
-    xs = x0 + 12.0
+    xs = x0 + 2.5                              # 写真 B_03 で文字は X −61〜−51(±3 m)
     text_obj("sign_main_jp", "熊谷ラグビー場", 1.6, grey, c, (xs, yo - 0.08, zt - 2.4), n, align="LEFT", jp=True, extrude=0.04)
     text_obj("sign_main_en", "Kumagaya Rugby Stadium", 0.95, grey, c, (xs + 0.5, yo - 0.08, zt - 4.3), n, align="LEFT", extrude=0.03)
 
