@@ -14,7 +14,7 @@ import bpy  # noqa: E402
 
 from kg import cameras, config, sky  # noqa: E402
 
-FINAL5 = ["broadcast", "behind_goal", "from_main", "aerial", "exterior_main"]
+FINAL5 = ["broadcast", "behind_goal", "from_main", "aerial", "exterior_main", "exterior_west"]   # 3 回目にバックスタンドの裏を足して 6 つ
 
 
 def main():

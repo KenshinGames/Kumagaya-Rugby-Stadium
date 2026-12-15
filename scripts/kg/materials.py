@@ -746,7 +746,8 @@ define("riser_blue", color=srgb(40, 110, 190), rough=0.6)
 # スタンドの外側(写真 Kumagayarugby-02・03、Facade_01)
 _builders.update({
     "asphalt": lambda: _noisy("asphalt", srgb(56, 58, 62), 0.92, scale=0.9, amount=0.12)(),             # 南と東の広場の黒いアスファルト(写真 02・03)
-    "flowers_red": lambda: _noisy("flowers_red", srgb(150, 22, 26), 0.95, scale=4.0, amount=0.35, bump=0.3)(),   # 植え込みの赤い花(写真 02・03)
+    "flowers_red": lambda: _noisy("flowers_red", srgb(150, 22, 26), 0.95, scale=4.0, amount=0.35, bump=0.3)(),
+    "shrub_red": lambda: _noisy("shrub_red", srgb(70, 22, 22), 0.95, scale=3.0, amount=0.4, bump=0.5)(),   # バックスタンドの裏の赤い葉の植え込み(写真 06、冬の暗い赤)   # 植え込みの赤い花(写真 02・03)
     "band_white": lambda: _concrete("band_white", srgb(206, 208, 206), rough=0.7, bump=0.05, patch=0.06, streak=0.05)(),  # 北南の上の縁の帯
 })
 define("joint_dark", color=srgb(120, 122, 122), rough=0.8)
@@ -758,4 +759,3 @@ define("door_blue", color=srgb(40, 110, 200), rough=0.5)
 define("stone_pink", color=srgb(176, 160, 150), rough=0.75)   # ラグビーボールの石の柱(写真 06 の淡い桃色の石)
 define("stone_grey", color=srgb(150, 150, 146), rough=0.8)    # 石の柱の上のボール、植え込みの縁石(写真 06)
 define("text_navy", color=srgb(24, 34, 62), rough=0.5)       # 帯の施設名の文字(写真 06 の濃い紺)
-define("shrub_red", color=srgb(66, 20, 20), rough=0.95)       # バックスタンドの裏の赤い葉の植え込み(写真 06、冬の暗い赤)
