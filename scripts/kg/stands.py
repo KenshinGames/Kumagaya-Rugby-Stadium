@@ -175,7 +175,7 @@ def _main_building(c):
 
 
 def _press_box(c):
-    """記者席の箱(写真 SE2): 下の灰色の壁、暗い帯、ガラスの帯(前に手すり)、上の灰色の帯。屋根は roof.py。"""
+    """記者席の箱(写真 SE2・08): 下の灰色の壁、暗い帯、ガラスの帯(前に手すり)、上の灰色の帯。裏(西)は窓のない壁で、屋根が外へ張り出す(写真 06)。屋根は roof.py。"""
     P = config.load()["press_box"]
     mb = MB()
     conc = M.get("concrete")
@@ -183,7 +183,8 @@ def _press_box(c):
     mb.box(x0, x1, y0, y1, P["z_base"], P["dark_top"], conc)
     mb.box(x0 + 0.1, x1 - 0.1, y0 + 0.6, y1, P["dark_top"], P["glass_bottom"], M.get("concourse_dark"))
     mb.box(x0, x1, y0, y0 + 1.2, P["glass_bottom"] - 0.15, P["glass_bottom"], conc)      # 前のバルコニーの床
-    mb.box(x0 + 0.1, x1 - 0.1, y0 + 1.2, y1, P["glass_bottom"], P["glass_top"], M.get("glass_dark"))
+    mb.box(x0 + 0.1, x1 - 0.1, y0 + 1.2, y1 - 2.5, P["glass_bottom"], P["glass_top"], M.get("glass_dark"))
+    mb.box(x0, x1, y1 - 2.5, y1, P["dark_top"], P["glass_top"], M.get("wall_grey"))     # 裏(西)は窓のない壁(写真 06 で屋根の下は暗い灰色)
     mb.box(x0, x1, y0 + 0.4, y1, P["glass_top"], P["band_top"], conc)
     mb.box(x0, x1, y0 + 1.0, y1, P["band_top"], P["roof"]["z_top"] - P["roof"]["thick"], conc)
     mb.build("press_box", c)
