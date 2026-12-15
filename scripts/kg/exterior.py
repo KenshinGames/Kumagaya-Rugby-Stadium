@@ -587,36 +587,62 @@ def _end_corner(name, c):
 
 
 def _main_south_stair(c):
-    """メインスタンドの南の端の大階段(写真 Kumagayarugby-03、空中写真の南へ延びる帯): 広場から下段の横通路の高さ(4.4 m)へ、
-    北向きに上る。幅 11.5 m(空中写真の明るい帯 Y −63〜−75)、途中に踊り場。蹴上げに芝の絵(写真)。位置と長さは空中写真から(±1.5 m)。"""
-    y0, y1 = -75.5, -64.0
-    x_top, z_top = -70.5, 4.44
-    rise, run = 0.16, 0.32
-    n = int(round(z_top / rise))
-    half = n // 2
+    """メインスタンドの南の端の大階段(写真 Kumagayarugby-03・KumagayaRugbyGround-B_03)。平面は PLATEAU の棟
+    ((−95.7, −63.5)〜(−94.0, −74.8)〜(−72.6, −75.6)〜(−72.3, −71.3)〜(−64.8, −70.9)〜(−64.8, −62.8)): 南の端 X −94 から北へ上り、
+    X −76.7 で下段の横通路の高さ(4.44 m)のデッキに着く。デッキは X −64.8 のメインスタンドまで。幅 11.5 m(Y −63.5〜−75)。
+    2 つの流れの間に踊り場、蹴上げに芝の絵(写真)、中間の手すり 2 本。段の寸法と踊り場の長さは推定(全体の長さは PLATEAU)。"""
+    y0, y1 = -75.0, -63.5
+    x_top, z_top = -76.7, 4.44
+    n1 = 14
+    rise = z_top / (2 * n1)
+    run = 0.40
+    land = 5.6
     mb = MB()
     pav = M.get("paving_light")
     riser = M.get("riser_green")
-    x = x_top
-    z = z_top
-    for k in range(n):
-        if k == half:
-            mb.box(x - 2.0, x, y0, y1, 0.0, z, pav)          # 踊り場
-            x -= 2.0
+    wall = M.get("concrete_light")
+    x, z = x_top, z_top
+    prof = [(x, z)]
+    for k in range(2 * n1):
+        if k == n1:
+            mb.box(x - land, x, y0, y1, 0.0, z, pav)          # 踊り場
+            x -= land
+            prof.append((x, z))
         mb.box(x - run, x, y0, y1, 0.0, z - rise, pav)
-        mb.face(((x - run, y1, z - rise), (x - run, y0, z - rise), (x - run, y0, z - rise - 0.001), (x - run, y1, z - rise - 0.001)), riser)
-        mb.box(x - run - 0.002, x - run, y0, y1, z - 2 * rise, z - rise, riser, bottom=False)
+        mb.box(x - 0.003, x, y0, y1, z - rise, z, riser, bottom=False)     # 蹴上げの絵
         x -= run
         z -= rise
+        prof.append((x, z))
     xb = x
-    for yy in (y0 - 0.3, y1):
-        mb.box(xb, x_top, yy, yy + 0.3, 0.0, 0.0, M.get("concrete_light"))
-    # 両脇の低い壁(斜め)と手すり
-    for yy in (y0 - 0.35, y1 + 0.05):
-        mb.face(((xb, yy, 0.0), (x_top, yy, 0.0), (x_top, yy, z_top + 1.0), (xb, yy, 1.0)), M.get("concrete_light"))
-        mb.face(((xb, yy + 0.3, 1.0), (x_top, yy + 0.3, z_top + 1.0), (x_top, yy + 0.3, 0.0), (xb, yy + 0.3, 0.0)), M.get("concrete_light"))
-        mb.face(((xb, yy, 1.0), (x_top, yy, z_top + 1.0), (x_top, yy + 0.3, z_top + 1.0), (xb, yy + 0.3, 1.0)), M.get("concrete_light"))
-        mb.cyl((xb, yy + 0.15, 1.9), (x_top, yy + 0.15, z_top + 1.9), 0.03, M.get("aluminium"), n=6)
+    prof = prof[::-1]
+    # デッキ(PLATEAU の北の部分): 階段の上から X −64.8 まで。東の縁は X −72.4 から Y −71.1 へ細くなる
+    mb.box(x_top, -72.4, y0, y1, 0.0, z_top, M.get("wall_grey"))
+    mb.box(-72.4, -64.8, -71.1, y1 + 0.5, 0.0, z_top, M.get("wall_grey"))
+    mb.box(x_top, -72.4, y0, y1, z_top - 0.02, z_top, pav)
+    mb.box(-72.4, -64.8, -71.1, y1 + 0.5, z_top - 0.02, z_top, pav)
+    # デッキの縁の腰壁(東と南)と手すり
+    mb.box(x_top, -72.4, y0 - 0.25, y0, 0.0, z_top + 1.1, wall)
+    mb.box(-72.65, -72.4, y0 - 0.25, -71.1, 0.0, z_top + 1.1, wall)
+    mb.box(-72.4, -64.8, -71.35, -71.1, 0.0, z_top + 1.1, wall)
+    # 両脇の壁(段より 1.0 m 上が上端の、斜めの白い壁)
+    for yy, t in ((y0 - 0.3, 0.3), (y1, 0.3)):
+        for (pa, pb) in zip(prof, prof[1:]):
+            q = ((pa[0], yy, 0.0), (pb[0], yy, 0.0), (pb[0], yy, pb[1] + 1.0), (pa[0], yy, pa[1] + 1.0))
+            mb.face(q, wall)
+            mb.face(tuple((v[0], v[1] + t, v[2]) for v in q[::-1]), wall)
+            mb.face(((pa[0], yy, pa[1] + 1.0), (pb[0], yy, pb[1] + 1.0), (pb[0], yy + t, pb[1] + 1.0), (pa[0], yy + t, pa[1] + 1.0)), wall)
+        mb.box(xb - 0.3, xb, yy, yy + t, 0.0, prof[0][1] + 1.0, wall)
+    # 手すり: 両脇の壁の上と、中間に 2 本(支柱つき)
+    alu = M.get("aluminium")
+    for yy in (y0 - 0.15, y1 + 0.15):
+        for (pa, pb) in zip(prof, prof[1:]):
+            mb.cyl((pa[0], yy, pa[1] + 1.1), (pb[0], yy, pb[1] + 1.1), 0.03, alu, n=6)
+    for i in (1, 2):
+        yy = y0 + (y1 - y0) * i / 3
+        for (pa, pb) in zip(prof, prof[1:]):
+            mb.cyl((pa[0], yy, pa[1] + 0.85), (pb[0], yy, pb[1] + 0.85), 0.025, alu, n=6)
+        for pa in prof[::3]:
+            mb.cyl((pa[0] - 0.2, yy, pa[1]), (pa[0] - 0.2, yy, pa[1] + 0.85), 0.022, alu, n=6)
     # 階段の右(東)の下のチケット売り場(写真: 階段の右の壁の下、正面は南、上に濃い灰色のひさしと「TICKET & INFORMATION」)。
     # 正面は階段の下の端より北(写真で階段の下の端が手前に出る)。大きさは写真の比(±1 m)
     xf_, xb_ = -79.5, -70.5
