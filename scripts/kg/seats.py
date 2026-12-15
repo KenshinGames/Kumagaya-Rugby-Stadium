@@ -1,12 +1,12 @@
 """⑤座席: 1 脚の形を点の上に並べる。色ごと・スタンドごとに点の集まりを分ける。
 
-色(コトブキの事例「下から紺→青→水色→白のグラデーション」と写真): 紺・青・水色・白の 4 色を 1 席ずつ散らす(種は固定)。
-白と水色は上のほうの段だけ(_mix)。バックスタンド(西)は下段が青と紺だけで、上段の上の数段だけ白が散る(2025-08-16 の写真)。
-バックスタンドは縦通路の間の 1 ブロックに 1 文字ずつ白い席で文字を描く(下段 KUMAGAYA、上段 SAITAMA)。文字の箱の中の地は青と紺だけ。
+色: 紺・青・水色・白の 4 色を、高さに応じた割合(_mix の表 GRAD)で 1 席ずつ細かく混ぜる。下は紺、だんだん青と水色、
+一番上に白が混じる。同じ段の中にも色が混ざる(本人の説明と空撮、2026-12-15)。混ぜ方は R2 列(_dither)で、種は固定。
+写真から 1 席ずつ色を読む方法(tools/trace_seats.py)は使わない: 斜めの写真では 1 席が 3〜5 画素で、位置のずれ(2〜4 画素)と
+日なた・日陰の読み違いが四角いまだらになり、全体を台無しにした(docs/remaining.md「席の色の失敗」)。
+バックスタンドは縦通路の間の 1 ブロックに 1 文字ずつ白い席で文字を描く(下段 KUMAGAYA、上段 SAITAMA)。文字の箱の中の地は紺と青だけ。
 メインの上段(stands.upper_treads)は白(写真 p01・SS2)。
 """
-import json
-import os
 import random
 
 import bpy
@@ -53,43 +53,38 @@ def _ss(a, b, x):
     return t * t * (3 - 2 * t)
 
 
+GRAD = ((0.00, (0.80, 0.20, 0.00, 0.00)),
+        (0.30, (0.45, 0.50, 0.05, 0.00)),
+        (0.55, (0.15, 0.60, 0.22, 0.03)),
+        (0.80, (0.03, 0.40, 0.42, 0.15)),
+        (1.00, (0.00, 0.15, 0.40, 0.45)))
+
+
 def _mix(f):
-    """高さの割合 f(0=最前、1=最上段)での 4 色(紺・青・水色・白)の割合。下の数段は紺が多く、白と水色は上の 4 割だけ
-    (写真 LargeScaleVideoScreen・SS1 の北スタンド: 最上段は白が半分ほど、中ほどから下は青)。"""
-    navy = 0.30 * (1 - _ss(0.0, 0.3, f)) + 0.06
-    sky = 0.14 * _ss(0.3, 1.0, f)
-    white = 0.44 * _ss(0.55, 1.0, f)
-    return [navy, max(0.0, 1 - navy - sky - white), sky, white]
+    """高さの割合 f(0=最前、1=最上段)での 4 色(紺・青・水色・白)の割合。下は紺、だんだん青と水色、一番上に白が混じる
+    (本人の説明と空撮 2026-12-15)。表の間は直線でつなぐ。"""
+    f = min(1.0, max(0.0, f))
+    for (f0, w0), (f1, w1) in zip(GRAD, GRAD[1:]):
+        if f <= f1:
+            t = (f - f0) / (f1 - f0)
+            return [a + (b - a) * t for a, b in zip(w0, w1)]
+    return list(GRAD[-1][1])
 
 
-SOLID = (0.22, 0.78, 0.0, 0.0)      # 青と紺だけ(バックスタンドの下段、文字の箱の中の地)
+def _dither(k, u, pitch, rng):
+    """1 席ずつのしきい値(0〜1)。R2 列で、近い席どうしが同じ色に固まらないよう均等に散らす(小さい揺らぎつき)。"""
+    i = round(u / pitch)
+    return (0.5 + i * 0.7548776662 + k * 0.5698402910 + 0.12 * rng.random()) % 1.0
 
 
-def _pick(rng, w):
-    r = rng.random() * sum(w)
+def _pick_v(v, w):
+    """しきい値 v で 4 色から選ぶ。"""
+    r = v * sum(w)
     for c, x in zip(COLORS, w):
         r -= x
         if r <= 0:
             return c
     return COLORS[-1]
-
-
-_TRACE = None
-CODE = {"N": "navy", "B": "blue", "S": "sky", "W": "white"}
-
-
-def traced():
-    """写真から 1 席ずつ写し取った色 {"stand|d|u": "N/B/S/W"}(tools/trace_seats.py → tools/seat_classify.py)。なければ空。"""
-    global _TRACE
-    if _TRACE is None:
-        p = os.path.join(config.ROOT, "data", "seat_colors.json")
-        _TRACE = json.load(open(p))["seats"] if os.path.exists(p) else {}
-    return _TRACE
-
-
-def _traced_col(name, d, u):
-    c = traced().get("%s|%.2f|%.2f" % (name, d, u))
-    return CODE[c] if c else None
 
 
 def _letter_mask(name, st):
@@ -128,7 +123,7 @@ def _in_letter(mask, t, u):
     return None
 
 
-def seat_points(name, traced=True):
+def seat_points(name):
     """スタンドの席 [(u, d, z, 色)](局所座標)。縦通路、両端、出入口の前後をよける。"""
     sc = config.load()["seats"]
     st = layout.stand(name)
@@ -154,16 +149,12 @@ def seat_points(name, traced=True):
                 cuts.append((v["u0"] - 0.35, v["u1"] + 0.35))
         if name == "west":
             P = config.load()["press_box"]
-            if st["wall"] + t["d1"] > P["y0"] - 0.2:          # 記者席の箱が上の段に食い込む所は席なし
+            if st["wall"] + t["d1"] > P["y0"] + 0.05:         # 記者席の箱の下の段は席なし(箱の前面より後ろの段だけ)
                 cuts.append((P["x0"] - 0.3, P["x1"] + 0.3))
         f = (t["z"] - st["front_wall_h"]) / max(1e-6, zt - st["front_wall_h"])
-        if name == "west":
-            # 下段(seg 1)は青と紺だけ。上段(seg 4)は段の中の割合で、上の数段だけ白と水色(写真)
-            seg_rows = [q for q in T if q["kind"] == "row" and q["seg"] == t["seg"]]
-            fl = seg_rows.index(t) / max(1, len(seg_rows) - 1)
-            base = SOLID if t["seg"] == 1 else _mix(0.25 + 0.45 * fl)
-        else:
-            base = _mix(f)
+        k = T.index(t)
+        base = _mix(f)
+        box = [base[0], base[1] + base[2] + base[3], 0.0, 0.0]   # 文字の箱の中の地: 水色と白を青に
         for (x0, x1) in layout.subtract(a, b, cuts):
             n = int((x1 - x0 + 1e-6) // sc["pitch"])
             if n <= 0:
@@ -172,15 +163,13 @@ def seat_points(name, traced=True):
             for i in range(n):
                 u = off + i * sc["pitch"]
                 lt = _in_letter(mask, t, u) if mask is not None else None
-                tc = _traced_col(name, d, u) if traced else None
+                v = _dither(k, u, sc["pitch"], rng)
                 if lt is True:
                     col = "white"
-                elif tc is not None:
-                    col = "blue" if (lt is False and tc in ("white", "sky")) else tc     # 文字の箱の中の地は紺と青だけ(文字を読みやすく)
                 elif lt is False:
-                    col = _pick(rng, SOLID)
+                    col = _pick_v(v, box)
                 else:
-                    col = _pick(rng, base)
+                    col = _pick_v(v, base)
                 pts.append((u, d, t["z"], col))
     return pts
 
@@ -189,7 +178,7 @@ MEDIA_X = 29.5     # メイン上段の中央 X ±29.5 m は白い机の記者�
 UP_BLOCK = 8.25    # 机の外の席は片側 4 ブロック(写真 p01、約 8.25 m おきの縦通路)
 
 
-def _upper_points(traced=True):
+def _upper_points():
     """メイン上段の白い席(世界座標)。"""
     sc = config.load()["seats"]
     U = config.load()["main_building"]["upper"]
@@ -202,8 +191,7 @@ def _upper_points(traced=True):
             a = abs(x) - MEDIA_X
             if a > 0.6 and min(a % UP_BLOCK, UP_BLOCK - a % UP_BLOCK) > 0.45:   # 中央は記者席の机、外は縦通路で 4 ブロック
                 col = "white" if rng.random() < 0.45 else "blue"
-                tc = _traced_col("east_upper", y0 - 0.45, x) if traced else None
-                pts.append((x, y0 - 0.45, z, tc or col))
+                pts.append((x, y0 - 0.45, z, col))
             x += sc["pitch"]
             k += 1
     return pts
