@@ -1,10 +1,10 @@
 """⑤座席: 1 脚の形を点の上に並べる。色ごと・スタンドごとに点の集まりを分ける。
 
 色: 紺・青・水色・白の 4 色を、高さに応じた割合(_mix の表 GRAD)で 1 席ずつ細かく混ぜる。下は紺、だんだん青と水色、
-一番上に白が混じる。同じ段の中にも色が混ざる(本人の説明と空撮、2026-12-15)。混ぜ方は R2 列(_dither)で、種は固定。
+一番上に白が混じる。同じ段の中にも色が混ざる(本人の説明と空撮、2026-12-15)。混ぜ方は乱数(種は固定)。本物は規則的ではないので R2 列はやめた。
 写真から 1 席ずつ色を読む方法(tools/trace_seats.py)は使わない: 斜めの写真では 1 席が 3〜5 画素で、位置のずれ(2〜4 画素)と
 日なた・日陰の読み違いが四角いまだらになり、全体を台無しにした(docs/remaining.md「席の色の失敗」)。
-バックスタンドは縦通路の間の 1 ブロックに 1 文字ずつ白い席で文字を描く(下段 KUMAGAYA、上段 SAITAMA)。文字の箱の中の地は紺と青だけ。
+バックスタンドは縦通路の間の 1 ブロックに 1 文字ずつ白い席で文字を描く(下段 KUMAGAYA、上段 SAITAMA)。字は線分で決め、席の升目で太さをそろえる(縦 2 席・横 1 段)。まっすぐ立てる。文字の箱の中の地は紺と青だけ。
 メインの上段(stands.upper_treads)は白(写真 p01・SS2)。
 """
 import random
@@ -16,18 +16,31 @@ from .util import coll
 
 COLORS = ("navy", "blue", "sky", "white")
 
-# 5 x 7 の文字(上の行から)。1 が白い席
-FONT = {
-    "K": ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
-    "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
-    "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
-    "A": ["00100", "01010", "01010", "10001", "11111", "10001", "10001"],   # 上がとがった A(写真)
-    "G": ["01110", "10001", "10000", "10011", "10001", "10001", "01110"],
-    "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
-    "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
-    "I": ["00100", "00100", "00100", "00100", "00100", "00100", "00100"],   # 写真の I は縦の線だけ
-    "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+# 文字は線分の集まり(左下 0,0 〜 右上 1,1)。細い直線の幾何学的な字で、A と M は頂点がとがる(2025-08-16 の写真)
+STROKES = {
+    "K": [((0, 0), (0, 1)), ((1, 1), (0, 0.42)), ((0.32, 0.6), (1, 0))],
+    "U": [((0, 1), (0, 0)), ((0, 0), (1, 0)), ((1, 0), (1, 1))],
+    "M": [((0, 0), (0, 1)), ((0, 1), (0.5, 0.3)), ((0.5, 0.3), (1, 1)), ((1, 1), (1, 0))],
+    "A": [((0, 0), (0.5, 1)), ((0.5, 1), (1, 0)), ((0.24, 0.4), (0.76, 0.4))],
+    "G": [((1, 1), (0, 1)), ((0, 1), (0, 0)), ((0, 0), (1, 0)), ((1, 0), (1, 0.5)), ((1, 0.5), (0.5, 0.5))],
+    "Y": [((0, 1), (0.5, 0.5)), ((0.5, 0.5), (1, 1)), ((0.5, 0.5), (0.5, 0))],
+    "S": [((1, 1), (0, 1)), ((0, 1), (0, 0.5)), ((0, 0.5), (1, 0.5)), ((1, 0.5), (1, 0)), ((1, 0), (0, 0))],
+    "I": [((0.5, 0), (0.5, 1))],
+    "T": [((0, 1), (1, 1)), ((0.5, 1), (0.5, 0))],
 }
+L_COLS = 10        # 文字の幅(席)。1 ブロック 12 席の両脇 1 席を空ける
+ROW_SEATS = 2.1    # 1 段の見かけの高さ(席の幅で数えて)。正面から見て段 0.96 m / 席 0.45 m
+L_HW = 1.05        # 線の太さの半分(席)。縦の線は 2 席、横の線は 1 段になる
+
+
+def _seg_dist(p, a, b):
+    ax, ay = a
+    bx, by = b
+    dx, dy = bx - ax, by - ay
+    L2 = dx * dx + dy * dy
+    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L2))
+    ex, ey = ax + t * dx - p[0], ay + t * dy - p[1]
+    return (ex * ex + ey * ey) ** 0.5
 
 
 def _seat_mesh(name, mat):
@@ -71,12 +84,6 @@ def _mix(f):
     return list(GRAD[-1][1])
 
 
-def _dither(k, u, pitch, rng):
-    """1 席ずつのしきい値(0〜1)。R2 列で、近い席どうしが同じ色に固まらないよう均等に散らす(小さい揺らぎつき)。"""
-    i = round(u / pitch)
-    return (0.5 + i * 0.7548776662 + k * 0.5698402910 + 0.12 * rng.random()) % 1.0
-
-
 def _pick_v(v, w):
     """しきい値 v で 4 色から選ぶ。"""
     r = v * sum(w)
@@ -88,11 +95,13 @@ def _pick_v(v, w):
 
 
 def _letter_mask(name, st):
-    """バックスタンドの文字の一覧。文字ごとに、段の範囲・中心の u・幅・斜体のずれ・字形。"""
+    """バックスタンドの文字の一覧。文字ごとに、段の範囲・ブロックの中心の u・字の線。斜体にはしない(本物はまっすぐ)。"""
     L = config.load()["seats"].get("letters", {}).get(name)
     if not L:
         return None
     T = [t for t in layout.treads(st) if t["kind"] == "row"]
+    A = sorted(layout.aisle_us(st))
+    centers = [(p + q) / 2 for p, q in zip(A, A[1:])]
     out = []
     for w in L:
         rows = [t for t in T if t["seg"] == w["seg"]]
@@ -100,26 +109,33 @@ def _letter_mask(name, st):
         n = len(w["word"])
         for i, ch in enumerate(w["word"]):
             uc = w["x_center"] + (i - (n - 1) / 2) * w["spacing"]
-            out.append(dict(seg=w["seg"], rows=rows, r0=r0, r1=r1, uc=uc, w=w["spacing"] * w.get("fill", 0.78),
-                            slant=w["slant"], glyph=FONT[ch]))
+            uc = min(centers, key=lambda c: abs(c - uc))          # 通路の間のブロックの真ん中にそろえる
+            out.append(dict(seg=w["seg"], rows=rows, r0=r0, r1=r1, uc=uc, strokes=STROKES[ch]))
     return out
 
 
 def _in_letter(mask, t, u):
-    """t の段の u の席が文字の白か(True)、文字の箱の中の地か(False)、文字の外か(None)。"""
+    """t の段の u の席が文字の白か(True)、文字の箱の中の地か(False)、文字の外か(None)。
+    席を升目(列 c・段 r)で数え、線分からの距離(段は ROW_SEATS 倍)が L_HW 以下なら白。"""
+    pitch = config.load()["seats"]["pitch"]
     for m in mask:
         if t["seg"] != m["seg"] or t not in m["rows"]:
             continue
         k = m["rows"].index(t)
         if not (m["r0"] <= k < m["r1"]):
             continue
-        fy = (k - m["r0"] + 0.5) / (m["r1"] - m["r0"])       # 0=下、1=上
-        uc = m["uc"] + (fy - 0.5) * m["slant"]
-        j = (u - (uc - m["w"] / 2)) / m["w"] * 5
-        if not (0 <= j < 5):
+        c = (u - m["uc"]) / pitch + (L_COLS - 1) / 2          # 0 〜 L_COLS-1 が文字の列
+        if not (-1.6 <= c <= L_COLS + 0.6):
             continue
-        row = min(6, int((1 - fy) * 7))
-        return m["glyph"][row][int(j)] == "1"
+        n = m["r1"] - m["r0"]
+        p = (c, (k - m["r0"]) * ROW_SEATS)
+        W = L_COLS - 2                                      # 線の中心が通る範囲: 列 0.5〜W+0.5、段 0〜n-1
+        for (x0, y0), (x1, y1) in m["strokes"]:
+            a = (0.5 + x0 * W, round(y0 * (n - 1)) * ROW_SEATS)     # 端は段の中心にそろえる(横の線がちょうど 1 段になる)
+            b = (0.5 + x1 * W, round(y1 * (n - 1)) * ROW_SEATS)
+            if _seg_dist(p, a, b) <= L_HW:
+                return True
+        return False
     return None
 
 
@@ -152,7 +168,6 @@ def seat_points(name):
             if st["wall"] + t["d1"] > P["y0"] + 0.05:         # 記者席の箱の下の段は席なし(箱の前面より後ろの段だけ)
                 cuts.append((P["x0"] - 0.3, P["x1"] + 0.3))
         f = (t["z"] - st["front_wall_h"]) / max(1e-6, zt - st["front_wall_h"])
-        k = T.index(t)
         base = _mix(f)
         box = [base[0], base[1] + base[2] + base[3], 0.0, 0.0]   # 文字の箱の中の地: 水色と白を青に
         for (x0, x1) in layout.subtract(a, b, cuts):
@@ -163,7 +178,7 @@ def seat_points(name):
             for i in range(n):
                 u = off + i * sc["pitch"]
                 lt = _in_letter(mask, t, u) if mask is not None else None
-                v = _dither(k, u, sc["pitch"], rng)
+                v = rng.random()
                 if lt is True:
                     col = "white"
                 elif lt is False:
