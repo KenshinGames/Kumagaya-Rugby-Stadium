@@ -18,10 +18,10 @@ import bpy  # noqa: E402
 
 from kg import cameras, config, sky  # noqa: E402
 
-CENTRE = (-14.0, 0.0)
+CENTRE = (0.0, 0.0)
 TARGET_Z = 7.0
-RADIUS = 180.0
-HEIGHT = 200.0     # 2026-11-19: 92 m では南の伊藤忠ビル(95 m)と南東の青山OM-SQUARE(100 m、中心から 130 m)が画面をふさいだ。手前のスタンドへの視線がその上を越えるよう、近づけて高くした(半径 180 m、仰角 約 47 度)
+RADIUS = 190.0
+HEIGHT = 120.0     # 熊谷: 周りは公園で高い建物がない。仰角 約 32 度(推定。試しのコマで確かめる)
 START_DEG = 205.0      # 南の正面のやや東から始めて、反時計回りに一周
 
 
