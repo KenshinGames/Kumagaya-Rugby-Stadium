@@ -239,23 +239,29 @@ def _west_back(c):
             d -= 0.05
         tz = [t for t in T if t["d0"] - 1e-6 <= d <= t["d1"] + 1e-6]
         return Y0 + d, (tz[-1]["z"] if tz else zE)
+    def zt(x):
+        """帯の上端: その X のいちばん後ろの段 + 手すり(段が弧で切れる端ほど低い。写真 03 の南の端、比較 03)。
+        段の高さ 0.45 m / 奥行 0.85 m の傾きでなめらかに"""
+        return ztop - 0.45 * (dE - (back(x)[0] - Y0)) / 0.85
     xs = [a + (b - a) * i / int((b - a) / 3.0) for i in range(int((b - a) / 3.0) + 1)]
     for x0, x1 in zip(xs, xs[1:]):
         yo0, yo1 = _west_outline(x0), _west_outline(x1)
         (yb0, z0), (yb1, z1) = back(x0), back(x1)
+        t0, t1 = zt(x0), zt(x1)
+        b0, b1 = t0 - WB["band_h"], t1 - WB["band_h"]
         yi0, yi1 = yo0 - WB["band_t"], yo1 - WB["band_t"]
         if yi0 - yb0 > 0.05 or yi1 - yb1 > 0.05:
             mb.face(((x0, yb0, z0), (x1, yb1, z1), (x1, max(yb1, yi1), z1), (x0, max(yb0, yi0), z0)), conc)
-            mb.face(((x0, yb0, z0 - 0.45), (x0, max(yb0, yi0), min(zb, z0 - 0.45)), (x1, max(yb1, yi1), min(zb, z1 - 0.45)), (x1, yb1, z1 - 0.45)), soff)
+            mb.face(((x0, yb0, z0 - 0.45), (x0, max(yb0, yi0), min(b0, z0 - 0.45)), (x1, max(yb1, yi1), min(b1, z1 - 0.45)), (x1, yb1, z1 - 0.45)), soff)
         # 帯: 外の面、上の面、内の面、下の面
-        mb.face(((x0, yo0, zb), (x1, yo1, zb), (x1, yo1, ztop), (x0, yo0, ztop)), band)
-        mb.face(((x0, yo0, ztop), (x1, yo1, ztop), (x1, yo1 - WB["band_t"], ztop), (x0, yo0 - WB["band_t"], ztop)), band)
-        mb.face(((x0, yo0 - WB["band_t"], zb), (x0, yo0 - WB["band_t"], ztop), (x1, yo1 - WB["band_t"], ztop), (x1, yo1 - WB["band_t"], zb)), band)
-        mb.face(((x0, yo0, zb), (x0, yo0 - WB["band_t"], zb), (x1, yo1 - WB["band_t"], zb), (x1, yo1, zb)), band)
-        mb.box(x0 - 0.02, x0 + 0.02, yo0, yo0 + 0.01, zb, ztop, M.get("joint_dark"), bottom=False)
+        mb.face(((x0, yo0, b0), (x1, yo1, b1), (x1, yo1, t1), (x0, yo0, t0)), band)
+        mb.face(((x0, yo0, t0), (x1, yo1, t1), (x1, yo1 - WB["band_t"], t1), (x0, yo0 - WB["band_t"], t0)), band)
+        mb.face(((x0, yo0 - WB["band_t"], b0), (x0, yo0 - WB["band_t"], t0), (x1, yo1 - WB["band_t"], t1), (x1, yo1 - WB["band_t"], b1)), band)
+        mb.face(((x0, yo0, b0), (x0, yo0 - WB["band_t"], b0), (x1, yo1 - WB["band_t"], b1), (x1, yo1, b1)), band)
+        mb.box(x0 - 0.02, x0 + 0.02, yo0, yo0 + 0.01, b0, t0, M.get("joint_dark"), bottom=False)
     for x in (a, b):
         yo = _west_outline(x)
-        mb.box(x - 0.3, x + 0.3, min(back(x)[0], yo - 1.0), yo, zb, ztop, band)
+        mb.box(x - 0.3, x + 0.3, min(back(x)[0], yo - 1.0), yo, zt(x) - WB["band_h"], zt(x), band)
     # 奥の壁(横通路の下): 地面から上段の裏まで。外の通路の階は出入口の暗い口、1 階はガラスの店と壁
     zw = [t for t in T if Y0 + t["d0"] <= WB["wall_y"] < Y0 + t["d1"]]
     zwt = (zw[0]["z"] - 0.45) if zw else 7.5
@@ -296,12 +302,13 @@ def _west_back(c):
     for x in cols:
         yc = _west_outline(x) - WB["col_set"]
         zc = _soffit_z(T, Y0, yc, zE)
-        zh = zb - 3.2                      # 柱の頭。ここから外へ帯まで上る梁と、内へ段の裏を下る梁が出る(写真 06 の斜めの線)
+        zbx = zt(x) - WB["band_h"]
+        zh = zbx - 3.2                     # 柱の頭。ここから外へ帯まで上る梁と、内へ段の裏を下る梁が出る(写真 06 の斜めの線)
         heads.append((x, yc, zh))
         mb.box(x - WB["col_w"] / 2, x + WB["col_w"] / 2, yc - WB["col_d"] / 2, yc + WB["col_d"] / 2, 0.0, zh, conc)
         # 段の裏へ上る太い梁(奥の壁から柱の頭を通って帯まで)
         mb.bar((x, WB["wall_y"], zwt - 0.6), (x, yc, zh + 0.4), 0.7, 1.2, conc)
-        mb.bar((x, yc, zh + 0.4), (x, _west_outline(x) - WB["band_t"], zb - 0.3), 0.9, 1.5, conc)
+        mb.bar((x, yc, zh + 0.4), (x, _west_outline(x) - WB["band_t"], zbx - 0.3), 0.9, 1.5, conc)
     for (x0, y0_, z0_), (x1, y1_, z1_) in zip(heads, heads[1:]):   # 柱の頭をつなぐ横の梁
         mb.bar((x0, y0_, z0_ + 0.2), (x1, y1_, z1_ + 0.2), 0.7, 1.0, conc)
     # 出入口の札(出入口の位置の柱の外の面、通路の床の上)
@@ -515,8 +522,10 @@ def _flagpoles(c):
     for u in layout.aisle_us(st):
         if P["x0"] - 2 < u < P["x1"] + 2 or not (a + 1 < u < b - 1):
             continue
-        y = _west_outline(u) - 0.4          # 帯の上(写真 06・08)
-        mb.cyl((u, y, zE - 1.0), (u, y, zE + 8.0), 0.06, M.get("aluminium"), n=6)
+        y = _west_outline(u) - 0.4          # 帯の上(写真 06・08)。帯は端ほど低い(_west_back の zt と同じ)
+        db = min(dE, max(0.0, y - 0.4 - st["wall"]))
+        zu = zE - 0.45 * (dE - db) / 0.85
+        mb.cyl((u, y, zu - 1.0), (u, y, zu + 8.0), 0.06, M.get("aluminium"), n=6)
     mb.build("flagpoles", c)
 
 
