@@ -120,7 +120,7 @@ def _main_building(c):
     white = M.get("white_paint")
     conc = M.get("concrete_light")
     glass = M.get("glass_dark")
-    lounge_glass = M.emissive("lounge_glass", (1.0, 0.86, 0.66, 1.0), 0.0, 2.2, base=(0.035, 0.045, 0.055, 1.0))   # 写真 p01: 暗い窓。夜は室内の明かり
+    lounge_glass = M.emissive("lounge_glass", (1.0, 0.86, 0.66, 1.0), 0.0, 2.2, base=(0.09, 0.105, 0.12, 1.0))   # 写真 p01: 灰色に映る窓(2 回目に明るく)。夜は室内の明かり
     dark = M.get("dark_steel")
     st = layout.stand("east")
     zl = layout.top_z(st)

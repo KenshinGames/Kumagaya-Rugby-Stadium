@@ -137,7 +137,7 @@ def seat_points(name):
             # 下段(seg 1)は青と紺だけ。上段(seg 4)は段の中の割合で、上の数段だけ白と水色(写真)
             seg_rows = [q for q in T if q["kind"] == "row" and q["seg"] == t["seg"]]
             fl = seg_rows.index(t) / max(1, len(seg_rows) - 1)
-            base = SOLID if t["seg"] == 1 else _mix(0.35 + 0.65 * fl)
+            base = SOLID if t["seg"] == 1 else _mix(0.25 + 0.45 * fl)
         else:
             base = _mix(f)
         for (x0, x1) in layout.subtract(a, b, cuts):
@@ -161,7 +161,8 @@ def seat_points(name):
     return pts
 
 
-MEDIA_X = 20.0     # メイン上段の中央 X ±20 m は白い机の記者席(写真 p01 の右寄り、2025 年の写真)。幅は写真の比から(±3 m)
+MEDIA_X = 29.5     # メイン上段の中央 X ±29.5 m は白い机の記者席。写真 p01 を正面から読み直した(机の列は上段の幅の約 45 %、±2 m)
+UP_BLOCK = 8.25    # 机の外の席は片側 4 ブロック(写真 p01、約 8.25 m おきの縦通路)
 
 
 def _upper_points():
@@ -174,8 +175,9 @@ def _upper_points():
         x = U["x0"] + sc["edge_w"]
         k = 0
         while x < U["x1"] - sc["edge_w"]:
-            if abs(((x - U["x0"]) % 18.7) - 9.35) > 0.6 and abs(x) > MEDIA_X:     # 縦通路 約 18.7 m おき(推定)。中央は記者席の机
-                pts.append((x, y0 - 0.45, z, "white" if rng.random() < 0.72 else "blue"))
+            a = abs(x) - MEDIA_X
+            if a > 0.6 and min(a % UP_BLOCK, UP_BLOCK - a % UP_BLOCK) > 0.45:   # 中央は記者席の机、外は縦通路で 4 ブロック
+                pts.append((x, y0 - 0.45, z, "white" if rng.random() < 0.45 else "blue"))
             x += sc["pitch"]
             k += 1
     return pts

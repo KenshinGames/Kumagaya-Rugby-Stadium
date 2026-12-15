@@ -609,7 +609,7 @@ _builders = {
     "paving_light": _noisy("paving_light", srgb(178, 174, 166), 0.9, scale=0.6, amount=0.10),
     "brick_wall": _noisy("brick_wall", srgb(150, 86, 66), 0.9, scale=0.8, amount=0.15),
     "ground_far": _noisy("ground_far", srgb(104, 110, 102), 0.95, scale=0.004, amount=0.2),
-    "turf2": _noisy("turf2", srgb(40, 96, 50), 0.9, scale=0.2, amount=0.12),
+    "turf2": _noisy("turf2", srgb(84, 106, 56), 0.95, scale=0.06, amount=0.32),   # 練習場の芝(空中写真では冬の枯れ色。季節を夏に合わせ、すり切れた緑)
     "hockey": _noisy("hockey", srgb(96, 160, 150), 0.85, scale=0.2, amount=0.06),
     "asphalt_dark": _noisy("asphalt_dark", srgb(66, 66, 70), 0.95, scale=0.5, amount=0.15),
     "leaf_a": _noisy("leaf_a", srgb(52, 92, 40), 0.9, scale=1.5, amount=0.35),
@@ -698,7 +698,9 @@ define("fence_mesh", color=srgb(96, 112, 104), rough=0.6, metal=0.3, alpha=0.38)
 define("aluminium", color=srgb(190, 192, 194), rough=0.35, metal=0.9)
 define("roof_sheet", color=srgb(196, 198, 196), rough=0.55, metal=0.2)
 define("roof_under", color=srgb(214, 214, 210), rough=0.6)
-define("screen_frame", color=srgb(52, 56, 60), rough=0.5)
+define("screen_frame", color=srgb(50, 54, 58), rough=0.45)    # 箱(晴れの写真 09 で濃い灰色)
+define("screen_clock", color=srgb(58, 62, 67), rough=0.5)     # 時計の板(枠よりわずかに明るい、細い升目)
+define("screen_leg", color=srgb(128, 132, 136), rough=0.5)    # 脚(写真 09・2 で明るめの灰色)
 define("lamp_off", color=srgb(210, 212, 205), rough=0.3)
 define("tower_pole", color=srgb(40, 36, 34), rough=0.55, metal=0.2)
 define("flag_a", color=srgb(240, 240, 240), rough=0.7)

@@ -13,7 +13,7 @@ import bpy  # noqa: E402
 from kg import config, materials, util  # noqa: E402
 
 # ない部品は飛ばす。段階 4 以降で roof(骨組み)、seats、details、screen、lights、exterior、signage を足す
-STAGES = ["pitch", "stands", "roof", "seats", "details", "screen", "lights", "exterior"]
+STAGES = ["pitch", "stands", "roof", "seats", "details", "signage", "screen", "lights", "exterior"]
 
 
 def main():
