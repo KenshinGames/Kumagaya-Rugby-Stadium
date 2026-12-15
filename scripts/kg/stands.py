@@ -164,6 +164,13 @@ def _main_building(c):
     # 妻壁: 地面から上段の床までは白い壁(下段の上端より後ろ)
     for x, s in ((x0, -1), (x1, 1)):
         mb.box(x - 0.3 * s if s > 0 else x, x if s > 0 else x + 0.3, yb, yl, 0.0, V["slab_top"], white)
+    # 前の壁の窓(写真 p01: 前の壁の下に暗い横長の窓が並ぶ。窓の大きさは写真の比、出入口の所は除く)
+    yw = st["wall"] + 0.02
+    x = x0 + 4.0
+    while x < x1 - 8.0:
+        if all(abs(x + 2.1 - xv) > 4.5 for xv in (41.0, 0.8, -41.0)):
+            mb.face(((x + 4.2, yw, 0.25), (x, yw, 0.25), (x, yw, 0.85), (x + 4.2, yw, 0.85)), M.get("glass_dark"))
+        x += 6.0
     mb.build("main_building", c)
 
 

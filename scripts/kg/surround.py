@@ -182,7 +182,7 @@ def _bowl(st, c):
 
 def _ground(c):
     mb = MB()
-    mb.rect(-4000.0, 4000.0, -4000.0, 4000.0, -0.05, M.get("ground_far"))
+    mb.rect(-4000.0, 4000.0, -4000.0, 4000.0, -0.15, M.get("ground_far"))
     mb.build("ground", c)
 
 
@@ -190,6 +190,7 @@ def _areas(S, c):
     mb = MB()
     for a in S["areas"]:
         name, z = AREA_MAT[a["kind"]]
+        z -= 0.1                         # 熊谷: 周りの面はすべて芝(Z 0)より下に置く(公園の面がスタジアムの中まで覆うため)
         mb.face([(p[0], p[1], z) for p in a["poly"]], M.get(name))
     mb.build("areas", c)
 
@@ -198,7 +199,7 @@ def _roads(S, c):
     car, walk = MB(), MB()
     for r in S["roads"]:
         k, w = r["kind"], r["w"]
-        z = ROAD_Z[k]
+        z = ROAD_Z[k] - 0.1
         mb = walk if k in WALK else car
         mat = M.get("paving_light") if k in WALK else M.get("asphalt")
         pts = r["line"]
