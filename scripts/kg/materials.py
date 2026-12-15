@@ -649,6 +649,7 @@ _builders.update({
 # ---- 単色のもの ----
 define("line_white", color=srgb(238, 240, 236), rough=0.8)
 define("white_paint", color=srgb(236, 236, 232), rough=0.45)
+define("line_yellow", color=srgb(214, 168, 52), rough=0.8)        # 道路の黄色い線(写真 06)
 define("white_steel", color=srgb(228, 230, 230), rough=0.4, metal=0.0)
 define("grey_steel", color=srgb(140, 144, 148), rough=0.45, metal=0.6)
 define("dark_steel", color=srgb(38, 40, 44), rough=0.5, metal=0.3)
