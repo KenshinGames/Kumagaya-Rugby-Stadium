@@ -5,6 +5,8 @@
 バックスタンドは縦通路の間の 1 ブロックに 1 文字ずつ白い席で文字を描く(下段 KUMAGAYA、上段 SAITAMA)。文字の箱の中の地は青と紺だけ。
 メインの上段(stands.upper_treads)は白(写真 p01・SS2)。
 """
+import json
+import os
 import random
 
 import bpy
@@ -72,6 +74,24 @@ def _pick(rng, w):
     return COLORS[-1]
 
 
+_TRACE = None
+CODE = {"N": "navy", "B": "blue", "S": "sky", "W": "white"}
+
+
+def traced():
+    """写真から 1 席ずつ写し取った色 {"stand|d|u": "N/B/S/W"}(tools/trace_seats.py → tools/seat_classify.py)。なければ空。"""
+    global _TRACE
+    if _TRACE is None:
+        p = os.path.join(config.ROOT, "data", "seat_colors.json")
+        _TRACE = json.load(open(p))["seats"] if os.path.exists(p) else {}
+    return _TRACE
+
+
+def _traced_col(name, d, u):
+    c = traced().get("%s|%.2f|%.2f" % (name, d, u))
+    return CODE[c] if c else None
+
+
 def _letter_mask(name, st):
     """バックスタンドの文字の一覧。文字ごとに、段の範囲・中心の u・幅・斜体のずれ・字形。"""
     L = config.load()["seats"].get("letters", {}).get(name)
@@ -108,7 +128,7 @@ def _in_letter(mask, t, u):
     return None
 
 
-def seat_points(name):
+def seat_points(name, traced=True):
     """スタンドの席 [(u, d, z, 色)](局所座標)。縦通路、両端、出入口の前後をよける。"""
     sc = config.load()["seats"]
     st = layout.stand(name)
@@ -151,14 +171,14 @@ def seat_points(name):
             off = x0 + ((x1 - x0) - n * sc["pitch"]) / 2 + sc["pitch"] / 2
             for i in range(n):
                 u = off + i * sc["pitch"]
-                if mask is not None:
-                    lt = _in_letter(mask, t, u)
-                    if lt is True:
-                        col = "white"
-                    elif lt is False:
-                        col = _pick(rng, SOLID)
-                    else:
-                        col = _pick(rng, base)
+                lt = _in_letter(mask, t, u) if mask is not None else None
+                tc = _traced_col(name, d, u) if traced else None
+                if lt is True:
+                    col = "white"
+                elif tc is not None:
+                    col = "blue" if (lt is False and tc in ("white", "sky")) else tc     # 文字の箱の中の地は紺と青だけ(文字を読みやすく)
+                elif lt is False:
+                    col = _pick(rng, SOLID)
                 else:
                     col = _pick(rng, base)
                 pts.append((u, d, t["z"], col))
@@ -169,7 +189,7 @@ MEDIA_X = 29.5     # メイン上段の中央 X ±29.5 m は白い机の記者�
 UP_BLOCK = 8.25    # 机の外の席は片側 4 ブロック(写真 p01、約 8.25 m おきの縦通路)
 
 
-def _upper_points():
+def _upper_points(traced=True):
     """メイン上段の白い席(世界座標)。"""
     sc = config.load()["seats"]
     U = config.load()["main_building"]["upper"]
@@ -181,7 +201,9 @@ def _upper_points():
         while x < U["x1"] - sc["edge_w"]:
             a = abs(x) - MEDIA_X
             if a > 0.6 and min(a % UP_BLOCK, UP_BLOCK - a % UP_BLOCK) > 0.45:   # 中央は記者席の机、外は縦通路で 4 ブロック
-                pts.append((x, y0 - 0.45, z, "white" if rng.random() < 0.45 else "blue"))
+                col = "white" if rng.random() < 0.45 else "blue"
+                tc = _traced_col("east_upper", y0 - 0.45, x) if traced else None
+                pts.append((x, y0 - 0.45, z, tc or col))
             x += sc["pitch"]
             k += 1
     return pts

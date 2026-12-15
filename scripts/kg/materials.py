@@ -761,3 +761,37 @@ define("door_blue", color=srgb(40, 110, 200), rough=0.5)
 define("stone_pink", color=srgb(176, 160, 150), rough=0.75)   # ラグビーボールの石の柱(写真 06 の淡い桃色の石)
 define("stone_grey", color=srgb(150, 150, 146), rough=0.8)    # 石の柱の上のボール、植え込みの縁石(写真 06)
 define("text_navy", color=srgb(24, 34, 62), rough=0.5)       # 帯の施設名の文字(写真 06 の濃い紺)
+
+
+def _stair_graphic(name, y_left=-63.5, width=11.5, height=4.44):
+    """南の大階段の蹴上げの絵(assets/stair_graphic.png、tools/make_stair_graphic.py)。絵の左(西)の端が Y = y_left、
+    下の端が Z = 0、幅 width・高さ height(階段の上り切る高さ)。世界の位置から絵の座標を計算するので、段ごとに絵の続きが貼られる。"""
+    def build():
+        import os
+        m = _principled(name, srgb(80, 170, 90), rough=0.55)
+        nt = m.node_tree
+        N, L = nt.nodes, nt.links
+        b = N.get("Principled BSDF")
+        geo = N.new("ShaderNodeNewGeometry")
+        sep = N.new("ShaderNodeSeparateXYZ")
+        L.new(geo.outputs["Position"], sep.inputs[0])
+        u = N.new("ShaderNodeMath"); u.operation = "MULTIPLY_ADD"
+        u.inputs[1].default_value = -1.0 / width
+        u.inputs[2].default_value = y_left / width
+        L.new(sep.outputs["Y"], u.inputs[0])
+        v = N.new("ShaderNodeMath"); v.operation = "MULTIPLY"
+        v.inputs[1].default_value = 1.0 / height
+        L.new(sep.outputs["Z"], v.inputs[0])
+        cmb = N.new("ShaderNodeCombineXYZ")
+        L.new(u.outputs[0], cmb.inputs[0]); L.new(v.outputs[0], cmb.inputs[1])
+        tex = N.new("ShaderNodeTexImage")
+        p = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "assets", "stair_graphic.png")
+        tex.image = bpy.data.images.load(p, check_existing=True)
+        tex.extension = "EXTEND"
+        L.new(cmb.outputs[0], tex.inputs["Vector"])
+        L.new(tex.outputs["Color"], b.inputs["Base Color"])
+        return m
+    return build
+
+
+_builders["stair_graphic"] = _stair_graphic("stair_graphic")

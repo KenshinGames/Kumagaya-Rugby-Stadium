@@ -721,7 +721,7 @@ def _main_south_stair(c):
     """メインスタンドの南の端の大階段(写真 Kumagayarugby-03・KumagayaRugbyGround-B_03)。平面は PLATEAU の棟
     ((−95.7, −63.5)〜(−94.0, −74.8)〜(−72.6, −75.6)〜(−72.3, −71.3)〜(−64.8, −70.9)〜(−64.8, −62.8)): 南の端 X −94 から北へ上り、
     X −76.7 で下段の横通路の高さ(4.44 m)のデッキに着く。デッキは X −64.8 のメインスタンドまで。幅 11.5 m(Y −63.5〜−75)。
-    2 つの流れの間に踊り場、蹴上げに芝の絵(写真)、中間の手すり 2 本。段の寸法と踊り場の長さは推定(全体の長さは PLATEAU)。"""
+    2 つの流れの間に踊り場、蹴上げに芝・スタンド・ボール・空の 1 枚の絵(階段グラフィック)、中間の手すり 2 本。段の寸法と踊り場の長さは推定(全体の長さは PLATEAU)。"""
     y0, y1 = -75.0, -63.5
     x_top, z_top = -76.7, 4.44
     n1 = 14
@@ -730,7 +730,7 @@ def _main_south_stair(c):
     land = 5.6
     mb = MB()
     pav = M.get("paving_light")
-    riser = M.get("riser_green")
+    riser = M.get("stair_graphic")         # 蹴上げに 1 枚の絵(株式会社コアの事例写真の並び。tools/make_stair_graphic.py)
     wall = M.get("concrete_light")
     x, z = x_top, z_top
     prof = [(x, z)]
