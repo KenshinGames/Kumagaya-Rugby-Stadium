@@ -660,7 +660,7 @@ def _end_corner(name, c):
     zb = ztop - E["band_h"]
     bo, r = E["band_out"], E["band_r"]
     key = "u0" if len(st["u0"]) > 1 else "u1"
-    (da, ua), (db, ub) = st[key][0], st[key][-1]
+    (da, ua), (db, ub) = st[key][-2], st[key][-1]     # 最後の区間 = 後ろの斜めの縁(空中写真)
     sg = -1.0 if key == "u0" else 1.0             # 外向きの u の符号
     # 斜めの端の線: 前 (ua, da) → 後ろ (ub, db)。外向きの法線
     L = math.hypot(ub - ua, db - da)

@@ -32,7 +32,7 @@ ITEMS = [
     ("02_south_west", "KumagayaRugbyStadium_-_ViewFromSouthStands_2.jpg", "Wakuna99", "CC BY-SA 4.0", "day",
      (-90.44, 38.68, 11.23), (-4.1, -11.1, 3.3), 25.4, (4, 3)),   # 1.9 画素
     ("03_south_east", "KumagayaRugbyStadium_-_ViewFromSouthEastStands_2.jpg", "Wakuna99", "CC BY-SA 4.0", "day",
-     (-91.03, -31.24, 10.75), (-10.1, 27.3, 5.7), 25.63, (4, 3)),  # 2.6 画素
+     (-91.03, -31.24, 11.4), (-10.1, 27.3, 6.35), 25.63, (4, 3)),  # 2.6 画素で解いた高さ 10.75 は最上段の踏み面(10.3)から 0.45 m で席の中。座った目の高さへ 0.65 m 上げ、見る先も同じだけ上げる
     ("04_main_from_back", "Kumagayarugby-01.JPG", "Waka77", "Public domain", "day",
      (0.73, 71.16, 12.51), (-1.4, -28.6, 5.6), 29.07, (3, 2)),     # 1.2 画素
     # サッカーの配置。記者席の屋根(PLATEAU)・ペナルティエリア・出入口 W1〜W6 から解いた(28 画素。切り抜かれた写真)

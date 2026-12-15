@@ -11,7 +11,7 @@ Blender 付属の Python(numpy がある)で動かす:
 cams/*.json の形:
   {"photo": "refs/commons/xxx.jpg", "W": 3648, "H": 2736,      # 画素は原寸の写真で読む
    "init": [X, Y, Z, yaw度, pitch度, 焦点距離mm],              # 初めの値(yaw は +X から反時計回り、pitch は下向きが正)
-   "fix_roll": false, "free_pp": false,                          # free_pp: 光軸の位置も解く(切り抜いた写真)
+   "fix_roll": false, "free_pp": false, "fix_lens": false,                          # free_pp: 光軸の位置も解く(切り抜いた写真)
    "points": [[X, Y, Z, px, py, "名前"], ...]}                 # 規定で位置のわかる点だけ(ライン・ポストの根元・クロスバー)
 解いた値は同じファイルの "solved" に書き戻す。座標は模型の座標(原点=芝の中心、+X=北寄り、+Y=西、+Z=上、m)。
 焦点距離は横 36 mm の撮像面に直した値(Blender の sensor_fit=HORIZONTAL、sensor_width=36 と同じ)。
@@ -50,6 +50,7 @@ def solve(cfg):
     x, y, z, yaw, pitch, lens = cfg["init"]
     fix_roll = cfg.get("fix_roll", False)
     free_pp = cfg.get("free_pp", False)   # 光軸の位置(画素のずれ)も解く。切り抜かれた写真用
+    fix_lens = cfg.get("fix_lens", False)   # 焦点距離を init の値に固定する(Exif でわかるとき)
     p0 = np.array([x, y, z, math.radians(yaw), math.radians(pitch), 0.0, lens] + ([0.0, 0.0] if free_pp else []), float)
     NP = len(p0)
 
@@ -80,7 +81,7 @@ def solve(cfg):
             e = res(p)
             J = np.zeros((e.size, NP))
             for k in range(NP):
-                if fix_roll and k == 5:
+                if (fix_roll and k == 5) or (fix_lens and k == 6):
                     continue
                 dp = np.zeros(NP)
                 dp[k] = 1e-5 * max(1.0, abs(p[k]))
