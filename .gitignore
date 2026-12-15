@@ -1,0 +1,8 @@
+*.blend
+*.blend1
+out/
+build/
+refs/
+__pycache__/
+.DS_Store
+*.log

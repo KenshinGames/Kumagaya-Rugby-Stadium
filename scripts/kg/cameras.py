@@ -1,0 +1,71 @@
+"""決まった角度のカメラ。名前 → (位置, 見る先, 焦点距離 mm)。センサー幅は 36 mm。"""
+import bpy
+from mathutils import Vector
+
+# 目盛りつきの空中写真(aerial_grid.py の grid10m.png)の長い辺の画素数と縮尺。重ねるときはここを写真に合わせる
+MAP_LONG_SIDE_PX = 1100   # refs/z/aerial_core.png(grid10m.png の中心 220 m 四方)と同じ
+MAP_PIXELS_PER_M = 5.0
+
+# 座標: 原点=芝の中心、+X=北北西(北スタンド)、+Y=西(メインスタンド)。高さは芝の面から
+VIEWS = {
+    "broadcast": ((0.0, 68.0, 14.5), (0.0, -14.0, 0.0), 22),          # 中継風(バックスタンド上段の中央、記者席の前)
+    "main_stand": ((0.0, 66.0, 11.5), (0.0, -60.0, 12.0), 24),        # 写真 p01 に近い: バックスタンドからメインスタンド
+    "behind_goal": ((-84.0, 0.0, 8.5), (30.0, 0.0, 5.0), 26),         # 南スタンドの中ほどから北へ
+    "from_main": ((-30.0, -62.0, 13.0), (40.0, 40.0, 5.0), 22),       # メイン上段から北西(映像装置とバックスタンド)
+    "aerial": ((-190.0, -150.0, 170.0), (0.0, 5.0, 0.0), 35),         # 空から(南東)
+    "aerial_nw": ((190.0, 170.0, 150.0), (0.0, 0.0, 0.0), 32),        # 空から(北西)
+    "aerial_wide": ((-420.0, -330.0, 300.0), (-10.0, 10.0, 0.0), 32),
+    "top": ((0.0, 0.0, 330.0), (0.0, 0.01, 0.0), 50),
+    "exterior_main": ((-10.0, -125.0, 1.6), (0.0, -76.0, 12.0), 22),  # メインスタンドの裏(東)の広場から
+    "exterior_back": ((-15.0, 120.0, 1.6), (0.0, 80.0, 10.0), 22),    # バックスタンドの裏(西)から
+    "exterior_south": ((-135.0, 10.0, 1.6), (-90.0, 0.0, 7.0), 22),   # 南の広場から
+    "side_main": ((-120.0, -60.0, 12.0), (0.0, -60.0, 12.0), 30),     # メインスタンドを南の端から(断面の輪郭)
+    "side_back": ((-130.0, 60.0, 10.0), (0.0, 60.0, 9.0), 30),        # バックスタンドを南から
+    "screen": ((10.0, 0.0, 8.0), (90.0, 38.0, 16.0), 30),             # 北西の映像装置を芝の上から
+}
+
+CLIP_START = {}
+
+
+def look_at(ob, target):
+    d = Vector(target) - ob.location
+    ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+
+
+def make(scene, name, loc=None, target=None, lens=None):
+    if name == "map_jingu":
+        # 神宮球場の真上(refs/map_jingu/grid10m.png、1500 画素・1 m = 5 画素、中心は模型の (253, 14))
+        import math
+        cam = bpy.data.cameras.new(name)
+        cam.type = "ORTHO"
+        cam.ortho_scale = 1500 / MAP_PIXELS_PER_M
+        cam.clip_end = 3000.0
+        ob = bpy.data.objects.new("cam_map_jingu", cam)
+        ob.location = (253.0, 14.0, 500)
+        ob.rotation_euler = (0, 0, -math.pi / 2)
+        scene.collection.objects.link(ob)
+        return ob
+    if name == "map":
+        # 空中写真(refs/map/grid10m.png、1 m = 5 画素)と重ねるための真上からの正射影
+        import math
+        cam = bpy.data.cameras.new(name)
+        cam.type = "ORTHO"
+        cam.ortho_scale = MAP_LONG_SIDE_PX / MAP_PIXELS_PER_M
+        cam.clip_end = 3000.0
+        ob = bpy.data.objects.new("cam_map", cam)
+        ob.location = (0, 0, 500)
+        ob.rotation_euler = (0, 0, -math.pi / 2)
+        scene.collection.objects.link(ob)
+        return ob
+    if loc is None:
+        loc, target, lens = VIEWS[name]
+    cam = bpy.data.cameras.new(name)
+    cam.lens = lens
+    cam.sensor_width = 36.0
+    cam.clip_start = CLIP_START.get(name, 0.1)
+    cam.clip_end = 30000.0
+    ob = bpy.data.objects.new("cam_" + name, cam)
+    ob.location = loc
+    scene.collection.objects.link(ob)
+    look_at(ob, target)
+    return ob
