@@ -38,6 +38,9 @@ VIEWS = {
     "exterior_west": ((-68.5, 107.5, 1.7), (-8.0, 60.0, 17.0), 21),   # バックスタンドの裏を南西から(大階段・柱・看板。仕上げ用)
     "west_south_end": ((-125.0, 112.0, 14.0), (-75.0, 70.0, 4.0), 24),   # バックスタンドの裏の南の端の階段
     "west_north_end": ((125.0, 112.0, 14.0), (75.0, 70.0, 4.0), 24),   # バックスタンドの裏の北の端の階段
+    "monument": ((-104.3, 42.9, 1.5), (-29.0, 101.9, 30.7), 36),   # 写真「ラグビーワールドカップ開催記念のモニュメント」(縦長、tools/cams/mon.json。照明塔・帯の線・端の階段から ±1 m)
+    "nw_buildings": ((200.0, 40.0, 45.0), (135.0, 80.0, 3.0), 30),   # 北西の白いかまぼこ屋根と青い屋根の建物(空中写真)
+    "sw_corner": ((-140.0, 110.0, 30.0), (-80.0, 75.0, 5.0), 30),   # 南西の角を斜め上から(バックスタンドの南の端と照明塔、花壇)
 }
 
 CLIP_START = {}
@@ -78,6 +81,7 @@ def make(scene, name, loc=None, target=None, lens=None):
     cam = bpy.data.cameras.new(name)
     cam.lens = lens
     cam.sensor_width = 36.0
+    cam.sensor_fit = "HORIZONTAL"   # 縦長の画像でも焦点距離は横 36 mm 換算(tools/fitcam.py と同じ)
     cam.clip_start = CLIP_START.get(name, 0.1)
     cam.clip_end = 30000.0
     ob = bpy.data.objects.new("cam_" + name, cam)

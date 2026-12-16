@@ -4,7 +4,7 @@
 
 ## 今の段階
 
-8 回目の直しまで(2026-12-16)。4K の静止画(out/final/、5 角度 × 昼夜。7 回目より前のモデル)と比較 8 枚(docs/compare/)。一周の動画はまだ。
+9 回目の直しまで(2026-12-16)。4K の静止画(out/final/、5 角度 × 昼夜。7 回目より前のモデル)と比較 8 枚(docs/compare/)。一周の動画はまだ。
 
 ## 終わったこと
 
@@ -43,6 +43,13 @@
     - 南の下段の真ん中の箱(写真 01 の手前、幅 11 m)と、両脇の階段。南の ±12 の前の口は外した(空中写真に写らない)。
     - tools/fitcam.py: 焦点距離を固定しても、試行の乱数で動いていたのを直した。
     - 確認用のカメラ south_stair・south_field。
+  - 9 回目(2026-12-16): 「細かい部分もしっかり仕上げて」。出入口・外装・周りの細部。
+    - 南西の角の記念碑(写真 Commons 53373674467、CC BY 2.0): 茶色の柱と矢印の板 7 枚(63 km・南アフリカ・ロシア・ウルグアイ・アルゼンチン・USA、サモアは文字なし)、ボールの札、説明の板、まわりの乾いた土の植え込みと縁石。板の向きと高さは写真から読んだ。確認用のカメラ monument・sw_corner。写真のカメラの解き方は tools/cams/mon.json。
+    - 照明塔: 柱を細く(半径 0.97 m)、根元に幅 2.6 m・高さ 0.45 m の台座。
+    - バックスタンドの裏(比較 06): W8 の店と W7 の口の位置を写真 06 のカメラで測り直した。店のガラスの方立を約 0.65 m おきに、壁の小窓と丸い換気口、店の前の針金の球の飾り。生け垣は縁石の輪に土の面、角の丸い盛り上がりに作り直した(前はぎざぎざ)。赤い花の植え込みの縁を丸く。
+    - 南スタンドの裏(比較 08): 部屋の上の壁を暗い色にし、明るい帯と目地の線を足した。
+    - 北西の建物: PLATEAU の白いかまぼこ屋根の棟(994ef847)を膜の屋根に、隣の棟(15fe0b30)の屋根を空中写真の青に。まわりは空中写真のとおり駐車場(白線 4 列)。建物と駐車場に木が立たないようにした。確認用のカメラ nw_buildings。
+    - カメラ: 縦長の絵でも焦点距離を横幅で測るよう sensor_fit を HORIZONTAL に(fitcam と同じ)。
 ## 流し方
 
 ```
@@ -51,6 +58,7 @@ blender -b --factory-startup -P tools/make_stair_graphic.py   # 大階段の絵�
 OUT=out/check ./run.sh check broadcast,aerial day
 OUT=out/check ./run.sh check exterior_south,exterior_se,exterior_main_close,corner_se,exterior_back,west_stair,p06 day   # 外観の確認
 OUT=out/check ./run.sh check letters,screen_close,screen_left day   # 席の文字と電光掲示板
+OUT=out/check ./run.sh check monument,sw_corner,nw_buildings,aerial_east day   # 南西の記念碑、北西の建物、全体
 blender -b build/kumagaya.blend -P scripts/compare.py -- --blend   # docs/compare/
 ./run.sh stills                                  # 4K 昼夜 × 5 角度
 ```

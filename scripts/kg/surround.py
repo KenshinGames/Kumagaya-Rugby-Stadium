@@ -274,6 +274,32 @@ def _vault(mb, poly, h, wall, roof):
         mb.face([P(uu, v, z) for v, z in arc], wall)
 
 
+# 熊谷の北西の駐車場(国土地理院の空中写真で車の並ぶ舗装。±2 m)。exterior._nw_parking が描き、木はここに立てない
+KG_NW_PARKING = [(201.0, 110.0), (201.0, 80.0), (171.0, 40.0), (166.0, 32.0), (122.0, 32.0), (112.0, 46.0), (112.0, 60.0),
+                 (97.0, 66.0), (97.0, 110.0)]
+KG_VAULT = "994ef847"        # 熊谷の北西 (138, 67) 39 × 19 m
+KG_BLUE_ROOF = "15fe0b30"    # 熊谷の北西 (138, 95) 51 × 26 m
+
+
+def _hull(pts):
+    """平面の点の凸包(反時計回り)。"""
+    pts = sorted(set((round(x, 3), round(y, 3)) for x, y in pts))
+    if len(pts) < 3:
+        return pts
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, hi = [], []
+    for p in pts:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    for p in reversed(pts):
+        while len(hi) >= 2 and cross(hi[-2], hi[-1], p) <= 0:
+            hi.pop()
+        hi.append(p)
+    return lo[:-1] + hi[:-1]
+
+
 def _plateau_load():
     p = os.path.join(config.ROOT, "config", "plateau_buildings.json")
     if not os.path.exists(p):
@@ -324,6 +350,15 @@ def _plateau_buildings(S, B, c):
         else:
             wall = _wall_for(h, key, b.get("usage") or "")
         roof = roofs[int(_h01(key) * 7) % 3]
+        if key.endswith(KG_VAULT):
+            # 熊谷: 北西の白い膜のかまぼこ屋根の建物(国土地理院の空中写真。PLATEAU は箱、高さ 10.1 m は PLATEAU の値)
+            gpts = _hull([(p[0], p[1]) for p in P])
+            _vault(mb, gpts, h, M.get("membrane_white"), M.get("membrane_white"))
+            boxes.append((min(xs) - 1, max(xs) + 1, min(ys) - 1, max(ys) + 1))
+            n += 1
+            continue
+        if key.endswith(KG_BLUE_ROOF):
+            roof = M.get("roof_blue")       # 熊谷: 北西の青い屋根(空中写真)
         for f in b["f"]:
             pts = [P[i] for i in f]
             nx = ny = nz = 0.0
@@ -484,8 +519,16 @@ def tree_points(S):
                 t = (i + 0.5) * 12.0 / L
                 x, y = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
                 pts += [(x + nx * off, y + ny * off, "road"), (x - nx * off, y - ny * off, "road")]
-    # 建物の中に入った木は捨てる(大きな建物だけ調べる)
+    # 建物の中に入った木は捨てる(大きな建物だけ調べる)。熊谷は OSM の建物がないので PLATEAU の外形(凸包、床 120 m² 以上)と北西の駐車場
     big = [b["poly"] for b in S["buildings"] if b["h"] > 12]
+    for b in (_plateau_load() or []):
+        v = b["v"]
+        hull = _hull([(v[i], v[i + 1]) for i in range(0, len(v), 3)])
+        if len(hull) >= 3 and _poly_area_c(hull)[0] > 120:
+            cx_ = sum(p[0] for p in hull) / len(hull)
+            cy_ = sum(p[1] for p in hull) / len(hull)
+            big.append([(cx_ + (p[0] - cx_) * 1.15, cy_ + (p[1] - cy_) * 1.15) for p in hull])   # 枝が壁に刺さらないよう少し広く
+    big.append(KG_NW_PARKING)
     boxes = [(min(p[0] for p in q), max(p[0] for p in q), min(p[1] for p in q), max(p[1] for p in q)) for q in big]
     out = []
     for p in pts:

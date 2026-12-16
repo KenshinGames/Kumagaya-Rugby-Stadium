@@ -705,7 +705,7 @@ define("screen_frame", color=srgb(50, 54, 58), rough=0.45)    # 箱(晴れの写
 define("screen_clock", color=srgb(58, 62, 67), rough=0.5)     # 時計の板(枠よりわずかに明るい、細い升目)
 define("screen_leg", color=srgb(128, 132, 136), rough=0.5)    # 脚(写真 09・2 で明るめの灰色)
 define("lamp_off", color=srgb(210, 212, 205), rough=0.3)
-define("tower_pole", color=srgb(40, 36, 34), rough=0.55, metal=0.2)
+define("tower_pole", color=srgb(36, 28, 25), rough=0.5, metal=0.2)   # 記念碑の写真: こげ茶
 define("flag_a", color=srgb(240, 240, 240), rough=0.7)
 define("flag_b", color=srgb(30, 70, 160), rough=0.7)
 define("flag_c", color=srgb(150, 30, 50), rough=0.7)
@@ -749,8 +749,9 @@ define("riser_blue", color=srgb(40, 110, 190), rough=0.6)
 # スタンドの外側(写真 Kumagayarugby-02・03、Facade_01)
 _builders.update({
     "asphalt": lambda: _noisy("asphalt", srgb(56, 58, 62), 0.92, scale=0.9, amount=0.12)(),             # 南と東の広場の黒いアスファルト(写真 02・03)
-    "flowers_red": lambda: _noisy("flowers_red", srgb(84, 16, 22), 0.9, scale=18.0, amount=0.6, bump=1.0)(),   # 写真 02 の日なたで (112, 37, 40)
-    "shrub_red": lambda: _noisy("shrub_red", srgb(70, 22, 22), 0.95, scale=3.0, amount=0.4, bump=0.5)(),   # バックスタンドの裏の赤い葉の植え込み(写真 06、冬の暗い赤)   # 植え込みの赤い花(写真 02・03)
+    "bed_dry": lambda: _noisy("bed_dry", srgb(96, 84, 68), 0.95, scale=40.0, amount=0.8, bump=1.0)(),   # 11 月の枯れた植え込み(記念碑の写真)
+    "flowers_red": lambda: _noisy("flowers_red", srgb(112, 16, 24), 0.9, scale=22.0, amount=0.6, bump=1.0)(),   # 写真 02 の日なたで (112, 37, 40)
+    "shrub_red": lambda: _noisy("shrub_red", srgb(64, 22, 19), 0.95, scale=16.0, amount=0.55, bump=1.0)(),   # バックスタンドの裏の赤い葉の植え込み(写真 06、冬の暗い赤)   # 植え込みの赤い花(写真 02・03)
     "band_white": lambda: _concrete("band_white", srgb(206, 208, 206), rough=0.7, bump=0.05, patch=0.06, streak=0.05)(),  # 北南の上の縁の帯
 })
 define("joint_dark", color=srgb(120, 122, 122), rough=0.8)
@@ -761,6 +762,16 @@ define("door_blue", color=srgb(40, 110, 200), rough=0.5)
 
 define("stone_pink", color=srgb(176, 160, 150), rough=0.75)   # ラグビーボールの石の柱(写真 06 の淡い桃色の石)
 define("stone_grey", color=srgb(150, 150, 146), rough=0.8)    # 石の柱の上のボール、植え込みの縁石(写真 06)
+define("mon_pole", color=srgb(66, 40, 34), rough=0.55, metal=0.2)        # 記念碑の道しるべの柱(写真の茶色)
+define("sign_maroon", color=srgb(130, 26, 58), rough=0.75)
+define("sign_sa_green", color=srgb(26, 66, 36), rough=0.75)
+define("sign_sky", color=srgb(104, 192, 218), rough=0.75)
+define("sign_usa", color=srgb(218, 222, 228), rough=0.75)
+define("glass_teal", color=srgb(96, 130, 128), rough=0.15, metal=0.3)   # 外の通路の奥の小窓(写真 06)
+define("soil_dark", color=srgb(48, 40, 34), rough=1.0)   # 植え込みの根元の土
+define("wall_dark", color=srgb(34, 36, 44), rough=0.85)   # 南の裏の部屋の上の暗い奥(写真 02)
+define("membrane_white", color=srgb(232, 232, 226), rough=0.6)   # 北西の膜の屋根(空中写真)
+define("roof_blue", color=srgb(48, 70, 100), rough=0.95, spec=0.1)   # 北西の青い屋根(空中写真)
 define("text_navy", color=srgb(24, 34, 62), rough=0.5)       # 帯の施設名の文字(写真 06 の濃い紺)
 
 

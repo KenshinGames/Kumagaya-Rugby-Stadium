@@ -45,6 +45,9 @@ def build():
         mb = MB()
         zc = (T["head_top"] + T["head_bottom"]) / 2
         mb.cyl((x, y, 0), (x, y, zc), T["pole_r_bottom"], pole, n=24, r1=T["pole_r_top"], caps=True)
+        pw = T.get("plinth_w", 0.0) / 2                  # 根元のコンクリートの台(記念碑の写真、CC BY 2.0)
+        if pw:
+            mb.box(x - pw, x + pw, y - pw, y + pw, -0.2, T["plinth_h"], M.get("concrete_light"))
         horiz = Vector((-x, -y, 0)).normalized()
         centre = Vector((x, y, zc)) + horiz * 1.4
         n = (horiz * math.cos(tilt) + Vector((0, 0, -1)) * math.sin(tilt)).normalized()

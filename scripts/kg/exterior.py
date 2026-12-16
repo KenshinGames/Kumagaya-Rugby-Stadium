@@ -21,6 +21,8 @@ def build():
     c = coll("exterior")
     surround._ground(c)
     _plaza(c)
+    _monument(c)
+    _nw_parking(c)
     surround._areas(S, c)
     surround._roads(S, c)
     B = surround._plateau_load()
@@ -271,12 +273,44 @@ def _west_back(c):
     zg0 = WB["conc_z"] - WB["conc_t"]
     for k, x in enumerate(vx):
         mb.box(x - 1.6, x + 1.6, WB["wall_y"], WB["wall_y"] + 0.06, WB["conc_z"], WB["conc_z"] + 2.6, M.get("black"))
-        for dx in (-WB["bay"], WB["bay"]):      # 1 階の店のガラス(写真の右下、細い縦の桟)
-            mb.box(x + dx - 2.6, x + dx + 2.6, WB["ground_y"], WB["ground_y"] + 0.06, 0.25, zg0 - 0.25, M.get("glass_dark"))
-            for j in range(9):
-                xm = x + dx - 2.6 + 5.2 * j / 8
+        g = st["gate_nos"][k]
+        # 1 階: 写真 06 で読めた W8 の店(ガラス X −36.85〜−48.65)と W7 の南の通り抜けの口(X −23〜−34)は、
+        # 解いたカメラで 1 階の壁(Y 66.5)に戻した位置(±0.5 m)。ほかの出入口は 1 回目の推定(両脇 9.5 m に店、真下に口)のまま
+        if g == "W8":
+            shops, mouths = [(-48.65, -36.85)], []
+        elif g == "W7":
+            shops, mouths = [], [(-34.0, -23.0)]
+        else:
+            shops = [(x + dx - 2.6, x + dx + 2.6) for dx in (-WB["bay"], WB["bay"])]
+            mouths = [(x - 2.2, x + 2.2)]
+        for (g0, g1) in shops:                  # 店のガラス(細い縦の桟、下に腰の白い帯)
+            mb.box(g0, g1, WB["ground_y"], WB["ground_y"] + 0.06, 0.25, zg0 - 0.25, M.get("glass_dark"))
+            nm = max(2, int(round((g1 - g0) / 0.65)))
+            for j in range(nm + 1):
+                xm = g0 + (g1 - g0) * j / nm
                 mb.box(xm - 0.04, xm + 0.04, WB["ground_y"] + 0.06, WB["ground_y"] + 0.12, 0.25, zg0 - 0.25, M.get("aluminium"), bottom=False)
-        mb.box(x - 2.2, x + 2.2, WB["ground_y"], WB["ground_y"] + 0.05, 0.0, zg0 - 0.1, M.get("black"))   # 1 階の通り抜けの口
+        for (m0, m1) in mouths:
+            mb.box(m0, m1, WB["ground_y"], WB["ground_y"] + 0.05, 0.0, zg0 - 0.1, M.get("black"))   # 1 階の通り抜けの口
+        # 外の通路の奥の壁の小さな窓(青緑のガラス)と丸い換気口(写真 06 の W8 の両脇。数と位置は写真の見た目、±0.5 m)
+        for dx in (-6.0, -4.7, 4.7, 6.0):
+            mb.box(x + dx - 0.3, x + dx + 0.3, WB["wall_y"], WB["wall_y"] + 0.04, WB["conc_z"] + 1.25, WB["conc_z"] + 1.7, M.get("glass_teal"))
+        for dx in (-7.6, -3.3, 3.3, 7.6):
+            mb.cyl((x + dx, WB["wall_y"], WB["conc_z"] + 2.75), (x + dx, WB["wall_y"] + 0.05, WB["conc_z"] + 2.75), 0.13,
+                   M.get("dark_steel"), n=12, caps=True)
+    # 店のガラスの飾り(写真 06 の W8 の店: 銀色の帯を編んだ球、幅 約 1.1 m。解いたカメラでガラスの面に戻した位置 X −43.6・高さ 2.3、±0.5 m)
+    xo, yo_, zo, ro = -43.56, WB["ground_y"] + 0.62, 2.3, 0.55
+    for k in range(7):
+        ax = math.radians(26.0 * k)
+        tilt = math.radians((-1) ** k * (25.0 + 8 * k))
+        ring = []
+        for j in range(25):
+            t = 2 * math.pi * j / 24
+            px_, py_, pz_ = ro * math.cos(t), 0.0, ro * math.sin(t)
+            py_, pz_ = py_ * math.cos(tilt) - pz_ * math.sin(tilt), py_ * math.sin(tilt) + pz_ * math.cos(tilt)
+            px_, py_ = px_ * math.cos(ax) - py_ * math.sin(ax), px_ * math.sin(ax) + py_ * math.cos(ax)
+            ring.append((xo + px_, yo_ + py_ * 0.45, zo + pz_ * 0.78))
+        for pa, pb in zip(ring, ring[1:]):
+            mb.cyl(pa, pb, 0.022, M.get("aluminium"), n=5)
     # 外の通路: 床、外の縁の白い腰壁と手すり(弧より 1.5 m 内側まで)
     for x0, x1 in zip(xs, xs[1:]):
         yo0, yo1 = _west_outline(x0) - 1.5, _west_outline(x1) - 1.5
@@ -496,15 +530,61 @@ def _west_grand_stair(c):
     # その南に続く空中写真の細い赤い帯(Y 94〜96)は、写真 06 では道路で植え込みも色の舗装も見えないので作らない
     rb = MB()
     red = M.get("shrub_red")
-    def bed(xa, xb, yc, hw, h):
-        rb.box(xa, xb, yc - hw - 0.2, yc + hw + 0.2, 0.0, 0.15, M.get("stone_grey"))
-        rb.box(xa, xb, yc - hw, yc + hw, 0.15, h, red, bottom=False)
-        for xe, sg in ((xa, -1), (xb, 1)):
-            pts = [(xe + sg * hw * math.cos(t), yc + hw * math.sin(t)) for t in [-math.pi / 2 + math.pi * k / 8 for k in range(9)]]
-            for t0, t1 in zip(pts, pts[1:]):
-                rb.face(((xe, yc, h), (t0[0], t0[1], h), (t1[0], t1[1], h))[::(1 if sg > 0 else -1)], red)
-                rb.face(((t0[0], t0[1], 0.0), (t1[0], t1[1], 0.0), (t1[0], t1[1], h), (t0[0], t0[1], h))[::(1 if sg > 0 else -1)], red)
-    bed(-52.0, -24.0, 97.5, 3.0, 0.75)              # 写真 06 の手前の縁(Y 99〜102、南の端 X 約 −55)寄り。空中写真(Y 92.5〜97.5)とは 2 m ずれる
+    def bed(xa, xb, yc, hw, h, step=0.2):
+        """丸く刈りこんだ植え込み(写真 06: 上は丸い面がゆるく波打ち、縁は御影石の縁石 高さ 0.2 m・幅 0.3 m)。
+        平面は長方形の両端を半円にした形。高さは縁からの距離で丸く上がる(頂部 h)"""
+        import random
+        rng = random.Random(11)
+        def dist(x, y):
+            xc = min(max(x, xa), xb)
+            return math.hypot(x - xc, y - yc)
+        n = 24                                       # 縁石の輪(外側 hw + 0.3、内側 hw)
+        ring = []
+        for xe, sg in ((xb, 1), (xa, -1)):
+            for k in range(n + 1):
+                t = -math.pi / 2 + math.pi * k / n
+                ring.append((xe + sg * math.cos(t), yc + sg * math.sin(t)))
+        for i in range(len(ring)):
+            (ca, sa_), (cb, sb_) = ring[i], ring[(i + 1) % len(ring)]
+            def P(c_, s_, r, z):
+                xe = xb if c_ >= xb - 1e-6 else (xa if c_ <= xa + 1e-6 else c_)
+                dx, dy = c_ - xe, s_ - yc
+                L = math.hypot(dx, dy) or 1.0
+                return (xe + dx / L * r, yc + dy / L * r, z)
+            for (r0, r1, z) in ((hw, hw + 0.3, 0.2),):
+                rb.face((P(ca, sa_, r0, z), P(cb, sb_, r0, z), P(cb, sb_, r1, z), P(ca, sa_, r1, z))[::-1], M.get("stone_grey"))
+                rb.face((P(ca, sa_, r1, 0.0), P(cb, sb_, r1, 0.0), P(cb, sb_, r1, z), P(ca, sa_, r1, z))[::-1], M.get("stone_grey"))
+        # 上の面: 中心の線からの距離 f·hw の輪を重ねる(縁がなめらか)。頂部 h、縁(f = 1)で縁石の高さ
+        base = []                                     # 外周の点と、中心の線の上の足
+        L = xb - xa
+        ns = max(2, int(L / 0.2))
+        for k in range(ns + 1):
+            xx = xa + L * k / ns
+            base.append(((xx, yc - 1.0), (xx, yc)))
+        for k in range(1, 16):
+            t = -math.pi / 2 + math.pi * k / 16
+            base.append(((xb + math.cos(t), yc + math.sin(t)), (xb, yc)))
+        for k in range(ns, -1, -1):
+            xx = xa + L * k / ns
+            base.append(((xx, yc + 1.0), (xx, yc)))
+        for k in range(1, 16):
+            t = math.pi / 2 + math.pi * k / 16
+            base.append(((xa + math.cos(t), yc + math.sin(t)), (xa, yc)))
+        fs = [0.0, 0.12, 0.25, 0.37, 0.48, 0.58, 0.67, 0.75, 0.82, 0.88, 0.93, 0.97, 1.0]
+        def ringpt(i, f):
+            (ox, oy), (cx, cy) = base[i]
+            dx, dy = ox - cx, oy - cy
+            x_, y_ = cx + dx * hw * f, cy + dy * hw * f
+            q = max(0.0, 1.0 - f ** 2.5)
+            z_ = 0.2 + (h - 0.2) * math.sqrt(q) + (0.07 * math.sin(x_ * 0.45) + 0.05 * math.sin(x_ * 1.9 + y_ * 2.3)
+                                         + 0.03 * math.sin(x_ * 4.1 - y_ * 3.7)) * q + (rng.uniform(-0.03, 0.03) if 0 < f < 1 else 0.0)
+            return (x_, y_, z_)
+        R = [[ringpt(i, f) for i in range(len(base))] for f in fs]
+        for k in range(len(fs) - 1):
+            for i in range(len(base)):
+                j = (i + 1) % len(base)
+                rb.face((R[k][i], R[k][j], R[k + 1][j], R[k + 1][i])[::-1], red)
+    bed(-52.0, -24.0, 97.5, 3.0, 0.85)              # 写真 06 の手前の縁(Y 99〜102、南の端 X 約 −55)寄り。空中写真(Y 92.5〜97.5)とは 2 m ずれる
     # 道路の線(写真 06 の手前を、解いたカメラで地面に戻した。±0.5 m): 黄色の実線は Y 92.1 にそって X −25〜−66、
     # 白い破線は Y 97.8 にそって X −53〜−70(線 1.0 m・間 1.0 m)。植え込みの北の道の続きは推定
     rb.box(-66.0, -25.0, 92.0, 92.15, -0.075, -0.07, M.get("line_yellow"), bottom=False)
@@ -634,7 +714,8 @@ def _end_back(name, c):
     zsi = zi if not south else (ti[0]["z"] - 0.5 if ti else zi)
     for (p0, p1) in layout.subtract(aE + 1.0, bE - 1.0, gaps):
         mb.face(((p1, di, hp), (p0, di, hp), (p0, di, E["room_h"]), (p1, di, E["room_h"])), wallg)
-        mb.face(((p1, di, E["room_h"]), (p0, di, E["room_h"]), (p0, di, zsi), (p1, di, zsi)), soff)
+        # 部屋の上から段の裏まで: 南は写真 02 で黒っぽい奥の空間(北は写真がなく天井と同じ色)
+        mb.face(((p1, di, E["room_h"]), (p0, di, E["room_h"]), (p0, di, zsi), (p1, di, zsi)), M.get("wall_dark") if south else soff)
     if south:
         lightg = M.get("concrete_light")
         for (u, w, mat) in E["doors"]:
@@ -648,6 +729,11 @@ def _end_back(name, c):
         # 壁の下半分は明るい灰色の帯(写真 02 の 2 色の板)
         for (p0, p1) in layout.subtract(aE + 1.0, bE - 1.0, gaps + [(g0, g1)]):
             mb.box(p0, p1, di, di + 0.02, hp, hp + 1.2, lightg, bottom=False)
+        # 板の横じま(写真 02: 下の明るい帯の上に濃い灰色、明るい細い帯、濃い灰色。高さは写真の比 ±0.2 m)
+        for (p0, p1) in layout.subtract(aE + 1.0, bE - 1.0, gaps + [(g0, g1)] + [(u - w / 2 - 0.1, u + w / 2 + 0.1) for (u, w, _) in E["doors"]]):
+            mb.box(p0, p1, di, di + 0.02, hp + 2.35, hp + 2.75, lightg, bottom=False)
+            for zj in (hp + 1.2, hp + 2.35, hp + 2.75):
+                mb.box(p0, p1, di + 0.02, di + 0.03, zj - 0.015, zj + 0.015, M.get("joint_dark"), bottom=False)
     else:
         L = bE - aE
         for (f, mat, w) in ((0.22, "door_red", 2.4), (0.34, "door_green", 2.4), (0.86, "door_blue", 2.4),
@@ -720,8 +806,11 @@ def _flower_bed(mb, u0, u1, d0, d1, z0, z1, fl, step=0.15):
     nu, nd = max(1, int((u1 - u0) / step)), max(1, int((d1 - d0) / step))
     U = [u0 + (u1 - u0) * i / nu for i in range(nu + 1)]
     D = [d0 + (d1 - d0) * j / nd for j in range(nd + 1)]
-    H = [[z1 - 0.1 + 0.06 * math.sin(u * 5.3 + d * 2.1) + 0.05 * math.sin(u * 11.7 - d * 8.3) + rng.uniform(-0.05, 0.05)
-          for d in D] for u in U]
+    def edge(u, d):                                  # 縁から 0.3 m で丸く下がる(茂みの肩)
+        e = min(u - u0, u1 - u, d - d0, d1 - d)
+        return math.sqrt(max(0.0, min(1.0, e / 0.3) * (2 - min(1.0, e / 0.3))))
+    H = [[z0 + 0.05 + (z1 - z0 - 0.05) * edge(u, d) * (0.88 + 0.07 * math.sin(u * 4.1 + d * 1.7) + 0.05 * math.sin(u * 9.3 - d * 6.1))
+          + rng.uniform(-0.012, 0.012) for d in D] for u in U]
     for i in range(nu):
         for j in range(nd):
             mb.face(((U[i], D[j], H[i][j]), (U[i + 1], D[j], H[i + 1][j]), (U[i + 1], D[j + 1], H[i + 1][j + 1]),
@@ -964,3 +1053,136 @@ def _main_south_stair(c):
     mb.box(xf_ - 1.6, xb_, -87.5, -76.0, 3.4, 3.75, M.get("dark_steel"))
     mb.build("main_south_stair", c)
     text_obj("sign_ticket", "TICKET & INFORMATION", 0.22, M.get("white_paint"), c, (xf_ - 1.62, -81.8, 3.57), (-1.0, 0.0, 0.0), extrude=0.005)
+
+
+# 南の広場の西の花壇と、ラグビーワールドカップ 2019 開催記念のモニュメント(道しるべ)。
+# 写真「ラグビーワールドカップ開催記念のモニュメント (53373674467)」(Nori Norisa、2023-11-11、CC BY 2.0)と国土地理院の空中写真。
+# 花壇: 空中写真の茶色のくさび形(東の辺は Y 41.6 でまっすぐ、北の先は X −82、南は X −106、西の辺は斜め、±1 m)。
+# 道しるべ: 解いたカメラ(tools/cams/mon.json)の 3.45 m 先(±1 m)。柱の太さ 0.2 m、板の長さ 1.0 m・高さ 0.3 m と各板の高さは
+# 同じ写真の比から(±15%)。板の向きは各国の首都への大圏の方角(札の距離と 1 km 以内で合う。南アフリカはケープタウン)。
+# 札の文字は写真のとおり(チームの紋章は描かない)。府中の会社のチームの札は距離だけ。青い札は写真で横向きで読めないので文字なし
+SW_BED = [(-82.0, 41.6), (-106.0, 41.6), (-106.0, 48.4), (-104.8, 49.2), (-100.0, 49.2)]
+MONUMENT = (-101.6, 45.0)
+# (向き θ 度 = +X から反時計回り、高さ、地の色、文字の色、[(文字, 大きさ, 板の長さに対する位置 0〜1, 上下)])
+MON_BOARDS = [
+    (203.5, 3.95, "sign_maroon", "text_white", [("63 km", 0.10, 0.45, 0.0)]),
+    (226.2, 3.55, "sign_blue", None, []),
+    (99.7, 3.25, "sign_sa_green", "sign_yellow", [("14,720 km", 0.055, 0.22, 0.0), ("南アフリカ", 0.06, 0.62, 0.05), ("スプリングボクス", 0.035, 0.62, -0.07)]),
+    (31.0, 2.85, "sign_maroon", "text_white", [("Russia", 0.06, 0.30, 0.04), ("Bears", 0.035, 0.30, -0.07), ("7,420 km", 0.05, 0.75, 0.0)]),
+    (265.2, 2.40, "sign_sky", "text_dark", [("Uruguay", 0.06, 0.30, 0.04), ("Los Teros", 0.035, 0.30, -0.07), ("18,600 km", 0.065, 0.74, 0.0)]),
+    (265.0, 2.03, "sign_sky", "text_white", [("Argentina", 0.06, 0.30, 0.04), ("Los Pumas", 0.035, 0.30, -0.07), ("18,395 km", 0.065, 0.74, 0.0)]),
+    (326.3, 1.66, "sign_usa", "text_dark", [("USA", 0.06, 0.30, 0.04), ("Eagles", 0.035, 0.30, -0.07), ("10,870 km", 0.06, 0.74, 0.0)]),
+]
+
+
+def _bed_poly(mb, poly, z0, z1, mat, step=0.2, seed=7):
+    """多角形の花壇: 格子の升ごとに中が多角形の中なら上の面を置き、外と接する辺に縁の面を立てる。高さは波と乱数(種は固定)。"""
+    import random
+    rng = random.Random(seed)
+    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    x0, y0 = min(xs), min(ys)
+    nx, ny = int((max(xs) - x0) / step) + 1, int((max(ys) - y0) / step) + 1
+    ins = [[surround._inside((x0 + (i + 0.5) * step, y0 + (j + 0.5) * step), poly) for j in range(ny)] for i in range(nx)]
+    H = [[z1 - 0.08 + 0.05 * math.sin(i * 0.5 + j * 0.23) + 0.025 * math.sin(i * 1.3 - j * 0.9) + rng.uniform(-0.02, 0.02)
+          for j in range(ny + 1)] for i in range(nx + 1)]
+    X = lambda i: x0 + i * step
+    Y = lambda j: y0 + j * step
+    for i in range(nx):
+        for j in range(ny):
+            if not ins[i][j]:
+                continue
+            mb.face(((X(i), Y(j), H[i][j]), (X(i + 1), Y(j), H[i + 1][j]), (X(i + 1), Y(j + 1), H[i + 1][j + 1]),
+                     (X(i), Y(j + 1), H[i][j + 1])), mat)
+            if i == 0 or not ins[i - 1][j]:
+                mb.face(((X(i), Y(j + 1), z0), (X(i), Y(j), z0), (X(i), Y(j), H[i][j]), (X(i), Y(j + 1), H[i][j + 1])), mat)
+            if i == nx - 1 or not ins[i + 1][j]:
+                mb.face(((X(i + 1), Y(j), z0), (X(i + 1), Y(j + 1), z0), (X(i + 1), Y(j + 1), H[i + 1][j + 1]), (X(i + 1), Y(j), H[i + 1][j])), mat)
+            if j == 0 or not ins[i][j - 1]:
+                mb.face(((X(i), Y(j), z0), (X(i + 1), Y(j), z0), (X(i + 1), Y(j), H[i + 1][j]), (X(i), Y(j), H[i][j])), mat)
+            if j == ny - 1 or not ins[i][j + 1]:
+                mb.face(((X(i + 1), Y(j + 1), z0), (X(i), Y(j + 1), z0), (X(i), Y(j + 1), H[i][j + 1]), (X(i + 1), Y(j + 1), H[i + 1][j + 1])), mat)
+
+
+def _monument(c):
+    mb = MB()
+    _bed_poly(mb, SW_BED, -0.09, 0.42, M.get("bed_dry"), step=0.15)
+    kerb = M.get("concrete_light")
+    for p, q in zip(SW_BED, SW_BED[1:] + SW_BED[:1]):             # 縁石(高さ 0.12 m、幅 0.15 m)
+        L = math.dist(p, q)
+        ux, uy = (q[0] - p[0]) / L, (q[1] - p[1]) / L
+        nx, ny = uy * 0.15, -ux * 0.15
+        a, b = (p[0] - nx / 2, p[1] - ny / 2), (q[0] - nx / 2, q[1] - ny / 2)
+        quad = [(a[0], a[1]), (b[0], b[1]), (b[0] + nx, b[1] + ny), (a[0] + nx, a[1] + ny)]
+        mb.face([(x, y, 0.12) for (x, y) in quad], kerb)
+        for k in range(4):
+            (xa, ya), (xb, yb) = quad[k], quad[(k + 1) % 4]
+            mb.face(((xa, ya, -0.09), (xb, yb, -0.09), (xb, yb, 0.12), (xa, ya, 0.12)), kerb)
+    mx, my = MONUMENT
+    brown = M.get("mon_pole")
+    mb.cyl((mx, my, -0.09), (mx, my, 4.05), 0.1, brown, n=12, caps=True)
+    mb.cyl((mx, my, 3.0), (mx, my, 3.3), 0.115, brown, n=12, caps=True)       # 継ぎ目の帯(写真)
+    th_, hh = 0.03, 0.3
+    for (deg, z, bg, fg, texts) in MON_BOARDS:
+        a = math.radians(deg)
+        e = (math.cos(a), math.sin(a))
+        n = (-e[1], e[0])
+        P = lambda s, v, w: (mx + e[0] * s + n[0] * w, my + e[1] * s + n[1] * w, z + v)
+        out = [(0.1, -hh / 2), (0.82, -hh / 2), (1.0, 0.0), (0.82, hh / 2), (0.1, hh / 2)]
+        bgm = M.get(bg)
+        mb.face([P(s, v, th_ / 2) for (s, v) in out], bgm)
+        mb.face([P(s, v, -th_ / 2) for (s, v) in out[::-1]], bgm)
+        for k in range(len(out)):
+            (sa, va), (sb, vb) = out[k], out[(k + 1) % len(out)]
+            mb.face((P(sa, va, -th_ / 2), P(sb, vb, -th_ / 2), P(sb, vb, th_ / 2), P(sa, va, th_ / 2)), M.get("sign_white"))
+        if fg:
+            for side in (1, -1):
+                nn = (n[0] * side, n[1] * side, 0.0)
+                for (txt, hgt, pos, dv) in texts:
+                    s = 0.1 + 0.72 * pos
+                    jp = any(ord(ch) > 0x3000 for ch in txt)
+                    text_obj("mon_" + txt, txt, hgt, M.get(fg), c, P(s, dv, side * (th_ / 2 + 0.004)), nn, jp=jp,
+                             max_width=0.36 if pos < 0.5 else 0.34, align="CENTER")
+    # てっぺんのラグビーボール形の札「SAITAMA KUMAGAYA」(白に青緑の縁)
+    zb = 4.25
+    a = math.radians(120.0)
+    e = (math.cos(a), math.sin(a))
+    n = (-e[1], e[0])
+    ell = [(0.32 * math.cos(2 * math.pi * k / 20), 0.2 * math.sin(2 * math.pi * k / 20)) for k in range(20)]
+    for side in (1, -1):
+        pts = [(mx + e[0] * u + n[0] * side * 0.015, my + e[1] * u + n[1] * side * 0.015, zb + v) for (u, v) in ell]
+        mb.face(pts if side > 0 else pts[::-1], M.get("sign_white"))
+        text_obj("mon_ball", "SAITAMA\nKUMAGAYA", 0.055, M.get("text_dark"), c,
+                 (mx + n[0] * side * 0.02, my + n[1] * side * 0.02, zb), (n[0] * side, n[1] * side, 0.0), max_width=0.42)
+    mb.cyl((mx, my, 4.05), (mx, my, zb - 0.18), 0.03, brown, n=6)
+    # 案内の板(青い縁の白い板、柱の前、0.5 × 0.62 m)
+    a = math.radians(218.0)                        # 写真で正面を向く(カメラの方)
+    nrm = (math.cos(a), math.sin(a))
+    tx, ty = -nrm[1], nrm[0]
+    zc, w2, h2 = 1.14, 0.25, 0.31
+    Q = lambda u, v, o: (mx + nrm[0] * (0.12 + o) + tx * u, my + nrm[1] * (0.12 + o) + ty * u, zc + v)
+    mb.face((Q(-w2, -h2, 0.0), Q(w2, -h2, 0.0), Q(w2, h2, 0.0), Q(-w2, h2, 0.0))[::-1], M.get("sign_blue"))
+    mb.face((Q(-w2 + 0.03, -h2 + 0.03, 0.004), Q(w2 - 0.03, -h2 + 0.03, 0.004), Q(w2 - 0.03, h2 - 0.1, 0.004),
+             Q(-w2 + 0.03, h2 - 0.1, 0.004))[::-1], M.get("sign_white"))
+    for (txt, hgt, v) in (("ラグビーワールドカップ 2019/ 埼玉・熊谷開催記念", 0.018, 0.13), ("埼玉県・熊谷市", 0.016, -0.24)):
+        text_obj("mon_plate", txt, hgt, M.get("text_dark"), c, Q(0.0, v, 0.008), (nrm[0], nrm[1], 0.0), jp=True, max_width=0.42)
+    for k in range(6):                             # 試合の一覧の行(細い線で表す)
+        v = 0.06 - k * 0.045
+        mb.face((Q(-0.19, v - 0.006, 0.006), Q(0.19, v - 0.006, 0.006), Q(0.19, v + 0.006, 0.006), Q(-0.19, v + 0.006, 0.006))[::-1],
+                M.get("text_dark"))
+    mb.build("sw_monument", c)
+
+
+def _nw_parking(c):
+    """北西の白いかまぼこ屋根の建物と青い屋根の建物のまわりの駐車場(空中写真、surround.KG_NW_PARKING)。
+    区画の白線は空中写真の車の列から(東の列は Y 35〜45 で X 125〜165、上の列は X 175〜195。間隔 2.5 m、±1 m)"""
+    mb = MB()
+    poly = surround.KG_NW_PARKING
+    mb.face([(x, y, -0.088) for (x, y) in poly[::-1]], M.get("asphalt"))
+    white = M.get("line_white")
+    for (x0, x1, y0, y1, along) in ((125.0, 165.0, 35.5, 40.5, "x"), (125.0, 165.0, 41.0, 46.0, "x"), (176.0, 196.0, 92.0, 97.0, "x"),
+                                    (176.0, 196.0, 98.0, 103.0, "x")):
+        x = x0
+        while x <= x1 + 1e-6:
+            mb.rect(x - 0.06, x + 0.06, y0, y1, -0.082, white)
+            x += 2.5
+    mb.build("nw_parking", c)
