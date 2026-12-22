@@ -170,9 +170,9 @@ def setup_cloudy(scene, az, el):
     from .materials import srgb
     ramp = N.new("ShaderNodeValToRGB")                                   # 地平線は青灰、上は明るい灰(写真 SS1・SE2 の画素)
     E = ramp.color_ramp.elements
-    E[0].position, E[0].color = 0.0, srgb(178, 184, 190)
-    E[1].position, E[1].color = 1.0, srgb(210, 212, 216)
-    for p, col in ((0.10, (190, 192, 196)), (0.22, (202, 202, 204)), (0.4, (198, 201, 206))):
+    E[0].position, E[0].color = 0.0, srgb(170, 178, 187)
+    E[1].position, E[1].color = 1.0, srgb(204, 206, 211)
+    for p, col in ((0.10, (174, 181, 190)), (0.22, (190, 192, 197)), (0.4, (190, 192, 199))):
         e = E.new(p); e.color = srgb(*col)
     L.new(sep.outputs["Z"], ramp.inputs[0])
     mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.2, 1.2, 9.0)
@@ -204,6 +204,10 @@ def setup_cloudy(scene, az, el):
     for m in bpy.data.materials:                                         # 屋根の奥のすき間: 晴れの日は空が明るく写るが、曇りの写真では暗い
         if m.name.startswith("clere_"):
             m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.12
+        if m.name in ("soffit_panel", "roof_black"):                     # 写真は暗い所を持ち上げる調子なので、軒の裏だけ少し足す(写真 EE・SS1 の画素で合わせた)
+            q = m.node_tree.nodes["Principled BSDF"].inputs
+            q["Emission Color"].default_value = (0.095, 0.105, 0.095, 1) if m.name == "soffit_panel" else (0.008, 0.009, 0.009, 1)
+            q["Emission Strength"].default_value = 1.0
     if "mountains" in bpy.data.collections:
         bpy.data.collections["mountains"].hide_render = True
     _look(scene, DAY_VIEW, DAY_LOOK, DAY_EXPOSURE, None)

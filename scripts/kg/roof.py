@@ -162,26 +162,26 @@ def _gable(c, b, s):
     # 前の斜めの太い枠
     (ya, za), (yb, zb) = P[0], P[1]
     k = 0.45
-    q = [(ya + 0.62, za - 0.1), (ya, za), (yb, zb), (yb + 0.58, zb - 0.1)]
-    for xx, sg in ((x + s * 0.05, 1), (x - s * 0.9, -1)):
+    q = [(ya + 0.36, za - 0.06), (ya, za), (yb, zb), (yb + 0.34, zb - 0.06)]
+    for xx, sg in ((x + s * 0.05, 1), (x - s * 0.5, -1)):
         mb.face(f([(xx, y, z) for (y, z) in q])[::sg], fr)
     for i in range(4):
         p0, p1 = q[i], q[(i + 1) % 4]
-        r = [(x + s * 0.05, *p0), (x - s * 0.9, *p0), (x - s * 0.9, *p1), (x + s * 0.05, *p1)]
+        r = [(x + s * 0.05, *p0), (x - s * 0.5, *p0), (x - s * 0.5, *p1), (x + s * 0.05, *p1)]
         mb.face(f(r), fr)
     # 方立、横の桟、上下の枠
     y = P[0][0] - 0.8
     while y > P[-1][0] + 0.4:
-        a, e = sorted((x - s * 0.36, x - s * 0.04))                    # 奥行のある方立(写真 K01 の拡大: 斜めに見て、ガラスと半々に見える)
+        a, e = sorted((x - s * 0.22, x - s * 0.04))                    # 奥行のある方立(写真 K01 の拡大: 斜めに見て、ガラスと半々に見える)
         mb.box(a, e, y - 0.04, y + 0.04, bottom(y), top(y), fr)
         y -= G["mullion"]
     zt = G["transom"]
     yt = P[0][0] + (P[1][0] - P[0][0]) * (zt - P[0][1]) / (P[1][1] - P[0][1])
-    a, e = sorted((x - s * 0.45, x - s * 0.04))
-    mb.box(a, e, P[-1][0] - 0.1, yt, zt - 0.14, zt + 0.14, fr)
+    a, e = sorted((x - s * 0.24, x - s * 0.04))
+    mb.box(a, e, P[-1][0] - 0.1, yt, zt - 0.05, zt + 0.05, fr)
     for (p, q2) in zip(Q[1:] + [Q[0]], Q[2:] + [Q[0], Q[0]]):
         if p != q2:
-            mb.bar((x - s * 0.1, p[0], p[1]), (x - s * 0.1, q2[0], q2[1]), 0.18, 0.1, fr)
+            mb.bar((x - s * 0.1, p[0], p[1]), (x - s * 0.1, q2[0], q2[1]), 0.12, 0.1, fr)
     # 白い縁: 外の線と、ガラスの線の間の面、下の面(内へ 0.9 m)
     R, ins = rim_curve(b)                                               # 外の線と、内の線(ガラスの縁)
     for (r0, r1, i0, i1) in zip(R, R[1:], ins, ins[1:]):

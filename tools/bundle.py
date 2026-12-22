@@ -1,11 +1,12 @@
 """何枚もの写真のカメラと、写真に共通して写る建物の点の座標を、同時に最小二乗で解く(バンドル調整)。
 
-  /Applications/Blender.app/Contents/Resources/5.3/python/bin/python3.13 tools/bundle.py
+  /Applications/Blender.app/Contents/Resources/5.3/python/bin/python3.13 tools/bundle.py [--warm]
 入力: tools/cams/bundle.json
   cams:   写真ごとの {file, W, H, init: [x, y, z, yaw, pitch, roll, lens]}(度、焦点距離は横 36 mm 換算)
   known:  座標のわかっている点(芝のライン・ポスト。競技規則)
   obs:    写真 → [[点の名前, 画素 x, 画素 y, 重み?], ...]
-  soft:   ゆるい条件 [["same", "A", "B", 軸, 許す差 m], ...]
+  soft:   ゆるい条件 [["same", "A", "B", 軸, 許す差 m], ["at", "A", 軸, 値, 許す差], ["diff", "A", "B", 軸, 値, 許す差], ...]
+          席の背の札(TG…)は「列の位置(X, Z)と席の間隔」がわかっている点として、近くの席まで合うカメラを決めるのに使う
 出力: 同じ JSON の solved(カメラと点)。1 枚ずつ解くと奥の点が数 m ずれた(2026-12-22)ので、これに替えた。
 """
 import json
@@ -74,7 +75,7 @@ def main():
     D = json.load(open(PATH, encoding="utf-8"))
     K = {k: np.array(v, float) for k, v in D["known"].items()}
     cams = D["cams"]
-    allnames = list(cams)
+    allnames = [n for n in cams if D["obs"].get(n)]            # 読みのない写真(K06・F1 など別に解いたもの)は前の答えを残す
     names = [n for n in allnames if not cams[n].get("second")]
     # 芝の写っていない写真("second")は、先にほかの写真で解いた建物の点からカメラを決めて加える
     pts = sorted({o[0] for n in names for o in D["obs"][n]} - set(K))
@@ -102,6 +103,15 @@ def main():
             return
         e = np.linalg.norm(project(C[n], P, c["W"], c["H"]) - q, axis=1)
         print("%-4s 単独 rms %.1f 画素" % (n, math.sqrt((e ** 2).mean())), "位置 %.1f %.1f %.1f" % tuple(C[n][:3]))
+    old = D.get("solved") if "--warm" in sys.argv else None           # 前の答えから始める(読みを少し足したとき。速く、飛ばない)
+    if old:
+        names = [n for n in allnames if n in old["cams"]]
+        pts = sorted({o[0] for n in names for o in D["obs"][n]} - set(K))
+        for n in names:
+            v = old["cams"][n]
+            C[n] = np.array(list(v["loc"]) + [math.radians(v[k]) for k in ("yaw", "pitch", "roll")] + [v["lens"], v["k1"]])
+        p, r, J, sd, resid, ix, raw = joint(D, K, cams, names, pts, C)
+        return report(D, K, cams, names, pts, p, sd, ix, raw)
     for n in names:
         single(n, K)
     p, r, J, sd, resid, ix, raw = joint(D, K, cams, names, pts, C)
@@ -122,15 +132,19 @@ def joint(D, K, cams, names, pts, C):
     # 2) 共通の点を交会で初期化
     X0 = {}
     for k in pts:
-        A, b = np.zeros((3, 3)), np.zeros(3)
+        A, b, one = np.zeros((3, 3)), np.zeros(3), []
         for n in names:
             for o in D["obs"][n]:
                 if o[0] == k:
                     c = C[n]; r, u, f = basis(*c[3:6]); g = c[6] / 36 * cams[n]["W"]
                     d = f + (o[1] - cams[n]["W"] / 2) / g * r + (cams[n]["H"] / 2 - o[2]) / g * u
                     d /= np.linalg.norm(d); M = np.eye(3) - np.outer(d, d)
-                    A += M; b += M @ c[:3]
-        X0[k] = np.linalg.solve(A + 1e-4 * np.eye(3), b)
+                    A += M; b += M @ c[:3]; one.append(c[:3] + 4.0 * d)
+        X0[k] = one[0] if len(one) == 1 else np.linalg.solve(A + 1e-4 * np.eye(3), b)     # 1 枚だけの点(席の札など)は 4 m 先から始める
+    if "--warm" in sys.argv:
+        for k, v in D.get("solved", {}).get("points", {}).items():
+            if k in X0:
+                X0[k] = np.array(v[:3], float)
     # 3) まとめて解く
     nc = len(names)
     p0 = np.concatenate([np.concatenate([C[n] for n in names]), np.concatenate([X0[k] for k in pts])])
@@ -147,10 +161,14 @@ def joint(D, K, cams, names, pts, C):
             e = project(p[j * 8:j * 8 + 8], P, cams[n]["W"], cams[n]["H"]) - q
             raw.append(e); out.append(rob((e * w).ravel()))
             out.append([(p[j * 8 + 6] - pr_l[j]) / 1.0, p[j * 8 + 7] / 0.02])
+        if "--warm" in sys.argv:                                     # 決まりきらない点が飛ばないよう、出発点へごく弱く引く(10 m で 1)
+            out.append((p[nc * 8:] - p0[nc * 8:]) / 10.0)
         for s in D.get("soft", []):
             get = lambda k: p[ix[k]:ix[k] + 3] if k in ix else K[k]
             if s[0] == "same" and (s[1] in ix or s[1] in K) and (s[2] in ix or s[2] in K):
                 out.append([(get(s[1])[s[3]] - get(s[2])[s[3]]) / s[4] * 2])
+            if s[0] == "diff" and s[1] in ix and s[2] in ix:          # A の軸の座標 = B + 値(席の間隔など)
+                out.append([(get(s[1])[s[3]] - get(s[2])[s[3]] - s[4]) / s[5] * 2])
             if s[0] == "at" and s[1] in ix:
                 out.append([(get(s[1])[s[2]] - s[3]) / s[4] * 2])
         return (raw if full else np.concatenate([np.ravel(o) for o in out]))
@@ -174,6 +192,8 @@ def report(D, K, cams, names, pts, p, sd, ix, raw):
         bad = [(D["obs"][n][i][0], round(float(raw[j][i][0]), 1), round(float(raw[j][i][1]), 1)) for i in range(len(e)) if e[i] > 6]
         if bad:
             print("      外れ:", bad)
+    for n, v in D.get("solved", {}).get("cams", {}).items():
+        sol["cams"].setdefault(n, v)
     for k in pts:
         i = ix[k]
         cnt = sum(1 for n in names for o in D["obs"][n] if o[0] == k)

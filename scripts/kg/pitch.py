@@ -95,12 +95,12 @@ def _lines(cfg, c):
                 along_x(sx * x5, sx * (x5 - dash), sy * y)
 
     # ゴールラインの 5 m 手前の破線(6 本)
-    ps = cfg["goal"]["post_spacing"] / 2
     for sx in (-1, 1):
         for yc in (-y5, -y15, y15, y5):
             along_y(sx * x5, yc - dash / 2, yc + dash / 2)
-        along_y(sx * x5, ps - 2.5, ps + 2.5)
-        along_y(sx * x5, -ps - 2.5, -ps + 2.5)
+        for sy in (-1, 1):                                              # 真ん中の 2 本は Y 2.5〜7.5(写真 SS1 の 4 つの端 2.46・7.53・−2.51・−7.61)
+            along_y(sx * x5, sy * 5.0 - 2.5, sy * 5.0 + 2.5)
+    mb.rect(-63.38, -63.34, -hw + 3.0, hw - 3.0, Z_LINE - 0.004, M.get("turf_seam"))      # インゴールの後ろの芝の継ぎ目(写真 SS1)
     mb.build("lines", c)
 
 

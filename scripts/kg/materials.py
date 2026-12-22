@@ -328,23 +328,20 @@ def _grass():
     ramp.inputs["B"].default_value = srgb(88, 128, 46)
     L.new(mix.outputs[0], ramp.inputs["Factor"])
     # 冬の枯れた芝(写真は 12 月・1 月のものが多い)。sky.set_season で切り替える
-    win = N.new("ShaderNodeMix"); win.data_type = "RGBA"
-    win.inputs["A"].default_value = srgb(206, 172, 130)
-    win.inputs["B"].default_value = srgb(212, 178, 136)
-    L.new(mix.outputs[0], win.inputs["Factor"])
-    sel = N.new("ShaderNodeMix"); sel.data_type = "RGBA"
-    sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
-    L.new(sv.outputs[0], sel.inputs["Factor"])
-    L.new(ramp.outputs["Result"], sel.inputs["A"]); L.new(win.outputs["Result"], sel.inputs["B"])
+    winter = _winter_grass(N, L, geo, sep, fine)
     var = N.new("ShaderNodeMix"); var.data_type = "RGBA"; var.blend_type = "MULTIPLY"
     var.inputs["Factor"].default_value = 0.35
-    L.new(sel.outputs["Result"], var.inputs["A"])
+    L.new(ramp.outputs["Result"], var.inputs["A"])
     L.new(noise.outputs["Fac"], var.inputs["B"])
     cr = N.new("ShaderNodeMix"); cr.data_type = "RGBA"; cr.blend_type = "OVERLAY"
     cr.inputs["Factor"].default_value = 0.25
     L.new(var.outputs["Result"], cr.inputs["A"])
     L.new(fine.outputs["Fac"], cr.inputs["B"])
-    L.new(cr.outputs["Result"], b.inputs["Base Color"])
+    sel = N.new("ShaderNodeMix"); sel.data_type = "RGBA"
+    sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
+    L.new(sv.outputs[0], sel.inputs["Factor"])
+    L.new(cr.outputs["Result"], sel.inputs["A"]); L.new(winter, sel.inputs["B"])
+    L.new(sel.outputs["Result"], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = 0.9
     b.inputs["Specular IOR Level"].default_value = 0.04
     bump = N.new("ShaderNodeBump")
@@ -353,6 +350,53 @@ def _grass():
     L.new(fine.outputs["Fac"], bump.inputs["Height"])
     L.new(bump.outputs["Normal"], b.inputs["Normal"])
     return m
+
+
+def _winter_grass(N, L, geo, sep, fine):
+    """枯れた芝(写真 SS1 の拡大): 黄みの茶。長手方向のかすかな縞、緑の残る暗い斑、ゴール前の小さな傷。刈り込みの帯は見えない。"""
+    def noise(sx, sy, detail=3.0, seed=0.0):
+        mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (sx, sy, 1.0); mp.inputs["Location"].default_value = (seed, seed * 0.7, seed)
+        L.new(geo.outputs["Position"], mp.inputs[0])
+        n = N.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 1.0; n.inputs["Detail"].default_value = detail
+        L.new(mp.outputs[0], n.inputs["Vector"])
+        return n.outputs["Fac"]
+
+    def rng(v, a, b, c, d):
+        r = N.new("ShaderNodeMapRange"); r.interpolation_type = "SMOOTHSTEP"
+        for k, x in (("From Min", a), ("From Max", b), ("To Min", c), ("To Max", d)):
+            r.inputs[k].default_value = x
+        L.new(v, r.inputs["Value"])
+        return r.outputs["Result"]
+
+    def math2(op, a, b):
+        m = N.new("ShaderNodeMath"); m.operation = op
+        for i, v in enumerate((a, b)):
+            if isinstance(v, (int, float)):
+                m.inputs[i].default_value = v
+            else:
+                L.new(v, m.inputs[i])
+        return m.outputs[0]
+
+    def blend(f, a, b):
+        m = N.new("ShaderNodeMix"); m.data_type = "RGBA"
+        L.new(f, m.inputs["Factor"])
+        for k, v in (("A", a), ("B", b)):
+            if isinstance(v, tuple):
+                m.inputs[k].default_value = v
+            else:
+                L.new(v, m.inputs[k])
+        return m.outputs["Result"]
+
+    base = blend(rng(noise(0.035, 0.55, 2.0), 0.35, 0.65, 0.0, 1.0), srgb(176, 142, 91), srgb(190, 154, 101))        # 長手の縞
+    base = blend(rng(noise(0.9, 0.9, 6.0, 7.0), 0.35, 0.7, 0.0, 0.55), base, srgb(168, 134, 84))                    # 1 m ほどのむら
+    base = blend(rng(noise(0.16, 0.22, 8.0, 3.0), 0.54, 0.74, 0.0, 0.62), base, srgb(136, 122, 74))                 # 緑の残る斑
+    # ゴールの前(ゴールラインから内へ 14 m、幅 24 m)に多い、黒っぽい小さな傷
+    ax = math2("ABSOLUTE", sep.outputs["X"], 0.0); ay = math2("ABSOLUTE", sep.outputs["Y"], 0.0)
+    near = math2("MULTIPLY", rng(ax, 34.0, 45.0, 0.25, 1.0), rng(ay, 10.0, 26.0, 1.0, 0.3))
+    near = math2("MULTIPLY", near, rng(ax, 50.0, 52.0, 1.0, 0.1))
+    div = math2("MULTIPLY", rng(noise(3.2, 6.5, 2.0, 11.0), 0.70, 0.76, 0.0, 0.7), near)
+    base = blend(div, base, srgb(88, 76, 50))
+    return blend(rng(fine.outputs["Fac"], 0.3, 0.7, 0.0, 0.5), base, srgb(158, 126, 80))
 
 
 def _line_paint():
@@ -365,11 +409,11 @@ def _line_paint():
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 9.0; nz.inputs["Detail"].default_value = 4.0
     L.new(geo.outputs["Position"], nz.inputs["Vector"])
     f = N.new("ShaderNodeMath"); f.operation = "MULTIPLY_ADD"; f.use_clamp = True
-    L.new(sv.outputs[0], f.inputs[0]); f.inputs[1].default_value = 0.36
+    L.new(sv.outputs[0], f.inputs[0]); f.inputs[1].default_value = 0.06
     g = N.new("ShaderNodeMath"); g.operation = "MULTIPLY"; g.inputs[1].default_value = 0.3
     L.new(nz.outputs["Fac"], g.inputs[0]); L.new(g.outputs[0], f.inputs[2])
     c = N.new("ShaderNodeMix"); c.data_type = "RGBA"                      # 下の芝の色(季節で変わる)
-    c.inputs["A"].default_value = srgb(88, 126, 46); c.inputs["B"].default_value = srgb(176, 146, 104)
+    c.inputs["A"].default_value = srgb(88, 126, 46); c.inputs["B"].default_value = srgb(172, 140, 94)
     L.new(sv.outputs[0], c.inputs["Factor"])
     x = N.new("ShaderNodeMix"); x.data_type = "RGBA"
     x.inputs["A"].default_value = srgb(238, 240, 236)
@@ -718,7 +762,7 @@ define("stair_steel", color=srgb(96, 100, 106), rough=0.6, metal=0.2)   # 南の
 define("black", color=srgb(16, 16, 18), rough=0.6)
 define("flag_pole", color=srgb(206, 206, 200), rough=0.5)
 define("pad_white", color=srgb(240, 240, 240), rough=0.55)
-define("pad_red", color=srgb(196, 30, 36), rough=0.55)
+define("pad_red", color=srgb(196, 28, 48), rough=0.5)
 define("flag_red", color=srgb(214, 36, 40), rough=0.7)
 define("seat_red", color=srgb(200, 22, 16), rough=0.6, spec=0.3)
 # 秩父宮: 水色寄りの青と、からし色の黄(写真の日なたの青は sRGB で約 (119,175,219))
@@ -823,8 +867,10 @@ define("dome_metal", color=srgb(128, 142, 148), rough=0.35, metal=0.3)
 define("dome_white", color=srgb(236, 238, 240), rough=0.5)
 define("stad_seat", color=srgb(138, 150, 164), rough=0.6)
 define("stad_lamp", color=srgb(66, 78, 82), rough=0.3)
+define("seat_frame", color=srgb(82, 84, 87), rough=0.55, spec=0.35)  # 席の間の黒い板(写真では真っ黒でなく濃い灰)
 define("seat_tag", color=srgb(196, 200, 202), rough=0.5)
-define("cup_black", color=srgb(16, 17, 19), rough=0.45)
+define("seat_no", color=srgb(150, 152, 158), rough=0.5)          # 背の裏の楕円の番号札(写真 SE2 の寄り: 白い席の上でも灰色に見える)
+define("cup_black", color=srgb(30, 31, 33), rough=0.45)
 define("glass_vip", color=srgb(22, 32, 36), rough=0.04, spec=0.8, coat=0.6)
 define("frame_dark", color=srgb(40, 45, 50), rough=0.45, metal=0.3)
 define("fin_teal", color=srgb(150, 188, 182), rough=0.3)
@@ -832,7 +878,8 @@ define("fin_light", color=srgb(208, 210, 206), rough=0.5, metal=0.2)
 define("lounge_grey", color=srgb(120, 122, 120), rough=0.8)
 define("wood_light", color=srgb(196, 150, 92), rough=0.6)
 define("roof_white", color=srgb(228, 228, 224), rough=0.45, metal=0.1)
-define("soffit_panel", color=srgb(190, 188, 180), rough=0.7)
+define("soffit_panel", color=srgb(196, 196, 190), rough=0.7)
+define("turf_seam", color=srgb(134, 112, 70), rough=0.95)
 define("beam_black", color=srgb(44, 45, 48), rough=0.6)
 define("roof_black", color=srgb(64, 63, 62), rough=0.8)
 define("grating", color=srgb(150, 152, 152), rough=0.6, metal=0.4, alpha=0.5)

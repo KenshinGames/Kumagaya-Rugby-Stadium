@@ -116,6 +116,7 @@ def seat_list(name):
     dmax = layout.reach(st)
     top = max(t["row"] for t in T if t["kind"] == "row" and t["seg"] > layout.cross_seg(st))
     line = layout.seat_line(name)
+    lastrow = [t for t in T if t["kind"] == "row"][-1]
     out = []
     for t in T:
         if t["kind"] != "row" or t["d1"] > dmax + 1e-6:
@@ -155,7 +156,7 @@ def seat_list(name):
                 continue
             off = (x0 + x1) / 2 - (n - 1) * pitch / 2
             for i in range(n):
-                out.append(dict(seg=t["seg"], row=t["row"], blk=k, col=i, n=n, u=off + i * pitch, d=d, z=t["z"], vip=False))
+                out.append(dict(seg=t["seg"], row=t["row"], blk=k, col=i, n=n, u=off + i * pitch, d=d, z=t["z"], rise=t["riser"], last=t is lastrow, vip=False))
             k += 1
         if vip:                                                     # 中央の貴賓席(世界座標の X = −u)
             for (x0, x1, skip) in vip["blocks"]:
@@ -164,7 +165,7 @@ def seat_list(name):
                 n = int(round((x1 - x0) / VIP_PITCH))
                 p = (x1 - x0) / n
                 for i in range(n):
-                    out.append(dict(seg=t["seg"], row=t["row"], blk=k, col=i, n=n, u=-x1 + (i + 0.5) * p, d=d, z=t["z"], vip=True))
+                    out.append(dict(seg=t["seg"], row=t["row"], blk=k, col=i, n=n, u=-x1 + (i + 0.5) * p, d=d, z=t["z"], rise=t["riser"], last=False, vip=True))
                 k += 1
     return out
 
@@ -298,94 +299,128 @@ def _lerp(P, z):
     return P[-1][1]
 
 
-def _seat_mesh(name, shell, pan):
-    """たたんだ座席 1 脚(前は -Y、原点は段の後ろの縁の床。幅は 0.45 m 間隔のとき)。形は写真 K08 の寄り(前と後ろの両方)から:
-    ゆるく反った背(上の縁は後ろへ丸く返る、隣とほぼすき間なし)、裏の真ん中に黒い輪の飲み物入れ、上の縁の裏に小さい楕円の札、
-    下の片側に黒い覆い。前にたたんだ座面は、上がまっすぐで角が丸く、下が U 字に細まる。上の真ん中に白い丸い札。"""
-    mb = MB()
-    blk, tag = M.get("cup_black"), M.get("seat_tag")
-    F = [(0.29, -0.142), (0.38, -0.127), (0.47, -0.107), (0.56, -0.083), (0.65, -0.057), (0.73, -0.033), (0.785, -0.015)]      # 前の面 (z, y)
-    lip = [(0.806, -0.003), (0.8145, 0.010), (0.809, 0.024), (0.795, 0.031)]
-    rear = [(z, y + 0.020) for z, y in F]
-    nx = 10
+# 席の形。写真 4 枚(SE2・SS2・SS1・K08)の席 15 脚の角・札・輪・下の端を、解いたカメラからまとめて解いた(tools/seatfit.py。残り 4〜7 画素、およそ 5 mm)。
+# 幅は席の間隔 0.45 m のとき。y は背の札からの前後(後ろが +)、z は踏み面から。大きさの物差しは席の間隔 0.45 m。
+SEAT_BACK = -0.020                                                  # 背の札は、段の後ろの縁(次の段の角)より 2 cm 前、踏み面から 0.752 m(写真 SS1・SS2・SE2・SSs)
+# 背の殻の半分の幅
+SHELL_HW = [(0.3554, 0.155), (0.3976, 0.163), (0.4445, 0.17), (0.5382, 0.182), (0.5945, 0.188), (0.6507, 0.197), (0.707, 0.207), (0.7539, 0.2155), (0.8101, 0.219)]
+# 殻の後ろの面(真ん中)。下はほぼ垂直、0.75 m から上が約 15 度後ろへ反る
+REAR = [(0.3554, -0.0427), (0.3976, -0.0445), (0.4445, -0.0464), (0.5195, -0.0483), (0.5664, -0.0455), (0.6132, -0.037), (0.6601, -0.0258), (0.707, -0.0127), (0.7492, -0.0014), (0.7679, 0.0033)]
+# 両脇の前への折れ: 折れ目の位置(幅の割合)、深さ、折れ方の強さ、全体のゆるい反り
+FOLD = [(0.3554, 0.6, 0.0225, 1, 0.0037), (0.4445, 0.66, 0.0281, 1, 0.0075), (0.557, 0.76, 0.0319, 1.15, 0.0103), (0.632, 0.6, 0.0272, 1.5, 0.0159), (0.7258, 0.45, 0.0234, 2, 0.0206), (0.8195, 0.45, 0.0225, 2, 0.0225)]
+CUP_X, CUP_Y, CUP_Z = -0.159, -0.0052, 0.5982                          # 飲み物入れの輪の縁の中心(後ろから見て右)
+# たたんだ座面の輪郭(半分の幅、z)と、後ろの面・前の面
+PAN = [(0, 0.2757), (0.05, 0.2786), (0.09, 0.2889), (0.122, 0.3114), (0.146, 0.3507), (0.162, 0.4023), (0.173, 0.4679), (0.178, 0.5289), (0.178, 0.5711), (0.171, 0.6039), (0.156, 0.6301), (0.132, 0.6498), (0.1, 0.6639), (0.065, 0.6714), (0.03, 0.6742), (0, 0.6747)]
+PAN_BACK = [(0.2757, -0.1617), (0.6747, -0.1711)]
+PAN_FRONT = [(0.2757, -0.2367), (0.5382, -0.218), (0.6747, -0.2105)]
+# 席と席の間に立つ黒い板の横顔(y, z)
+PLATE = [(-0.1392, 0.5523), (-0.0586, 0.5729), (-0.0286, 0.4126), (-0.0389, 0.362), (-0.1617, 0.362)]
 
-    def pt(s, z, y):
-        hw = 0.196 + 0.0215 * min(1.0, max(0.0, (z - 0.29) / 0.22)) ** 0.7
-        r = 0.036
-        q = (z - (0.8145 - r)) / r
+
+def _seat_mesh(name, shell, pan):
+    """たたんだ座席 1 脚(前は -Y、原点は段の後ろの縁の床。幅は 0.45 m 間隔のとき)。
+    背の殻は両脇が前へ折れ、上の縁は厚く丸い。上の縁の裏に楕円の札。後ろから見て右に黒い輪の飲み物入れ(底はない)、その外に黒い板が立つ。"""
+    mb = MB()
+    blk, tag, no, fr = M.get("cup_black"), M.get("seat_tag"), M.get("seat_no"), M.get("seat_frame")
+    D = SEAT_BACK
+    TH = 0.020
+    F = [(z, y - TH) for z, y in REAR]
+    y9, zb = REAR[-1][1], REAR[0][0]
+    top = 0.7867
+    lip = [(top - 0.014, y9 - TH - 0.001), (top - 0.0062, y9 - TH + 0.004), (top - 0.0014, y9 - 0.0066), (top, y9 + 0.0028), (top - 0.0016, y9 + 0.0092), (top - 0.0062, y9 + 0.0126), (top - 0.0115, y9 + 0.0128), (top - 0.0165, y9 + 0.0095), (top - 0.0200, y9 + 0.0040)]
+    fold = [[(f[0], f[k]) for f in FOLD] for k in (1, 2, 3, 4)]
+
+    def pt(i, z, y):
+        """i は -7〜7。折れ目と縁に点を合わせる。"""
+        ac, dp, pw, cc = (_lerp(f, z) for f in fold)
+        k = abs(i)
+        a = (0.0, 0.36, 0.7, 1.0)[k] * ac if k <= 3 else ac + (1 - ac) * (0.3, 0.58, 0.82, 1.0)[k - 4]
+        hw = _lerp(SHELL_HW, z)
+        r = 0.045                                                    # 下の角の丸み
+        if z < zb + r:
+            hw -= r * (1 - math.sqrt(max(0.0, 1 - ((zb + r - z) / r) ** 2)))
+        r = 0.021                                                    # 上の角の丸み
+        q = (z - (top - r)) / r
         if q > 0:
             hw -= r * (1 - math.sqrt(max(0.0, 1 - min(1.0, q) ** 2)))
-        return (s * hw, y + 0.036 * (1 - s * s) * (0.35 + 0.65 * (z - 0.29) / 0.52), z)
-    P = F + lip + rear[::-1]
-    for i in range(nx):
-        s0, s1 = -1 + 2 * i / nx, -1 + 2 * (i + 1) / nx
+        w = dp * max(0.0, (a - ac) / (1 - ac)) ** pw + cc * a * a
+        return (math.copysign(a * hw, i), D + y - w, z)
+    zs = [zb, zb + 0.004, zb + 0.011, zb + 0.024, zb + 0.045]                       # 下の角の丸みのための細かい刻み
+    up = [(z, _lerp(REAR, z)) for z in zs] + [p for p in REAR if p[0] > zb + 0.05]
+    P = [(z, y - TH) for z, y in up] + lip + up[::-1]
+    n = len(up)
+    for i in range(-7, 7):
         for (z0, y0), (z1, y1) in zip(P, P[1:]):
-            mb.face((pt(s0, z0, y0), pt(s1, z0, y0), pt(s1, z1, y1), pt(s0, z1, y1)), shell)
-        mb.face((pt(s0, *rear[0]), pt(s1, *rear[0]), pt(s1, *F[0]), pt(s0, *F[0])), shell)
-    for s in (-1, 1):                                               # 左右の切り口
-        for k in range(len(F) - 1):
-            q = (pt(s, *F[k]), pt(s, *rear[k]), pt(s, *rear[k + 1]), pt(s, *F[k + 1]))
+            mb.face((pt(i, z0, y0), pt(i + 1, z0, y0), pt(i + 1, z1, y1), pt(i, z1, y1)), shell)
+        mb.face((pt(i, *up[0]), pt(i + 1, *up[0]), pt(i + 1, *P[0]), pt(i, *P[0])), shell)
+    for s in (-7, 7):                                               # 左右の切り口
+        for k in range(n - 1):
+            q = (pt(s, *P[k]), pt(s, *up[k]), pt(s, *up[k + 1]), pt(s, *P[k + 1]))
             mb.face(q if s > 0 else q[::-1], shell)
-        q = [pt(s, *F[-1])] + [pt(s, *rear[-1])] + [pt(s, *p) for p in lip[::-1]]
+        q = [pt(s, *P[n - 1])] + [pt(s, *up[-1])] + [pt(s, *p) for p in lip[::-1]]
         mb.face(q if s > 0 else q[::-1], shell)
-    # たたんだ座面。v は下 0 〜 上 1
-    def half(v):
-        if v < 0.32:
-            return 0.075 + 0.108 * math.sqrt(max(0.0, 1 - ((0.32 - v) / 0.32) ** 2.2))
-        return 0.183 - 0.017 * (v - 0.32) / 0.68
-    V = [0.0, 0.03, 0.09, 0.18, 0.32, 0.55, 0.80, 0.91, 0.965, 1.0]
-    C = [0, 0, 0, 0, 0, 0, 0, 0.004, 0.014, 0.036]                  # 上の角の丸み
-    out = [(half(v) - c, v) for v, c in zip(V, C)]
-    ring = out + [(-x, v) for x, v in out[::-1]]
+    # たたんだ座面: 上は薄く(4 cm)、下は厚い(8 cm)。前の縁は幅 2 cm ほどの丸い面取り
+    ring = PAN + [(-x, v) for x, v in PAN[-2:0:-1]]
 
-    def pp(x, v, inset, off):
-        x -= math.copysign(min(inset, abs(x)), x)
-        v = v + (0.5 - v) * 2 * inset / 0.41 if abs(v - 0.5) > 0.3 else v
-        return (x, -0.150 - 0.052 * v + off, 0.285 + 0.395 * v)
-    R = [[pp(x, v, i, o) for x, v in ring] for i, o in ((0.004, 0.022), (0.0, 0.006), (0.0, -0.010), (0.010, -0.021), (0.022, -0.023), (0.040, -0.017))]
+    def pp(x, z, k, w):
+        x, z = x * (1 - k), 0.463 + (z - 0.463) * (1 - k * 0.78)
+        y0, y1 = _lerp(PAN_BACK, z), _lerp(PAN_FRONT, z)
+        return (x, D + y0 + (y1 - y0) * w + 0.014 * (x / 0.18) ** 2 * (1 if w > 0.5 else 0.3), z)
+    R = [[pp(x, z, k, w) for x, z in ring] for k, w in ((0.10, 0.0), (0.03, 0.03), (0.0, 0.16), (0.0, 0.58), (0.012, 0.76), (0.045, 0.91), (0.095, 0.985), (0.20, 1.0), (0.5, 0.97))]
     m = len(ring)
     for A, B in zip(R, R[1:]):
         for k in range(m):
             k2 = (k + 1) % m
             mb.face((A[k], A[k2], B[k2], B[k])[::-1], pan)
-    n = len(out)
+    h = m // 2
     for L, f in ((R[-1], 1), (R[0], -1)):
-        for k in range(n - 1):
-            q = (L[k], L[k + 1], L[m - 2 - k], L[m - 1 - k])
-            mb.face(q[::f], pan)
+        for k in range(h):
+            q = [L[k], L[k + 1], L[(m - 1 - k) % m], L[(m - k) % m]]
+            q = [a for j, a in enumerate(q) if a not in q[:j]]
+            if len(q) > 2:
+                mb.face(q[::f], pan)
 
-    def disc(cx, cy, cz, rx, rz, ny, tilt, mat, k=12):
-        q = [(cx + rx * math.cos(2 * math.pi * i / k), cy + tilt * rz * math.sin(2 * math.pi * i / k), cz + rz * math.sin(2 * math.pi * i / k)) for i in range(k)]
+    def disc(cx, cy, cz, rx, rz, ny, tilt, mat, k=16):
+        q = [(cx + rx * math.cos(2 * math.pi * i / k), D + cy + tilt * rz * math.sin(2 * math.pi * i / k), cz + rz * math.sin(2 * math.pi * i / k)) for i in range(k)]
         mb.face(q if ny < 0 else q[::-1], mat)
-    zt = 0.285 + 0.395 * 0.925
-    disc(0.0, -0.150 - 0.052 * 0.925 - 0.0245, zt, 0.0135, 0.0135, -1, -0.127, tag)
-    disc(0.0, _lerp(rear, 0.772) + 0.036 * 0.97 + 0.0035, 0.772, 0.027, 0.0095, 1, 0.33, tag)
-    # 黒い金具: 座面の両脇の低い腕、背の裏の片側の覆い、下の受け
-    for sg in (-1, 1):
-        mb.face([(sg * 0.208 + e, y, z) for y, z in ((-0.06, 0.24), (-0.165, 0.24), (-0.175, 0.29), (-0.10, 0.40), (-0.06, 0.40))], blk) if (e := -0.011) else None
-        mb.bar((sg * 0.208, -0.165, 0.26), (sg * 0.208, -0.09, 0.39), 0.024, 0.05, blk)
-    mb.box(-0.15, 0.15, -0.105, -0.06, 0.20, 0.31, blk)
-    zz = [0.26, 0.34, 0.45, 0.55]
-    for z0, z1 in zip(zz, zz[1:]):
-        y0, y1 = [_lerp(rear, max(z, 0.29)) + 0.018 for z in (z0, z1)]
-        x0, x1 = [-0.115 - 0.02 * (z - 0.26) / 0.29 for z in (z0, z1)]
-        mb.face(((-0.223, y0, z0), (x0, y0 + 0.008, z0), (x1, y1 + 0.008, z1), (-0.223, y1, z1))[::-1], blk)
-        mb.face(((x0, y0 + 0.008, z0), (x0, y0 - 0.02, z0), (x1, y1 - 0.02, z1), (x1, y1 + 0.008, z1))[::-1], blk)
-    # 飲み物入れの輪(向こうが透ける)
-    cx, cy, k = -0.012, _lerp(rear, 0.60) + 0.036 * 0.75 + 0.058, 14
+    disc(0.0, _lerp(PAN_FRONT, 0.6395) - 0.0015, 0.6395, 0.0118, 0.0118, -1, 0.06, tag)
+    disc(0.0, _lerp(REAR, 0.749) + 0.0030, 0.749, 0.031, 0.0103, 1, 0.27, no)
+    for sg in (-1, 1):                                              # 座面の脇の黒い鋲
+        for z_, x_, y_ in ((0.5336, 0.1786, -0.1908), (0.3957, 0.1615, -0.1852)):
+            q = [(sg * x_, D + y_ + 0.0085 * math.cos(a), z_ + 0.0085 * math.sin(a)) for a in [math.pi * i / 4 for i in range(8)]]
+            mb.face(q if sg > 0 else q[::-1], blk)
+    # 席の間に立つ黒い板(後ろから見て右)と、下の黒い受け金具・ねじ
+    _plate(mb, -0.225, 0.016, D, 0.0, PLATE, fr)
+    mb.box(-0.215, 0.215, D -0.157, D -0.084, 0.309, 0.355, blk)
+    mb.box(-0.200, -0.140, D -0.105, D -0.054, 0.309, 0.351, blk)
+    mb.box(-0.174, -0.164, D -0.057, D -0.048, 0.325, 0.333, tag)
+    # 飲み物入れの輪(底がなく、向こうの席の色が見える。後ろへ 8 度下がり、下の縁は真ん中がとがる)
+    cx, cy, k = CUP_X, D + CUP_Y, 24
+    tl = math.tan(math.radians(8))
+    low = lambda a: CUP_Z - 0.062 - 0.017 * max(0.0, math.sin(a)) ** 2
+    g = lambda a, r, z: (cx + r * math.cos(a), cy + r * math.sin(a) - (CUP_Z - z) * 0.10, z - r * math.sin(a) * tl)
+    ro0, ri0, ro1, ri1, zu = 0.0405, 0.037, 0.0565, 0.0525, CUP_Z
     for i in range(k):
         a0, a1 = 2 * math.pi * i / k, 2 * math.pi * (i + 1) / k
-        g = lambda a, r, z: (cx + r * math.cos(a), cy + r * math.sin(a), z)
-        (zb, ro0, ri0), (zu, ro1, ri1) = (0.572, 0.040, 0.034), (0.628, 0.047, 0.041)
-        mb.face((g(a0, ro0, zb), g(a1, ro0, zb), g(a1, ro1, zu), g(a0, ro1, zu)), blk)
-        mb.face((g(a0, ri0, zb), g(a1, ri0, zb), g(a1, ri1, zu), g(a0, ri1, zu))[::-1], blk)
+        mb.face((g(a0, ro0, low(a0)), g(a1, ro0, low(a1)), g(a1, ro1, zu), g(a0, ro1, zu)), blk)
+        mb.face((g(a0, ri0, low(a0)), g(a1, ri0, low(a1)), g(a1, ri1, zu), g(a0, ri1, zu))[::-1], blk)
         mb.face((g(a0, ro1, zu), g(a1, ro1, zu), g(a1, ri1, zu), g(a0, ri1, zu)), blk)
-        mb.face((g(a0, ro0, zb), g(a1, ro0, zb), g(a1, ri0, zb), g(a0, ri0, zb))[::-1], blk)
-    mb.box(cx - 0.03, cx + 0.03, cy - 0.060, cy - 0.036, 0.555, 0.625, blk)
+        mb.face((g(a0, ro0, low(a0)), g(a1, ro0, low(a1)), g(a1, ri0, low(a1)), g(a0, ri0, low(a0)))[::-1], blk)
+    mb.box(-0.236, -0.200, D -0.074, D -0.034, 0.535, 0.572, blk)
     ob = mb.build(name, coll("seat_proto"), smooth=True)
     merge_by_distance(ob)
-    ob.data.set_sharp_from_angle(angle=math.radians(42))
+    ob.data.set_sharp_from_angle(angle=math.radians(40))
     return ob.data
+
+
+def _plate(mb, u, t, d, z, prof, mat):
+    """横顔 prof(y, z)を u の両側へ t だけ厚くした板。"""
+    Q = [(d + y_, z + z_) for y_, z_ in prof]
+    for e in (-t, t):
+        f = [(u + e, y_, z_) for y_, z_ in Q]
+        mb.face(f[::-1] if e > 0 else f, mat)
+    for (y0, z0), (y1, z1) in zip(Q, Q[1:] + Q[:1]):
+        mb.face(((u - t, y0, z0), (u + t, y0, z0), (u + t, y1, z1), (u - t, y1, z1)), mat)
 
 
 _SEG7 = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg", "-": "g"}
@@ -416,25 +451,34 @@ def _rows_hardware(name, S, c):
     for (seg, row, blk_no), L in G.items():
         a, b = L[0]["u"] - pitch / 2, L[-1]["u"] + pitch / 2
         d, z = L[0]["d"], L[0]["z"]
-        mb.box(a + 0.02, b - 0.02, d - 0.115, d - 0.045, z + 0.20, z + 0.27, st)
-        n = max(1, int(round((b - a) / 1.45)))
+        rise, last = L[0].get("rise", 0.4), L[0].get("last", False)
+        y0, y1, zt = d - 0.150, d - 0.085, z + 0.262                 # 席の下の梁(亜鉛めっき)
+        mb.box(a + 0.02, b - 0.02, y0, y1, zt - 0.065, zt, st)
+        n = max(1, int(round((b - a) / 1.35)))                       # 受けは 3 席おき(写真 SSs)
         for i in range(n + 1):
             u = a + 0.12 + (b - a - 0.24) * i / n
-            mb.box(u - 0.02, u + 0.02, d - 0.10, d, z + 0.12, z + 0.22, st)
-        # 端の黒い腕(写真 K08 の寄り): 背の下から前の下へ折れ、先の足に白っぽい番号札(幅 0.075、高さ 0.09)
+            if last:                                                 # 最後列は後ろに段がないので、床に立つ脚と、ボルトで留めた足の板(写真 EE・SSs)
+                mb.box(u - 0.03, u + 0.03, y0 - 0.004, y1 - 0.02, z, zt - 0.065, st)
+                mb.box(u - 0.055, u + 0.055, y0 - 0.075, y1 + 0.03, z, z + 0.009, st)
+                mb.cyl((u, y0 - 0.045, z), (u, y0 - 0.045, z + 0.035), 0.009, st, n=6)
+                continue
+            f = [(d, z + 0.06), (d, z + 0.24), (y1, zt + 0.006), (y0 - 0.004, zt + 0.006), (y0 - 0.004, zt - 0.07)]     # 段の側面から出る三角の受け
+            for e in (-0.03, 0.03):
+                mb.face([(u + e, y_, z_) for y_, z_ in (f if e < 0 else f[::-1])], st)
+            for (p0, q0), (p1, q1) in ((f[1], f[2]), (f[0], f[4])):
+                mb.face(((u - 0.03, p0, q0), (u + 0.03, p0, q0), (u + 0.03, p1, q1), (u - 0.03, p1, q1)), st)
+        # 端の黒い板と腕(写真 SS2 の白い席・青い席の端を、席の端の面との交わりで読んだ): 板 → 前へ下がる腕 → 白っぽい番号札のついた脚
+        D = d + SEAT_BACK
         for u, sg in ((a + 0.012, -1), (b - 0.012, 1)):
-            q = [(d - 0.035, z + 0.52), (d - 0.095, z + 0.52), (d - 0.115, z + 0.36), (d - 0.20, z + 0.31), (d - 0.235, z + 0.27), (d - 0.235, z + 0.10), (d - 0.13, z + 0.10), (d - 0.12, z + 0.24), (d - 0.05, z + 0.30)]
-            parts = (q[0:3] + q[8:9], [q[2], q[3], q[7], q[8]], [q[3], q[4], q[5], q[6], q[7]])
-            for r in parts:
-                for e in (-0.012, 0.012):
-                    f = [(u + e, y_, z_) for y_, z_ in r]
-                    mb.face(f if e > 0 else f[::-1], blk)
-            e = u + sg * 0.0125
-            t = [(e, d - 0.225, z + 0.125), (e, d - 0.145, z + 0.125), (e, d - 0.145, z + 0.215), (e, d - 0.225, z + 0.215)]
+            _plate(mb, u, 0.013, D, z, PLATE, M.get("seat_frame"))
+            _plate(mb, u, 0.015, D, z, [(-0.073, 0.418), (-0.136, 0.416), (-0.193, 0.388), (-0.216, 0.362), (-0.226, 0.323), (-0.180, 0.294), (-0.157, 0.315), (-0.131, 0.343), (-0.073, 0.349)], blk)
+            _plate(mb, u, 0.015, D, z, [(-0.226, 0.323), (-0.234, 0.220), (-0.227, 0.194), (-0.211, 0.184), (-0.170, 0.184), (-0.157, 0.195), (-0.153, 0.220), (-0.157, 0.315)], blk)
+            e = u + sg * 0.0160
+            t = [(e, D -0.2208, z + 0.2054), (e, D -0.1664, z + 0.2054), (e, D -0.1664, z + 0.2607), (e, D -0.2208, z + 0.2607)]
             mb.face(t if sg > 0 else t[::-1], wh)
             r = row + 1 + (low if seg > 1 else 0)
-            for txt, z_, h in (("%d" % (201 + blk_no), 0.193, 0.014), ("%d" % r, 0.158, 0.026), ("1-%d" % len(L), 0.134, 0.014)):
-                _digits(mb, txt, (e + sg * 0.0006, d - 0.185, z + z_), (0.0, float(sg)), h, ink)
+            for txt, z_, h in (("%d" % (201 + blk_no), 0.2462, 0.0098), ("%d" % r, 0.2232, 0.0178), ("1-%d" % len(L), 0.2092, 0.0090)):
+                _digits(mb, txt, (e + sg * 0.0006, D -0.1936, z + z_), (0.0, float(sg)), h, ink)
     if not mb.empty():
         mb.build("seat_hw_" + name, c)
 
@@ -485,7 +529,7 @@ def _dump(rows):
         if s["vip"]:
             continue
         xf = layout.xf(_stand_of(name))
-        f = xf @ Vector((s["u"], s["d"] - 0.12, s["z"] + 0.60))
+        f = xf @ Vector((s["u"], s["d"] - 0.02, s["z"] + 0.752))         # 背の札の位置
         w = xf.to_3x3() @ Vector((1, 0, 0))
         out.setdefault(name, []).append([s["seg"], s["row"], s["blk"], s["col"], s["n"], round(f.x, 3), round(f.y, 3), round(f.z, 3), round(w.x, 4), round(w.y, 4)])
     d = os.path.join(config.ROOT, "build")
