@@ -152,76 +152,96 @@ def _south_signs(c):
 
 
 def _east(c):
+    """メインスタンドの前の壁。写真 K01 を真正面に直した立面(tools/rect.py、1 画素 2 cm)で読み、K04・K07 で確かめた(±5 cm)。
+    窓は半地下の部屋の高窓。出入口と選手の通路は、奥へ下る坂(床が見えず真っ黒に写る)。壁の裾は芝の線より 0.28 m 低い。"""
+    from .pitch import EAST_DROP
     st = layout.stand("east")
     beam, cop, dark = M.get("concrete_light"), M.get("coping"), M.get("recess_dark")
-    white, glass = M.get("white_paint"), M.get("glass_dark")
-    alu = M.get("aluminium")
+    white, glass, j = M.get("concrete_step"), M.get("glass_dark"), M.get("joint_dark")
+    alu, blk, steel = M.get("aluminium"), M.get("black"), M.get("dark_steel")
     mb = MB(layout.xf("east"))
     U1 = 63.6
-    zb = 0.93
+    zg = -EAST_DROP
+    zb, zt0 = 0.98, 1.87
     G = [v for v in layout.voms(st) if v["seg"] == 0]
     T = st["tunnel"]
     s0, s1 = T["stair_u"]
-    cuts = [(v["u0"], v["u1"]) for v in G] + [(-s0, s0)]
-    prof = [(0.0, zb), (0.28, zb), (0.28, 1.86), (0.0, 1.76)]
+    sb, sf = s0 + 1.55, s0 - 1.05                                         # 斜めの手すり壁の下の線の、上の端と下の端
+    cuts = [(v["u0"], v["u1"]) for v in G] + [(-sb, sb)]
+    prof = [(0.0, zb), (0.28, zb), (0.28, zt0), (0.0, zt0 - 0.05)]
     for (p, q) in layout.subtract(-U1, U1, cuts):
         mb.sweep_u(prof[::-1], p, q, beam)
-        mb.face(((p, -0.02, 1.765), (q, -0.02, 1.765), (q, 0.3, 1.868), (p, 0.3, 1.868)), cop)
-        tube_rail(mb, [(p + 0.1, 0.24, 1.86), (q - 0.1, 0.24, 1.86)], 0.32, post=2.4)
-        # 下の白い壁(0.45 m 奥)、梁の下の面、裾の白い段、窓
+        mb.face(((p, -0.02, zt0 - 0.045), (q, -0.02, zt0 - 0.045), (q, 0.3, zt0 + 0.008), (p, 0.3, zt0 + 0.008)), cop)
+        tube_rail(mb, [(p + 0.1, 0.24, zt0), (q - 0.1, 0.24, zt0)], 0.30, post=2.4, r=0.018)
+        u = math.ceil(p / 4.8) * 4.8
+        while u < q:                                                     # 梁の縦の目地(4.8 m おき)
+            mb.face(((u - 0.01, -0.004, zb), (u + 0.01, -0.004, zb), (u + 0.01, -0.004, zt0 - 0.05), (u - 0.01, -0.004, zt0 - 0.05)), j)
+            u += 4.8
+    for (p, q) in layout.subtract(-U1, U1, [(v["u0"], v["u1"]) for v in G] + [(-s0, s0)]):
+        # 下の壁(0.45 m 奥)、梁の下の面、裾の低い段
         mb.face(((p, 0.0, zb), (p, 0.45, zb), (q, 0.45, zb), (q, 0.0, zb)), M.get("concrete"))
-        mb.face(((p, 0.45, 0.0), (q, 0.45, 0.0), (q, 0.45, zb), (p, 0.45, zb)), beam)
-        mb.box(p, q, -0.12, 0.45, 0.0, 0.1, white)
+        mb.face(((p, 0.45, zg - 0.1), (q, 0.45, zg - 0.1), (q, 0.45, zb), (p, 0.45, zb)), beam)
+        mb.box(p, q, -0.10, 0.45, zg - 0.1, zg + 0.09, white)
+    W = [(8.55, 1.7)] + [(12.05 + 4.8 * i, 3.5) for i in range(5)] + [(35.1, 1.75), (38.0, 2.0)] + [(45.45 + 4.8 * i, 3.55) for i in range(4)]
     for sg in (-1, 1):
-        for u in [9.0] + [12.63 + 4.8 * i for i in range(6)] + [45.83 + 4.8 * i for i in range(4)]:
-            w = 1.7 if u == 9.0 else 3.55
+        for (u, w) in W:
             a, b = sg * u - w / 2, sg * u + w / 2
-            if abs(b) > U1 - 0.3 and abs(a) > U1 - 0.3:
-                continue
-            mb.box(a, b, 0.435, 0.46, 0.13, 0.83, glass, bottom=False)
-            for k in range(3):
-                x = a + (b - a) * k / 2
-                mb.box(x - 0.03, x + 0.03, 0.42, 0.45, 0.13, 0.83, M.get("dark_steel"), bottom=False)
-            mb.box(a, b, 0.42, 0.45, 0.80, 0.84, M.get("dark_steel"), bottom=False)
-    # X ±41.8 の口(グラウンドの高さの通り抜け。両脇の壁は段なりに上り、後ろの壁の上は 2.9 m)
+            mb.box(a, b, 0.435, 0.46, 0.13, 0.88, glass, bottom=False)
+            n = 1 if w < 2.5 else 3
+            for k in range(n + 1):
+                x = a + (b - a) * k / n
+                mb.box(x - 0.025, x + 0.025, 0.42, 0.45, 0.13, 0.88, steel, bottom=False)
+            mb.box(a, b, 0.42, 0.45, 0.85, 0.89, steel, bottom=False)
+        for u in (47.85, 57.45, 28.8, 19.2):                             # 窓 2 つごとの、縦の細い溝(雨どい)
+            mb.box(sg * u - 0.11, sg * u + 0.11, 0.42, 0.452, zg + 0.09, zb, dark, bottom=False)
+            mb.cyl((sg * u, 0.40, zg + 0.09), (sg * u, 0.40, zb), 0.045, M.get("grey_steel"), n=8)
+    # 口(列 2 段分): 両脇の壁は前の壁とそろって始まり、奥へまっすぐ上る。奥の壁の下は 1.0 m の低い口で、床は奥へ下る
     for v in G:
         u0, u1, d1 = v["u0"], v["u1"], v["d1"]
-        zt = 2.92
+        zt, zd = 2.95, 1.02
         for u, sg in ((u0, -1), (u1, 1)):
-            pts = [(-0.35, 1.05), (0.0, 1.80), (d1 - 0.7, zt), (d1, zt)]
-            for (da, za), (db, zb_) in zip(pts, pts[1:]):
-                _wall(mb, (u, da), (u, db), za, zb_, 0.0, 0.3, (sg, 0.0), beam, cop)
-        _wall(mb, (u0 - 0.3, d1), (u1 + 0.3, d1), zt, zt, 2.05, 0.28, (0.0, 1.0), beam, cop)
-        mb.face(((u0, 0.0, 0.015), (u1, 0.0, 0.015), (u1, d1 + 3.0, 0.015), (u0, d1 + 3.0, 0.015)), M.get("concrete_strip"))
-        for u, f in ((u0, 1), (u1, -1)):
-            q = ((u, d1, 0.0), (u, d1 + 3.0, 0.0), (u, d1 + 3.0, 2.05), (u, d1, 2.05))
-            mb.face(q[::f], M.get("wall_dark"))
-        mb.face(((u0, d1 + 3.0, 0.0), (u1, d1 + 3.0, 0.0), (u1, d1 + 3.0, 2.05), (u0, d1 + 3.0, 2.05)), M.get("black"))
-        mb.face(((u0, d1, 2.05), (u1, d1, 2.05), (u1, d1 + 3.0, 2.05), (u0, d1 + 3.0, 2.05))[::-1], M.get("wall_dark"))
-    # 選手の通路: 奥の壁と暗い口、両脇の壁(上が段なりに上る)、列から下りる階段と斜めの前の壁
+            _wall(mb, (u, 0.0), (u, d1), zt0, zt, zg - 0.1, 0.3, (sg, 0.0), beam, cop)
+        _wall(mb, (u0 - 0.3, d1), (u1 + 0.3, d1), zt, zt, zd, 0.28, (0.0, 1.0), beam, cop)
+        _ramp(mb, u0, u1, -0.05, d1 + 3.0, zg, 0.30, zd, d1, blk)
+    # 選手の通路
     a, b = T["u"]
     d1, zt, zd = T["d"], T["z_top"], T["door_z"]
     steps = M.get("concrete_step")
     _wall(mb, (a - 0.3, d1), (b + 0.3, d1), zt, zt, zd, 0.3, (0.0, 1.0), beam, cop)
-    um = (a + b) / 2
-    for (p, q) in ((a, um - 1.35), (um + 1.35, b)):
-        mb.box(p, q, d1 - 0.02, d1 + 0.2, 0.0, zd, beam)
-    mb.face(((um - 1.35, d1 + 2.5, 0.0), (um + 1.35, d1 + 2.5, 0.0), (um + 1.35, d1 + 2.5, zd), (um - 1.35, d1 + 2.5, zd)), M.get("black"))
-    mb.face(((um - 1.35, d1, zd), (um + 1.35, d1, zd), (um + 1.35, d1 + 2.5, zd), (um - 1.35, d1 + 2.5, zd))[::-1], M.get("wall_dark"))
-    mb.rect(a, b, -0.2, d1 + 2.5, 0.015, M.get("concrete_strip"))
+    _ramp(mb, a, b, 0.0, d1 + 4.0, zg - 0.12, 0.16, zd, d1, blk)
     for u, sg in ((a, -1), (b, 1)):
-        pts = [(0.7, 2.25), (d1 - 0.8, zt), (d1, zt)]
+        pts = [(0.7, 2.20), (d1 - 0.8, zt), (d1, zt)]
         for (da, za), (db, zb_) in zip(pts, pts[1:]):
-            _wall(mb, (u, da), (u, db), za, zb_, 0.0, 0.3, (sg, 0.0), beam, cop)
-        # 通路の脇の平らな壁(列の前の切り口)
+            _wall(mb, (u, da), (u, db), za, zb_, zg - 0.6, 0.3, (sg, 0.0), beam, cop)
+        # 通路の脇の平らな壁(列の前の切り口。縦の目地 0.9 m おき)
         p, q = sorted((u, sg * s0))
-        mb.face(((p, 0.7, 0.0), (q, 0.7, 0.0), (q, 0.7, 1.36), (p, 0.7, 1.36)), beam)
-        _wall(mb, (p, 0.7), (q, 0.7), 2.25, 2.25, 1.2, 0.18, (0.0, 1.0), beam, cop)
-        # 階段: s0(床 1.36 m)から s1(グラウンド)へ下りる
-        n = 8
+        _wall(mb, (p, 0.7), (q, 0.7), 2.20, 2.20, zg - 0.1, 0.18, (0.0, 1.0), beam, cop)
+        for k in range(1, 6):
+            x = u + sg * 0.93 * k
+            if abs(x) < s0:
+                mb.face(((x - 0.008, 0.695, zg), (x + 0.008, 0.695, zg), (x + 0.008, 0.695, 2.2), (x - 0.008, 0.695, 2.2)), j)
+        # 階段: 列の前の床(1.36 m)から s1(グラウンド)へ下りる
+        n = 9
         for k in range(n):
             x0, x1 = sorted((sg * (s0 - (s0 - s1) * k / n), sg * (s0 - (s0 - s1) * (k + 1) / n)))
-            mb.box(x0, x1, 0.12, 0.7, 0.0, 1.36 * (1 - (k + 1) / (n + 1)), steps)
-        _wall(mb, (sg * s0, 0.0), (sg * (s1 + 0.1), 0.0), 1.80, T["stair_z"], 0.0, 0.14, (0.0, 1.0), beam, cop)
-        tube_rail(mb, [(sg * s0, 0.07, 1.80), (sg * (s1 + 0.1), 0.07, T["stair_z"])], 0.45, post=0.9)
+            mb.box(x0, x1, 0.12, 0.7, zg, zg + (1.36 - zg) * (1 - (k + 1) / (n + 1)), steps)
+        # 斜めの手すり壁: 上も下も斜めの帯。上の端の下は奥の窓が見える
+        slope = (zt0 - T["stair_z"]) / (s0 - s1)
+        bs = (zb - zg) / (sb - sf)
+        for (xa, xb) in ((sb, s0), (s0, sf), (sf, s1)):
+            top = lambda x: zt0 if x >= s0 else zt0 - slope * (s0 - x)
+            bot = lambda x: max(zg - 0.1, zb - bs * (sb - x))
+            _wall(mb, (sg * xa, 0.0), (sg * xb, 0.0), top(xa), top(xb), (bot(xa), bot(xb)), 0.12, (0.0, 1.0), beam, cop)
+        tube_rail(mb, [(sg * s0, 0.06, zt0), (sg * s1, 0.06, T["stair_z"])], 0.42, post=0.9, r=0.02)
     mb.build("front_east", c)
+
+
+def _ramp(mb, u0, u1, da, db, z, slope, zd, dw, mat):
+    """奥へ下る暗い坂の通路(床・天井・両脇・突き当たり)。"""
+    zb = z - slope * (db - da)
+    mb.face(((u0, da, z), (u1, da, z), (u1, db, zb), (u0, db, zb))[::-1], mat)
+    mb.face(((u0, dw, zd), (u1, dw, zd), (u1, db, zd), (u0, db, zd)), mat)
+    mb.face(((u0, db, zb), (u1, db, zb), (u1, db, zd), (u0, db, zd)), mat)
+    for u in (u0 + 0.004, u1 - 0.004):
+        mb.face(((u, dw, zb), (u, db, zb), (u, db, zd), (u, dw, zd)), mat)
+        mb.face(((u, da, z), (u, db, zb), (u, da, zb)), mat)

@@ -161,6 +161,7 @@ MIX = {
     "osm": {"broad": 0.6, "keyaki": 0.4},
     "road": {"keyaki": 0.7, "broad": 0.3},
     "photo": {"broad": 1.0},
+    "bare": {"keyaki": 1.0},
     "far": {"broad": 0.45, "keyaki": 0.4, "conifer": 0.15},
 }
 VARIANTS = 3

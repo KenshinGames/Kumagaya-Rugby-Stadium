@@ -106,7 +106,8 @@ def _band(c, s):
         o1, z1 = F[-1]
         mb.face((Q(i, o1, z1), Q(i, o1, z1 + 1.2), Q(i + 1, o1, z1 + 1.2), Q(i + 1, o1, z1)), skin)
     for i in (0, len(P) - 1):                                             # 端のふた
-        mb.face([Q(i, o, z) for (o, z) in F] + [Q(i, F[-1][0], F[0][1])], skin)
+        o1, z1 = F[-1]                                                    # 内の上の角は、席の端の壁の線より下で切る(写真 WS: 手前に出っ張りはない)
+        mb.face([Q(i, o, z) for (o, z) in F] + [Q(i, o1, min(z1 + 1.2, F[0][1] - 0.75)), Q(i, 0.5, F[0][1])], skin)
     # 横の目地と、縦の目地(写真で読んだ位置)
     zj = k["joint_z"]
     oj = [o0 + (o1 - o0) * (z0 - zj) / (z0 - z1) for (o0, z0), (o1, z1) in zip(F, F[1:]) if z1 <= zj <= z0][0]

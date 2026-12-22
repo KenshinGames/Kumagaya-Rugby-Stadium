@@ -18,16 +18,37 @@ def build():
         _benches(cfg, c)
 
 
+EAST_DROP = 0.28
+
+
+def gz(x, y):
+    """グラウンドの高さ。メイン側だけ、タッチラインの外から壁へ向かって 0.28 m 下がる(写真 K01・K04・K07 の 3 枚で、壁の裾が芝の線より 0.25〜0.30 m 低い)。
+    バックスタンド側は、写真 K25 の看板の足もとが芝とほぼ同じ高さなので平ら(±0.1 m)。"""
+    if y > -35.0:
+        return 0.0
+    t = min(1.0, (-35.0 - y) / 7.5)
+    e = min(1.0, max(0.0, (abs(x) - 60.0) / 6.0))
+    return -EAST_DROP * (t * t * (3 - 2 * t)) * (1 - e * e * (3 - 2 * e))
+
+
 def _turf(cfg, c):
     t = cfg["turf"]
+    y_ = -35.0
     mb = MB()
-    mb.rect(t["x_min"], t["x_max"], t["y_min"], t["y_max"], 0.0, M.get("grass"))
-    mb.build("turf", c)
+    mb.rect(t["x_min"], t["x_max"], y_, t["y_max"], 0.0, M.get("grass"))
     # 芝の外の人工芝の帯。スタンドの下までのばしておく(外側はスタンドが隠す)
-    mb = MB()
+    ap = MB()
     x0, x1, y0, y1 = t["apron"]
-    mb.rect(x0 - 3, x1 + 3, y0 - 3, y1 + 3, -0.012, M.get("apron"))
-    mb.build("apron", c)
+    ap.rect(x0 - 3, x1 + 3, y_, y1 + 3, -0.012, M.get("apron"))
+    xs = [x0 - 3, t["x_min"], -66, -64.5, -63, -61.5, -60, 60, 61.5, 63, 64.5, 66, t["x_max"], x1 + 3]
+    ys = [y_, -36.5, -38, -39.5, t["y_min"], -41.5, -42.5, y0 - 3]
+    for a, b in zip(xs, xs[1:]):
+        for q, p in zip(ys, ys[1:]):
+            grass = q > t["y_min"] - 1e-6 and p >= t["y_min"] - 1e-6 and a >= t["x_min"] - 1e-6 and b <= t["x_max"] + 1e-6
+            d = 0.0 if grass else -0.012
+            (mb if grass else ap).face(((a, p, gz(a, p) + d), (b, p, gz(b, p) + d), (b, q, gz(b, q) + d), (a, q, gz(a, q) + d)), M.get("grass" if grass else "apron"))
+    mb.build("turf", c)
+    ap.build("apron", c)
 
 
 def _lines(cfg, c):
@@ -125,15 +146,16 @@ def _flags(cfg, c):
     mb = MB()
     h = fl["post_height"]
     for (x, y) in pts:
-        mb.cyl((x, y, 0), (x, y, h), 0.014, M.get("flag_pole"), n=8, caps=True)
-        mb.cyl((x, y, 0), (x, y, 0.22), 0.022, M.get("cup_black"), n=8)
+        h = fl["post_height"] + gz(x, y)
+        mb.cyl((x, y, gz(x, y)), (x, y, h), 0.014, M.get("flag_pole"), n=8, caps=True)
+        mb.cyl((x, y, gz(x, y)), (x, y, gz(x, y) + 0.22), 0.022, M.get("cup_black"), n=8)
         # 旗は風がなく、たれている(写真 SS2・K04)。ひだを 6 つに折る
         sy = 1 if y > 0 else -1
         W, H = fl["flag_w"], fl["flag_h"]
         G = []
         for i in range(7):
             v = i / 6
-            G.append([(x + 0.02 * math.sin(u * 2.4 + v * 2) * u / 3, y + sy * W * 0.30 * u / 3 * (0.5 + 0.5 * math.sin(math.pi * min(1, v + 0.25))), h - 0.02 - (H + 0.10) * v - 0.12 * u / 3 * (1 - v * 0.3)) for u in range(4)])
+            G.append([(x - W * 0.62 * u / 3 * (1 - 0.25 * v) + 0.02 * math.sin(u * 2.4 + v * 2) * u / 3, y + sy * W * 0.42 * u / 3 * (0.5 + 0.5 * math.sin(math.pi * min(1, v + 0.25))), h - 0.02 - (H + 0.10) * v - 0.12 * u / 3 * (1 - v * 0.3)) for u in range(4)])
         for i in range(6):
             for u in range(3):
                 mb.face((G[i][u], G[i + 1][u], G[i + 1][u + 1], G[i][u + 1]), M.get("pad_white"))
@@ -169,4 +191,4 @@ def _benches(cfg, c):
             mb.box(x - 0.21, x + 0.21, yb + 0.28, yb + 0.36, 0.46, 0.92, seat)
         mb.box(x0 + 0.1, x1 - 0.1, yb + 0.45, yb + 0.52, 0.3, 0.42, blk)
         mb.box(x0, x1, yb - 0.05, yb + dp - 0.45, 0.0, 0.05, M.get("concrete_strip"))
-    mb.build("benches", c)
+    mb.build("benches", c).location.z = gz(0.0, b["y"])

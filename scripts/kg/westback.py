@@ -805,8 +805,7 @@ def _end_stair(c, s):
 
 def _inner_y(x):
     """X での、縁の内の壁の前の面の Y。旗の柱はその前に立つ(写真 K08・WS)。"""
-    P = config.load()["stands"]["west"]
-    return at(x)[0] - layout.slab_w(P, x) * (1.0 if abs(x) < 73 else 1.12)
+    return at(x)[0] - config.load()["stands"]["west"]["back"]["cap_w"] * (1.0 if abs(x) < 73 else 1.12)
 
 
 def _poles(c, s):

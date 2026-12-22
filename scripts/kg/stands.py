@@ -169,7 +169,7 @@ def _back_wall(name, st, mb, T):
 
 
 def _west_rim(c):
-    """バックスタンドの後ろの縁(写真 WS・SSs・K08): 最上段の後ろの低い壁、外へ上る明るい斜めの板、外の縁の白い立ち上がり。"""
+    """バックスタンドの後ろの縁(写真 WS・K08・K06): 通り道の後ろの低い壁と、その上の、外へ上る薄い金属の笠(幅 0.45 m)。"""
     wall, slab, lip = M.get("concrete_light"), M.get("coping"), M.get("band_white")
     j = M.get("joint_dark")
     B = config.load()["stands"]["west"]["back"]
@@ -186,7 +186,7 @@ def _west_rim(c):
             m = max(2, int(abs(u1 - u0) / 3.0))
             R = [tuple(p + (q - p) * i / m for p, q in zip(R[0], R[1])) for i in range(m + 1)]
         for (u0, o0, i0, z0), (u1, o1, i1, z1) in zip(R, R[1:]):
-            zi0, zi1 = z0 - (o0 - i0) / 4.0, z1 - (o1 - i1) / 4.0        # 内の壁の上(板は 1/4 の傾き)
+            zi0, zi1 = z0 - 0.32, z1 - 0.32                              # 内の壁の上(笠の下の縁)
             zf = min(zrow(i0), zrow(i1)) - 0.8
             mb.face(((u0, i0, zf), (u1, i1, zf), (u1, i1, zi1), (u0, i0, zi0)), wall)
             mb.face(((u0, i0, zi0), (u1, i1, zi1), (u1, o1 - 0.12, z1 - 0.06), (u0, o0 - 0.12, z0 - 0.06)), slab)
@@ -202,7 +202,8 @@ def _bent_rails(mb, name, st, R):
     alu = M.get("aluminium")
     T = layout.treads(st)
     P = config.load()["press_box"]
-    pts = [(u, i - 0.62) for (u, o, i, z) in R]
+    back = max(t["d1"] for t in T if t["kind"] == "row") + 0.2                  # 最上段のすぐ後ろ。通り道が狭い所は壁から 0.5 m
+    pts = [(u, min(i - 0.5, back)) for (u, o, i, z) in R]
     L = [0.0]
     for p, q in zip(pts, pts[1:]):
         L.append(L[-1] + math.dist(p, q))

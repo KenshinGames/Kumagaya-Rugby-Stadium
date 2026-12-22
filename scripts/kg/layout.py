@@ -57,10 +57,10 @@ def back_out(P, x):
     return B["d_out"] - B["sag"] * (x / B["x_ref"]) ** 2
 
 
-def slab_w(P, x):
-    """後ろの縁の斜めの板の幅(中央で広く、端で狭い)。"""
-    B = P["back"]
-    return B["slab_w"] - (B["slab_w"] - B["slab_w_end"]) * min(1.0, abs(x) / B["x_ref"] / 0.88) ** 2
+def seat_line(name):
+    """後ろの縁のあるスタンドで、席を置ける範囲の後ろの線 [(u, d)](縁の外の線から seat_set 内。その外は通り道)。"""
+    B = config.load()["stands"][stand(name)["_base"]].get("back")
+    return [(u, o - B["seat_set"]) for (u, o, i, z) in rim(name)] if B else None
 
 
 def back_z(P, d_out):
@@ -86,13 +86,13 @@ def rim(name, n=48):
                 u = abs(P["span"][k]) + t[k] * back_out(P, u)
             ends.append(-u if k == 0 else u)
         U = [ends[0] + (ends[1] - ends[0]) * j / n for j in range(n + 1)]
-        return [(u, back_out(P, u), back_out(P, u) - slab_w(P, u), back_z(P, back_out(P, u))) for u in U]
+        return [(u, back_out(P, u), back_out(P, u) - P["back"]["cap_w"], back_z(P, back_out(P, u))) for u in U]
     o0, o1 = P["facets"][st["_i"]]["out"]
     (a0, a1), (b0, b1) = st["_edge"](o0), st["_edge"](o1)
     sg = -1.0 if st["_k"] == 0 else 1.0
     p = (a0 if sg > 0 else a1, o0)
     q = (b1 if sg > 0 else b0, o1)
-    w = P["back"]["slab_w_end"]
+    w = P["back"]["cap_w"]
     R = [(p[0], o0, o0 - w, back_z(P, o0)), (q[0], o1, o1 - w, back_z(P, o1))]
     return R if sg > 0 else R[::-1]
 

@@ -329,8 +329,8 @@ def _grass():
     L.new(mix.outputs[0], ramp.inputs["Factor"])
     # 冬の枯れた芝(写真は 12 月・1 月のものが多い)。sky.set_season で切り替える
     win = N.new("ShaderNodeMix"); win.data_type = "RGBA"
-    win.inputs["A"].default_value = srgb(176, 147, 108)
-    win.inputs["B"].default_value = srgb(182, 153, 113)
+    win.inputs["A"].default_value = srgb(206, 172, 130)
+    win.inputs["B"].default_value = srgb(212, 178, 136)
     L.new(mix.outputs[0], win.inputs["Factor"])
     sel = N.new("ShaderNodeMix"); sel.data_type = "RGBA"
     sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
@@ -716,7 +716,7 @@ define("grey_steel", color=srgb(140, 144, 148), rough=0.45, metal=0.6)
 define("dark_steel", color=srgb(38, 40, 44), rough=0.5, metal=0.3)
 define("stair_steel", color=srgb(96, 100, 106), rough=0.6, metal=0.2)   # 南の裏の鉄の階段(写真 02 の日陰で 70〜85)
 define("black", color=srgb(16, 16, 18), rough=0.6)
-define("flag_pole", color=srgb(214, 200, 120), rough=0.5)
+define("flag_pole", color=srgb(206, 206, 200), rough=0.5)
 define("pad_white", color=srgb(240, 240, 240), rough=0.55)
 define("pad_red", color=srgb(196, 30, 36), rough=0.55)
 define("flag_red", color=srgb(214, 36, 40), rough=0.7)
@@ -797,9 +797,9 @@ define("train_body", color=srgb(220, 222, 224), rough=0.4)
 # ---- 熊谷 ----
 # 座席は 紺・青・水色・白 の 4 色(コトブキの事例)。写真 SE2・SS2 の日なたの青は sRGB で約 (60,120,180)
 _builders.update({
-    "kseat_navy": _seat("kseat_navy", srgb(30, 54, 128)),
-    "kseat_blue": _seat("kseat_blue", srgb(36, 72, 158)),
-    "kseat_sky": _seat("kseat_sky", srgb(52, 126, 196)),
+    "kseat_navy": _seat("kseat_navy", srgb(66, 88, 146)),
+    "kseat_blue": _seat("kseat_blue", srgb(80, 114, 172)),
+    "kseat_sky": _seat("kseat_sky", srgb(98, 150, 200)),
     "kseat_white": _seat("kseat_white", srgb(226, 226, 224)),
 })
 # 10 回目に足した素材(写真の日なた・日かげの色から)
@@ -817,6 +817,11 @@ define("recess_dark", color=srgb(30, 31, 33), rough=0.95)
 define("paving_mauve", color=srgb(150, 140, 138), rough=0.9)
 define("sign_black", color=srgb(22, 22, 24), rough=0.5)
 define("text_gate", color=srgb(52, 54, 56), rough=0.7)
+define("gable_frame", color=srgb(64, 72, 74), rough=0.45, spec=0.3)
+define("dome_metal", color=srgb(128, 142, 148), rough=0.35, metal=0.3)
+define("dome_white", color=srgb(236, 238, 240), rough=0.5)
+define("stad_seat", color=srgb(138, 150, 164), rough=0.6)
+define("stad_lamp", color=srgb(66, 78, 82), rough=0.3)
 define("seat_tag", color=srgb(196, 200, 202), rough=0.5)
 define("cup_black", color=srgb(16, 17, 19), rough=0.45)
 define("glass_vip", color=srgb(22, 32, 36), rough=0.04, spec=0.8, coat=0.6)

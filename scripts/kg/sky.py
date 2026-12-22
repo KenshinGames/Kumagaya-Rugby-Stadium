@@ -139,7 +139,7 @@ def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     L.new(tc.outputs["Generated"], sep.inputs[0])
     mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
     mx.inputs["A"].default_value = (0.66, 0.67, 0.69, 1)
-    mx.inputs["B"].default_value = (0.44, 0.49, 0.57, 1)
+    mx.inputs["B"].default_value = (0.42, 0.49, 0.60, 1)
     L.new(sep.outputs["Z"], mx.inputs["Factor"])
     fill = N.new("ShaderNodeBackground")
     fill.inputs["Strength"].default_value = FILL

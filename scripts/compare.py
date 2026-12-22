@@ -64,6 +64,8 @@ def main():
     ap.add_argument("--samples", type=int, default=96)
     ap.add_argument("--width", type=int, default=1600)
     ap.add_argument("--blend", action="store_true", help="写真と描いた絵を半透明で重ねた画像も out/compare/ に作る(カメラ合わせ用)")
+    ap.add_argument("--crop", default="", help="x,y,w,h(0〜1)。その範囲だけを --width の幅で細かく描いて out/pair/<番号><名前>.jpg に写真と並べる(細部の見比べ用。docs は変えない)。「;」で区切って何か所でも")
+    ap.add_argument("--tag", default="_c")
     a = ap.parse_args(argv)
     only = [s for s in a.only.split(",") if s]
     scene = bpy.context.scene
@@ -96,10 +98,29 @@ def main():
             ob.rotation_euler = (ob.rotation_euler.to_quaternion() @ Quaternion((0, 0, 1), math.radians(roll))).to_euler()
         if name in CLIP:
             scene.camera.data.clip_start = CLIP[name]
+        refp = os.path.join(config.ROOT, "refs", "commons", ref)
+        if a.crop:
+            for k, c in enumerate(a.crop.split(";")):
+                x, y, cw, ch = [float(t) for t in c.split(",")]
+                S = a.width / cw
+                r = scene.render
+                r.resolution_x, r.resolution_y = int(S), int(S * asp[1] / asp[0])
+                r.use_border, r.use_crop_to_border = True, True
+                r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x, x + cw, 1 - y - ch, 1 - y
+                rp = os.path.join(config.ROOT, "out", "pair", "_crop.jpg")
+                r.filepath = rp
+                bpy.ops.render.render(write_still=True)
+                op = os.path.join(config.ROOT, "out", "pair", "%s%s%d.jpg" % (name[:2], a.tag, k))
+                stack = "hstack" if ch * asp[1] > cw * asp[0] else "vstack"
+                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", refp, "-i", rp, "-filter_complex",
+                                "[0]crop=iw*%f:ih*%f:iw*%f:ih*%f[c];[c][1]scale2ref[a][b];[a]setsar=1[a1];[b]setsar=1[b1];[a1][b1]%s" % (cw, ch, x, y, stack),
+                                "-q:v", "3", op], check=False)
+                print("[compare]", op)
+            r.use_border = r.use_crop_to_border = False
+            continue
         rp = os.path.join(out_r, name + ".jpg")
         scene.render.filepath = rp
         bpy.ops.render.render(write_still=True)
-        refp = os.path.join(config.ROOT, "refs", "commons", ref)
         if os.path.exists(refp):
             H = 640
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", refp, "-i", rp, "-filter_complex",
@@ -113,6 +134,8 @@ def main():
                 print("[compare] out/compare/%s_blend.jpg" % name)
         else:
             print("[compare] 参考写真がないので並べません:", ref)
+    if a.crop:
+        return
     with open(os.path.join(out_d, "README.md"), "w", encoding="utf-8") as f:
         f.write("# 参考写真との比較\n\n")
         f.write("左が参考写真、右がこのモデルを同じ角度から描いたもの。`./run.sh compare` で作り直せる(`--blend` で写真と半透明に重ねた絵も out/compare/ に出る)。\n")

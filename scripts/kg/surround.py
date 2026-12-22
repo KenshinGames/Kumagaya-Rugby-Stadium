@@ -338,6 +338,9 @@ def _plateau_buildings(S, B, c):
         cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
         if any(_inside((cx, cy), o) for o in stad):
             continue
+        from . import park
+        if park.skip(cx, cy, (max(xs) - min(xs)) * (max(ys) - min(ys)) * 0.7):
+            continue                       # 熊谷ドームは park.py で作る
         if -12 < cx < 12 and -95 < cy < -70:
             continue                       # メインの裏の車寄せは mainback.py で作る(PLATEAU では窓のない箱)
         h = max(p[2] for p in P)
@@ -571,6 +574,10 @@ def _trees(S, c):
     rnd = random.Random(1953)
     pts = tree_points(S) + [(x, y, "wood") for (x, y) in GATE_CONIFERS]
     hs = [rnd.uniform(*TREE_H.get(kind, (7.0, 14.0))) for (_, _, kind) in pts]
+    # 南東のドームの手前: 写真 K01 では葉の落ちた低い木立(上の端は Z 12.6〜13 m)。針葉樹は写っていない
+    for i, (x, y, kind) in enumerate(pts):
+        if -330 < x < -90 and -560 < y < -150:
+            pts[i], hs[i] = (x, y, "bare"), min(hs[i], 10.5)
     from . import around
     p2, h2 = around.far_trees()
     pts, hs = pts + p2, hs + h2

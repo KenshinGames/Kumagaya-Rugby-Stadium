@@ -313,7 +313,7 @@ def _lounge(c):
     n = 7
     for i in range(n):
         za, zb = z0 + 0.12 + (z1 - z0) * i / n, z0 + 0.12 + (z1 - z0) * (i + 1) / n
-        m = M.emissive(*(("clere_white", (0.62, 0.74, 0.86, 1.0), 1.0, 0.0) if i % 2 else ("clere_blue", (0.33, 0.52, 0.76, 1.0), 1.0, 0.0)))
+        m = M.emissive(*(("clere_white", (0.60, 0.70, 0.80, 1.0), 1.0, 0.0) if i % 2 else ("clere_blue", (0.46, 0.60, 0.77, 1.0), 1.0, 0.0)))
         mb2.face(((-62.0, yk - 0.9, za), (62.0, yk - 0.9, za), (62.0, yk - 0.9, zb), (-62.0, yk - 0.9, zb))[::-1], m)
     mb2.build("main_rooms", c)
     mb.build("main_lounge", c)
