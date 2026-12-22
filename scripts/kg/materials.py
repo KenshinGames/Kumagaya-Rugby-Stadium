@@ -811,10 +811,11 @@ _builders.update({
     "coping_brown": _concrete("coping_brown", srgb(152, 138, 120), rough=0.8, patch=0.10, streak=0.05),
     "press_wall": _concrete("press_wall", srgb(176, 171, 163), rough=0.75, bump=0.05, patch=0.04, streak=0.04),
     "glass_rail": _clear_glass("glass_rail", (0.80, 0.90, 0.92, 1.0), base_mix=0.03),
-    "glass_gable": _clear_glass("glass_gable", (0.55, 0.72, 0.74, 1.0), spec_tint=(0.72, 0.95, 0.92, 1), base_mix=0.07, gloss=0.9),
+    "glass_gable": _clear_glass("glass_gable", (0.62, 0.74, 0.76, 1.0), spec_tint=(0.86, 0.98, 0.98, 1), base_mix=0.10, gloss=0.9),
 })
 define("recess_dark", color=srgb(30, 31, 33), rough=0.95)
-define("paving_mauve", color=srgb(150, 140, 138), rough=0.9)
+define("paving_mauve", color=srgb(122, 119, 124), rough=0.9)
+define("cap_metal", color=srgb(196, 202, 208), rough=0.32, metal=0.85)   # 端の壁の金属の笠木(写真 K07: 空を映して水色)
 define("sign_black", color=srgb(22, 22, 24), rough=0.5)
 define("text_gate", color=srgb(52, 54, 56), rough=0.7)
 define("gable_frame", color=srgb(64, 72, 74), rough=0.45, spec=0.3)

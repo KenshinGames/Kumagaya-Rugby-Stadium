@@ -137,7 +137,7 @@ def seat_list(name):
             if v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6:
                 cuts.append((v["u0"] - v["t"] - 0.03, v["u1"] + v["t"] + 0.03))
         if st.get("deck") and t["seg"] == 1:
-            y = st["deck"]["side_y"] + 0.24
+            y = st["deck"]["side_y"] + 0.05
             cuts.append((-y, y))
         if st.get("pit") and st["_k"] is None and t["d0"] < st["pit"]["d"] - 1e-6:
             cuts += [(-200, -st["pit"]["u0"] + 0.02), (st["pit"]["u0"] - 0.02, 200)]

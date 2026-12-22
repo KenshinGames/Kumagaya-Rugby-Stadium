@@ -72,10 +72,11 @@ def _baluster_rail(mb, u0, u1, d, z, h, mat):
 # 出入口の寸法(写真の交わり): 前の壁の高さ、後ろの壁の上、口の上の端、床の下がり(奥の床の高さ)
 GATE = {
     ("east", 2): dict(front=5.88, top=8.11, lintel=7.2, zback=4.735, text=0.78),
-    ("north", 2): dict(front=5.72, top=7.65, lintel=5.95, zback=3.7, text=0.5),
-    ("south", 2): dict(front=5.72, top=7.65, lintel=5.95, zback=3.7, text=0.5),
-    ("north", 0): dict(front=2.35, top=3.85, lintel=2.95, zback=0.9, text=0.5),
-    ("south", 0): dict(front=2.35, top=3.85, lintel=2.95, zback=0.9, text=0.5),
+    # 南北は 10 回目に SE2・K25 で測り直し: 両脇の壁の上は、横通路の縁(北の下は前の壁)まで真っすぐ下る。番号は横の壁 0.85 m・奥の壁 0.62 m
+    ("north", 2): dict(front=5.7, top=7.72, lintel=5.95, zback=3.7, text=0.8, text_b=0.62, df=-0.55),
+    ("south", 2): dict(front=5.7, top=7.72, lintel=5.95, zback=3.7, text=0.8, text_b=0.62, df=-0.55),
+    ("north", 0): dict(front=1.5, top=3.9, lintel=2.95, zback=0.9, text=0.75, text_b=0.62, df=-1.9),
+    ("facet", 0): dict(front=2.05, top=3.9, lintel=2.95, zback=0.9, text=0.9, df=-0.12),
 }
 
 
@@ -97,7 +98,8 @@ def _cups(mb, u0, u1, d, z):
 def _gate(mb, c, xf, st, v):
     """両脇の壁の間を奥へ入る出入口(メイン・北・南)。壁の上は明るい笠木で、前は低く、段なりに上って、後ろの壁の高さで水平になる。"""
     from .stands import _wall
-    G = GATE[(st["_base"], v["seg"])]
+    south_north = st["_base"] in ("north", "south")
+    G = GATE[("facet", 0) if south_north and st["_k"] is not None else (st["_base"], v["seg"])]
     wall, cop, stp = M.get("concrete_light"), M.get("coping"), M.get("concrete_step")
     u0, u1, d0, d1, t = v["u0"], v["u1"], v["d0"], v["d1"], v["t"]
     zf, zt = v["zf"], G["top"]
@@ -105,6 +107,8 @@ def _gate(mb, c, xf, st, v):
     db = d1 - 0.3                                              # 後ろの壁の前の面
     for u, sg in ((u0, -1.0), (u1, 1.0)):
         pts = [(df, G["front"]), (df + 0.35, G["front"]), (db - 0.45, zt), (d1, zt)]
+        if south_north:
+            pts = [(d0 + G["df"], G["front"]), (db + 0.01, zt - 0.09)]
         for (da, za), (dd, zb) in zip(pts, pts[1:]):
             _wall(mb, (u, da), (u, dd), za, zb, min(zf, G["zback"]) - 0.3, t, (sg, 0.0), wall, cop)
     _wall(mb, (u0 - t, db), (u1 + t, db), zt, zt, G["lintel"], 0.3, (0.0, 1.0), wall, cop)
@@ -135,7 +139,11 @@ def _gate(mb, c, xf, st, v):
         zz = min(zf + 1.75, (G["front"] + zt) / 2 - 0.45)
         for u, sg in ((u0, 1.0), (u1, -1.0)):                  # 両脇の壁の内の面に大きな番号
             p = xf @ Vector((u + sg * 0.012, d0 + (d1 - d0) * 0.46, zz))
+            if south_north:
+                p.z = zf + 0.42 + G["text"] / 2 + 0.25
             text_obj("gate_no_%s_%d" % (v["no"], int(sg)), v["no"], G["text"], M.get("text_gate"), c, p, (R @ Vector((sg, 0, 0))).normalized())
+        if G.get("text_b"):                                     # 奥の壁の番号(写真 K25)
+            text_obj("gate_nb_" + v["no"], v["no"], G["text_b"], M.get("text_gate"), c, xf @ Vector((um - 0.25 * (u1 - u0), db - 0.012, zt - 0.62)), (R @ Vector((0, -1, 0))).normalized())
 
 
 def _west_box(mb, c, xf, st, v):
@@ -205,7 +213,7 @@ def _aisles(name, c):
     from .stands import row_cuts
     dmax = layout.reach(st)
     for t in T:
-        if t["kind"] != "row" or t["d1"] > dmax + 1e-6:
+        if t["riser"] <= 0 or t["d1"] > dmax + 1e-6:
             continue
         ru, d1 = t["riser"], t["d1"]
         dB = d1 - 0.33
@@ -229,6 +237,7 @@ def _aisles(name, c):
             if any(x0 < um < x1 for (x0, x1) in cuts):
                 continue
             z, zt = t["z"], t["z"] + ru / 2
+            step = M.get("concrete_step" if t["kind"] == "flat" else "concrete_light")
             mb.face(((p0, dB, z), (q0, dB, z), (q0, dB, zt), (p0, dB, zt)), step)
             mb.face(((p0, dB, zt), (q0, dB, zt), (q1, d1, zt), (p1, d1, zt)), step)
             mb.face(((p0, dB, z), (p0, dB, zt), (p1, d1, zt), (p1, d1, z)), step)
@@ -260,21 +269,29 @@ def _cross_rails(name, c):
         elif base == "east":
             _baluster_rail(mb, p + 0.04, q - 0.04, d, t["z"], 1.0, alu)
         else:
-            tube_rail(mb, [(p + 0.05, d, t["z"]), (q - 0.05, d, t["z"])], 0.80, alu, 1.35, mid=0.42)
+            tube_rail(mb, [(p + 0.05, d, t["z"]), (q - 0.05, d, t["z"])], 0.81, alu, 0.99, mid=0.47)
     if base == "north" and name.startswith("north"):           # 列の前の低い手すり(写真 SS1)
         d = st["segments"][0][1] - 0.35
         a, b = layout.u_range(st, d)
         cuts = [(v["u0"], v["u1"]) for v in layout.voms(st) if v["seg"] == 0]
-        for (p, q) in layout.subtract(a + 0.1, b - 0.1, cuts):
-            tube_rail(mb, [(p, d, 1.2), (q, d, 1.2)], 0.36, alu, 1.6)
+        for (p, q) in []:                                      # 10 回目: 前の壁の上の手すり(front.py)と同じ物だった
+            pass
     if base in ("north", "south"):                              # 横通路の手すりの黒い区画の札(写真 SS2・SE2)
-        nums = {"south": {-14.4: "207", 14.4: "203", -24.0: "208", 24.0: "202"}, "north": {}}[base] if st["_k"] is None else {}
+        # 札は手すりの柱の間、上の棒のすぐ下(写真 SE2 の 207、SS2 の 203 で |Y| 20.9〜21.9)
+        nums = {"south": {-21.4: ("207", "201-206", "208-214"), 21.4: ("203", "201-202", "204-214"), -31.0: ("208", "201-207", "209-214"), 31.0: ("202", "201", "203-214")}, "north": {}}[base] if st["_k"] is None else {}
         R = layout.xf(name).to_3x3()
         for u, n in nums.items():
-            x = u + (0.95 if u > 0 else -0.95)
-            mb.box(x - 0.42, x + 0.42, d + 0.03 if base == "north" else t["d0"] + 0.09, t["d0"] + 0.11, t["z"] + 0.48, t["z"] + 0.78, M.get("sign_black"))
-            text_obj("blk_" + n, n, 0.13, M.get("text_white"), c, layout.xf(name) @ Vector((x, t["d0"] + 0.115, t["z"] + 0.59)), R @ Vector((0, 1, 0)))
-            text_obj("blk_t_" + n, "BLOCK", 0.05, M.get("text_white"), c, layout.xf(name) @ Vector((x, t["d0"] + 0.115, t["z"] + 0.72)), R @ Vector((0, 1, 0)))
+            n, lo, hi = n
+            D1, tw = t["d0"] + 0.095, M.get("text_white")
+            at = lambda o, z: layout.xf(name) @ Vector((u + o, D1 + 0.004, t["z"] + z))
+            nn = R @ Vector((0, 1, 0))
+            mb.box(u - 0.46, u + 0.46, t["d0"] + 0.075, D1, t["z"] + 0.54, t["z"] + 0.78, M.get("sign_black"))
+            text_obj("blk_" + n, n, 0.1, tw, c, at(0, 0.62), nn)
+            text_obj("blk_t_" + n, "BLOCK", 0.032, tw, c, at(0, 0.725), nn)
+            for o, s, w in ((0.26, lo, "l"), (-0.24, hi, "h")):
+                text_obj("blk_%s_%s" % (w, n), s, 0.05, tw, c, at(o, 0.63), nn)
+            for o, s in ((0.42, "←"), (-0.42, "→")):
+                text_obj("blk_a%s_%s" % (s, n), s, 0.07, tw, c, at(o, 0.63), nn, jp=True)
     if not mb.empty():
         mb.build("rails_" + name, c, smooth=True)
 

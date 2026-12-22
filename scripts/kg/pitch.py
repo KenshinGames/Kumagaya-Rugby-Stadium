@@ -120,11 +120,7 @@ def _goals(cfg, c):
             p = g["pad_size"] / 2
             ph = g["pad_height"]
             # パッドはポストを包み、フィールド側へ少し出る
-            pads.box(x - p, x + p, y - p, y + p, 0.0, ph, M.get("pad_red"))
-            for (nx, ny) in ((1, 0), (-1, 0), (0, 1), (0, -1)):          # 縦書きの文字(写真は実在の会社名。架空の名前にした)
-                for k, ch in enumerate("ホシノカワ"):
-                    text_obj("pad_%d_%d_%d%d_%d" % (sx, sy, nx, ny, k), ch, 0.27, M.get("text_white"), c,
-                             (x + nx * (p + 0.004), y + ny * (p + 0.004), ph - 0.27 - k * 0.355), (nx, ny, 0), jp=True)
+            pads.box(x - p, x + p, y - p, y + p, 0.0, ph, M.get("pad_red"))        # 2018 年の写真(SE1・SE2・SS1)は無地の赤
         mb.cyl((x, -ps, g["crossbar_height"]), (x, ps, g["crossbar_height"]), g["crossbar_radius"], white, n=12)
     mb.build("goal_posts", c, smooth=True)
     pads.build("goal_pads", c)

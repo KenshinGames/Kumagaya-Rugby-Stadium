@@ -170,16 +170,16 @@ def setup_cloudy(scene, az, el):
     from .materials import srgb
     ramp = N.new("ShaderNodeValToRGB")                                   # 地平線は青灰、上は明るい灰(写真 SS1・SE2 の画素)
     E = ramp.color_ramp.elements
-    E[0].position, E[0].color = 0.0, srgb(160, 168, 178)
-    E[1].position, E[1].color = 1.0, srgb(206, 206, 210)
-    for p, col in ((0.10, (176, 180, 188)), (0.22, (198, 198, 202)), (0.4, (190, 192, 200))):
+    E[0].position, E[0].color = 0.0, srgb(178, 184, 190)
+    E[1].position, E[1].color = 1.0, srgb(210, 212, 216)
+    for p, col in ((0.10, (190, 192, 196)), (0.22, (202, 202, 204)), (0.4, (198, 201, 206))):
         e = E.new(p); e.color = srgb(*col)
     L.new(sep.outputs["Z"], ramp.inputs[0])
     mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.2, 1.2, 9.0)
     L.new(tc.outputs["Generated"], mp.inputs[0])
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.6; nz.inputs["Detail"].default_value = 5.0
     L.new(mp.outputs[0], nz.inputs["Vector"])
-    mr = N.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value = 0.86; mr.inputs["To Max"].default_value = 1.12
+    mr = N.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value = 1.36; mr.inputs["To Max"].default_value = 1.60
     mr.inputs["From Min"].default_value = 0.3; mr.inputs["From Max"].default_value = 0.7
     L.new(nz.outputs["Fac"], mr.inputs["Value"])
     seen = N.new("ShaderNodeBackground")
@@ -201,21 +201,24 @@ def setup_cloudy(scene, az, el):
     ob.data.angle = math.radians(50)
     ob.data.color = (1, 1, 1)
     _set_night_collections(False)
+    for m in bpy.data.materials:                                         # 屋根の奥のすき間: 晴れの日は空が明るく写るが、曇りの写真では暗い
+        if m.name.startswith("clere_"):
+            m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.12
     if "mountains" in bpy.data.collections:
         bpy.data.collections["mountains"].hide_render = True
     _look(scene, DAY_VIEW, DAY_LOOK, DAY_EXPOSURE, None)
     _glare(scene, False)
 
 
-CLOUDY_FILL = float(os.environ.get("HZ_CFILL", 1.0))
+CLOUDY_FILL = float(os.environ.get("HZ_CFILL", 1.4))
 
 
 def set_season(winter):
-    """芝と落葉樹を冬の枯れた色(True)か、緑(False)にする。"""
+    """芝と落葉樹を冬の枯れた色(True)か、緑(False)にする。0〜1 の途中も可(写真 K07 は枯れ始めの黄緑)。"""
     for m in bpy.data.materials:
         for n in (m.node_tree.nodes if m.use_nodes else []):
             if n.type == "VALUE" and n.label == "winter":
-                n.outputs[0].default_value = 1.0 if winter else 0.0
+                n.outputs[0].default_value = float(winter)
 
 
 def sun_strength(el):

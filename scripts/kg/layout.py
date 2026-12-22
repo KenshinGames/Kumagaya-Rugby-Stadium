@@ -147,6 +147,13 @@ def _make(name):
                 poly = _clip(poly, lambda q, sg=sg, u=u, t=t: abs(u) + q[1] * t - sg * q[0])
             else:
                 poly = _clip(poly, lambda q, sg=sg, u=u: sg * (u - q[0]))
+        if "end_w" in P:                                 # 南北の西の端(斜めに開く壁の内の面)
+            E = P["end_w"]
+            (x0, y0), (x1, y1) = [p[:2] for p in E["wall"][:2]]
+            k = E["t"] / math.cos(math.atan2(y1 - y0, x1 - x0))
+            w = abs(P["wall"])
+            sw = 1.0 if P["wall"] < 0 else -1.0          # 南は u = +Y、北は u = -Y
+            poly = _clip(poly, lambda q: (y0 - k + (y1 - y0) * (q[1] + w - x0) / (x1 - x0)) - sw * q[0])
         for ln in P.get("clip", []):
             for sx in (-1.0, 1.0):
                 poly = _clip(poly, _line_local(st["_xf"], ln, sx, P))
@@ -246,8 +253,10 @@ def treads(st):
                 d += t
                 z += r
         elif k == "flat":
-            out.append(dict(d0=d, d1=d + seg[1], z=z, kind="flat", seg=si, row=0, riser=0.0))
+            dz = seg[2] if len(seg) > 2 else 0.0                       # 平らな所のすぐ後ろの段の高さ
+            out.append(dict(d0=d, d1=d + seg[1], z=z, kind="flat", seg=si, row=0, riser=dz))
             d += seg[1]
+            z += dz
         elif k == "rise":
             z += seg[1]
     return out

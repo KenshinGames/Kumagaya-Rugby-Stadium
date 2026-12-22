@@ -85,12 +85,18 @@ def _runs(name):
 
 
 def _end(name, c):
+    """南北の前(10 回目に写真 K07・SE1・SE2・SS1 で測り直し、±0.05 m): 前の通路の床 0.93 m、内の面 |X| 70.1 の低い壁(上 1.50 m)、
+    壁の上の丸い手すり 1.77 m(柱 0.96 m ごと)。壁の下は部屋の高窓の奥まり。"""
     st = layout.stand(name)
-    south = name == "south"
     beam, dark, cop = M.get("concrete_light"), M.get("recess_dark"), M.get("coping")
-    zt = st["front_wall_h"]
-    zb = 0.5
+    jd = M.get("joint_dark")
+    F = st["front"]
+    th, zt, zb, zr = F["wall_t"], F["top"], F["beam_z"], F["rail"]
+    fl = st["front_wall_h"]
     a, b = st["span"]
+    E = st["end_w"]
+    yc = E["front"][0][1]                                      # 西の端は |Y| 37.27 で外へ折れる
+    a, b = max(a, -yc), min(b, yc)
     # (局所の行列, u の範囲, 柱の u)。角の面は、メインの前の壁(X ±63.6, Y −44.1)まで
     runs = [(layout.xf(name), a, b, [9.65 * i for i in range(-3, 4)] + ([37.6] if a < -38 else [-37.6]))]
     cn = [n for n in layout.names() if layout.base_name(n) == name and n != name][0]
@@ -103,38 +109,86 @@ def _end(name, c):
     D = st.get("deck")
     for i, (xf, u0, u1, piers) in enumerate(runs):
         mb = MB(xf)
-        off = 0.3 if south else 0.0                                 # 南の手すり壁は床の縁から 0.3 m 外
-        gaps = [(-D["return_y"], D["return_y"])] if D and i == 0 else []
-        # 梁(北は床の縁、南は手すり壁までひと続き)
-        for (p, q) in layout.subtract(u0, u1, gaps):
-            top = 1.83 if south else zt
-            mb.box(p, q, -off, 0.0 if south else 0.3, zb, top, beam)
-            if south:
-                mb.box(p, q, -off - 0.03, 0.03, top - 0.06, top, cop)
-                tube_rail(mb, [(p + 0.15, -0.15, top), (q - 0.15, -0.15, top)], 0.42, post=1.9)
-                n = max(1, int(round((q - p) / 9.6)))
-                for k in range(1, n):
-                    u = p + (q - p) * k / n
-                    for d in (-off - 0.004, 0.004):
-                        mb.box(u - 0.012, u + 0.012, d - 0.002, d + 0.002, zb, top - 0.06, M.get("joint_dark"), bottom=False)
-        for (p, q) in gaps:
-            mb.box(p, q, -off, 0.3, zb, zt, beam)
-        # 奥まりと柱
-        d1 = 2.0
-        mb.face(((u0, -off, zb), (u0, d1, zb), (u1, d1, zb), (u1, -off, zb)), M.get("concrete"))
-        mb.face(((u0, d1, 0.0), (u1, d1, 0.0), (u1, d1, zb), (u0, d1, zb)), dark)
-        mb.rect(u0, u1, -0.8 - off, d1, 0.02, M.get("concrete_strip"))
-        for u in piers:
-            mb.box(u - 0.45, u + 0.45, 0.12 - off, 0.7, 0.0, zb, beam)
-        ps = sorted(piers)
-        for p, q in zip(ps, ps[1:]):
-            for f in (1 / 3, 2 / 3) if q - p < 7 else (0.25, 0.5, 0.75):
-                u = p + (q - p) * f
-                mb.box(u - 0.04, u + 0.04, 0.3 - off, 0.38, 0.0, zb, M.get("grey_steel"))
-        mb.box(u0, u1, 0.9, 0.96, 0.0, 0.18, M.get("wall_grey"))
+        w = D["inner_y"] - D["inner_t"] if D and i == 0 else 0.0
+        for (p, q) in layout.subtract(u0, u1, [(-w, w)] if w else []):
+            mb.box(p, q, -th, 0.0, zb, zt - 0.02, beam)
+            mb.box(p, q, -th, 0.0, zt - 0.02, zt, cop)
+            lo, hi = p + (0.12 if p > u0 else 0.0), q - (0.12 if q < u1 else 0.0)
+            tube_rail(mb, [(lo, -0.13, zt), (hi, -0.13, zt)], zr - zt, post=0.957, r=0.022)
+            js = [k * v for v in F["joints"] for k in (-1, 1)] if i == 0 else [sg * L * 0.5]
+            for u in js:
+                if p + 0.3 < u < q - 0.3:
+                    for d in (-th - 0.004, 0.004):
+                        mb.box(u - 0.009, u + 0.009, d - 0.002, d + 0.002, zb, zt, jd, bottom=False)
+            # 奥まりと柱
+            d1 = 1.7
+            mb.face(((p, -th, zb), (p, d1, zb), (q, d1, zb), (q, -th, zb)), M.get("concrete"))
+            mb.face(((p, d1, 0.0), (q, d1, 0.0), (q, d1, zb), (p, d1, zb)), dark)
+            mb.rect(p, q, -0.8 - th, d1, 0.02, M.get("concrete_strip"))
+            for u in piers:
+                if p < u < q:
+                    mb.box(u - 0.45, u + 0.45, 0.1 - th, 0.7, 0.0, zb, beam)
+            ps = sorted(u for u in piers if p - 0.1 <= u <= q + 0.1)
+            for x, y in zip(ps, ps[1:]):
+                for f in (1 / 3, 2 / 3) if y - x < 7 else (0.25, 0.5, 0.75):
+                    u = x + (y - x) * f
+                    mb.box(u - 0.04, u + 0.04, 0.3 - th, 0.38 - th, 0.0, zb, M.get("grey_steel"))
+            mb.box(p, q, 0.6, 0.66, 0.0, 0.18, M.get("wall_grey"))
+        if i == 0:
+            _wheel_marks(mb, u0, u1, fl, w)
         mb.build("front_%s_%d" % (name, i), c)
-    if south:
+    # 西の端の、外へ折れる低い壁と手すり(写真 SS2・K07)
+    from .stands import _wall
+    mb = MB(layout.xf(name))
+    w0 = abs(st["wall"])
+    sw = 1.0 if st["wall"] < 0 else -1.0
+    (x0, y0), (x1, y1) = E["front"]
+    p, q = (sw * y0, x0 - w0), (sw * y1, x1 - w0)
+    L = math.hypot(q[0] - p[0], q[1] - p[1])
+    n = (sw * (q[1] - p[1]) / L, -abs(q[0] - p[0]) / L)       # 外(ピッチとバックスタンドの側)
+    _wall(mb, p, q, zt, zt, 0.0, th, n, beam, cop)
+    mb.face([(p[0], p[1], 0.0), (p[0], p[1] - th, 0.0), (p[0], p[1] - th, zt), (p[0], p[1], zt)], beam)
+    mb.face([(p[0], p[1], zt), (p[0], p[1] - th, zt), (p[0] + n[0] * th, p[1] + n[1] * th, zt)][::int(-sw)], cop)
+    mb.face([(p[0], p[1] - th, 0.0), (p[0] + n[0] * th, p[1] + n[1] * th, 0.0), (p[0] + n[0] * th, p[1] + n[1] * th, zt), (p[0], p[1] - th, zt)], beam)
+    o = (n[0] * 0.13, n[1] * 0.13)
+    tube_rail(mb, [(p[0], -0.13, zt), (p[0] + o[0], p[1] + o[1], zt), (q[0] + o[0], q[1] + o[1], zt)], zr - zt, post=0.957, r=0.022)
+    mb.build("front_%s_w" % name, c)
+    # 端の壁の番号「S1」「N1」(写真 K07。北は同じとみた)と目地
+    mb = MB(layout.xf(name))
+    (xa, ya, za), (xb, yb, zb_) = E["wall"][:2]
+    m = 1.0 / math.hypot(xb - xa, yb - ya)
+    nw = (layout.xf(name).to_3x3() @ Vector((sw * (xb - xa) * m, -(yb - ya) * m, 0))).normalized()
+    at = lambda x, z, o=0.006: Vector((sw * (ya + (yb - ya) * (x - xa) / (xb - xa)) + sw * (xb - xa) * m * o, x - w0 - (yb - ya) * m * o, z))
+    x, z, h = E["s1"]
+    text_obj("end_no_" + name, "S1" if name == "south" else "N1", h, M.get("text_gate"), c, layout.xf(name) @ at(x, z), nw)
+    for x in E["joints"]:
+        zz = za + (zb_ - za) * (x - xa) / (xb - xa)
+        mb.face([at(x - 0.009, 0.9), at(x + 0.009, 0.9), at(x + 0.009, zz), at(x - 0.009, zz)], jd)
+    mb.build("end_joints_" + name, c)
+    if name == "south":
         _south_signs(c)
+
+
+def _wheel_marks(mb, u0, u1, z, w):
+    """前の通路の床の、車いすの場所の印と排水の丸いふた(写真 SE1・K07。北は南と同じとみた)。"""
+    wh, gr, jd = M.get("white_paint"), M.get("grey_steel"), M.get("joint_dark")
+    z += 0.004
+    ok = lambda u: (abs(u) > w + 0.5) and u0 + 1.0 < u < u1 - 1.0
+    n = int(max(abs(u0), abs(u1)) / 0.9) + 1
+    for i in range(-n, n + 1):
+        u = 0.9 * i + 0.4
+        if not ok(u) or any(abs(abs(u) - q) < 1.25 for q in (14.4, 24.0, 33.6)):
+            continue
+        mb.rect(u - 0.13, u + 0.13, 1.27, 1.33, z, wh)
+        mb.rect(u + 0.43, u + 0.47, 1.65, 1.95, z, wh)
+    for v in (12.9, 19.3, 28.9, 35.0):
+        for s in (-1, 1):
+            if not ok(s * v):
+                continue
+            mb.rect(s * v - 0.006, s * v + 0.006, 0.02, 2.48, z, jd)
+            for d in (0.76, 1.92):
+                for o in (-0.15, 0.15):
+                    mb.cyl((s * v + o, d, z - 0.02), (s * v + o, d, z + 0.002), 0.07, gr, n=12, caps=True)
 
 
 def _south_signs(c):
@@ -143,11 +197,14 @@ def _south_signs(c):
     mb = MB(xf)
     blk, txt = M.get("sign_black"), M.get("text_white")
     nrm = (xf.to_3x3() @ Vector((0, 1, 0))).normalized()
-    for (u, num, arrow) in ((36.4, "201", "→"), (11.3, "204", "←"), (-11.3, "206", "→"), (-35.6, "210", "←")):
-        mb.box(u - 0.36, u + 0.36, 0.004, 0.022, 1.36, 1.62, blk)
-        text_obj("cblk_" + num, num, 0.12, txt, c, xf @ Vector((u, 0.026, 1.46)), nrm)
-        text_obj("cblk_t_" + num, "BLOCK", 0.04, txt, c, xf @ Vector((u, 0.026, 1.57)), nrm)
-        text_obj("cblk_a_" + num, arrow, 0.08, txt, c, xf @ Vector((u + (0.25 if arrow == "→" else -0.25), 0.026, 1.47)), nrm, jp=True)
+    for (u, num, arrow) in ((36.54, "201", "→"), (11.45, "204", "←"), (-11.45, "206", "→"), (-35.6, "210", "←")):
+        s = 1.0 if arrow == "←" else -1.0                   # 席から見ると右が -u
+        mb.box(u - 0.29, u + 0.29, 0.004, 0.02, 1.2, 1.46, blk)
+        # 札の中身(写真 SE2・K04 の拡大): 矢印の側に小さい番号、反対の端に大きい番号と BLOCK
+        text_obj("cblk_" + num, num, 0.085, txt, c, xf @ Vector((u - s * 0.17, 0.023, 1.31)), nrm)
+        text_obj("cblk_t_" + num, "BLOCK", 0.03, txt, c, xf @ Vector((u - s * 0.17, 0.023, 1.4)), nrm)
+        text_obj("cblk_a_" + num, arrow, 0.06, txt, c, xf @ Vector((u + s * 0.24, 0.023, 1.31)), nrm, jp=True)
+        text_obj("cblk_b_" + num, {"204": "201-203", "206": "207-210", "201": "202-204", "210": "206-209"}[num], 0.04, txt, c, xf @ Vector((u + s * 0.1, 0.023, 1.31)), nrm)
     mb.build("south_signs", c)
 
 

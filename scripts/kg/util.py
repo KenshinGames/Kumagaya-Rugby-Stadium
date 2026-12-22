@@ -213,6 +213,8 @@ def text_obj(name, body, height, mat, collection, origin, normal, align="CENTER"
     cu.align_x = align
     cu.align_y = "CENTER"
     cu.extrude = extrude
+    if not jp and not font and mat.name.startswith("text_gate"):      # 出入口の番号は DIN 系の字(写真 K07 の「S1」、K06 の「W8」)
+        font = "/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf"
     if jp or font:
         f = _font(font or JP_FONT)
         if f:

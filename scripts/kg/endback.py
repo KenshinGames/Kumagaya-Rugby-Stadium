@@ -232,7 +232,7 @@ def _columns(c, s):
         ya, yb = (k["col_y0"] - k["col_dy"] * q for q in (i, i + 1))
         if i == 6:
             ya, yb = (k["col_y0"] - k["col_dy"] * q for q in (6, 7))
-        mb.box(xs, xs + 0.35, min(ya, yb) + 0.4, max(ya, yb) - 0.4, z0, z1 + 1.0, conc)
+        mb.box(xs, xs + 0.35, min(ya, yb) + 0.4, max(ya, yb) - 0.4, z0, z1 - 0.05, conc)
     y = k["col_y0"] - k["col_dy"] * 2 - 0.05
     mb.box(x - 0.22, x, y - 0.06, y + 0.06, 7.3, 7.42, M.get("white_paint"))
     mb.cyl((x - 0.22, y, 7.34), (x - 0.22, y, 7.14), 0.1, M.get("white_paint"), n=12, caps=True)
