@@ -193,7 +193,43 @@ def _west_rim(c):
             mb.face(((u0, o0 - 0.12, z0 - 0.06), (u1, o1 - 0.12, z1 - 0.06), (u1, o1 - 0.12, z1 + 0.05), (u0, o0 - 0.12, z0 + 0.05)), lip)
             mb.face(((u0, o0 - 0.12, z0 + 0.05), (u1, o1 - 0.12, z1 + 0.05), (u1, o1, z1 + 0.05), (u0, o0, z0 + 0.05)), lip)
             mb.face(((u0 - 0.012, i0 - 0.005, zf), (u0 + 0.012, i0 - 0.005, zf), (u0 + 0.012, i0 - 0.005, zi0), (u0 - 0.012, i0 - 0.005, zi0)), j)
+        _bent_rails(mb, name, st, R)
         mb.build("west_rim_" + name, c)
+
+
+def _bent_rails(mb, name, st, R):
+    """最上段の後ろの、両端が丸く下りる銀の管の手すり(写真 K08・WS)。長さ約 2.2 m、間 0.35 m、柱 4 本。縁の弧にそって並ぶ。"""
+    alu = M.get("aluminium")
+    T = layout.treads(st)
+    P = config.load()["press_box"]
+    pts = [(u, i - 0.62) for (u, o, i, z) in R]
+    L = [0.0]
+    for p, q in zip(pts, pts[1:]):
+        L.append(L[-1] + math.dist(p, q))
+
+    def pos(s):
+        for k in range(len(L) - 1):
+            if s <= L[k + 1] + 1e-9:
+                t = (s - L[k]) / (L[k + 1] - L[k])
+                return tuple(a + (b - a) * t for a, b in zip(pts[k], pts[k + 1]))
+        return pts[-1]
+    n = max(1, int(L[-1] / 2.55))
+    for i in range(n):
+        a = L[-1] * i / n + 0.17
+        b = L[-1] * (i + 1) / n - 0.17
+        (u0, d0), (u1, d1) = pos(a), pos(b)
+        if name == "west" and any(x0 - 0.5 < (u0 + u1) / 2 < x1 + 0.5 for x0, x1, y in P["seat_cuts"]):
+            continue
+        z = [t for t in T if t["d0"] - 1e-6 <= max(d0, d1)][-1]["z"]
+        h, r = 1.05, 0.16
+        q = lambda s, zz: (u0 + (u1 - u0) * s, d0 + (d1 - d0) * s, zz)
+        w = r / math.dist((u0, d0), (u1, d1))
+        C = [q(0, z - 0.4), q(0, z + h - r)] + [q(w - w * math.cos(math.pi / 8 * k), z + h - r + r * math.sin(math.pi / 8 * k)) for k in range(1, 5)]
+        C += [q(1 - w + w * math.sin(math.pi / 8 * k), z + h - r + r * math.cos(math.pi / 8 * k)) for k in range(0, 4)] + [q(1, z + h - r), q(1, z - 0.4)]
+        for p0, p1 in zip(C, C[1:]):
+            mb.cyl(p0, p1, 0.03, alu, n=8)
+        for s in (0.34, 0.66):
+            mb.cyl(q(s, z - 0.4), q(s, z + h), 0.025, alu, n=6)
 
 
 def _west_pits(c):

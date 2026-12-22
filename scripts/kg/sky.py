@@ -119,8 +119,19 @@ def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     L.new(sky.outputs[0], sc.inputs[0])
     gm = N.new("ShaderNodeGamma"); gm.inputs["Gamma"].default_value = SKY_GAMMA
     L.new(sc.outputs[0], gm.inputs["Color"])
+    # 地平線の近く: 計算の空は太陽が低いと黄色く白い。写真 K04・K07・K08 は薄い水色なので、低い所だけ混ぜる
+    tc0 = N.new("ShaderNodeTexCoord")
+    sp0 = N.new("ShaderNodeSeparateXYZ"); L.new(tc0.outputs["Generated"], sp0.inputs[0])
+    lo = N.new("ShaderNodeMapRange"); lo.interpolation_type = "SMOOTHSTEP"
+    lo.inputs["From Min"].default_value = 0.0; lo.inputs["From Max"].default_value = 0.30
+    lo.inputs["To Min"].default_value = 0.85; lo.inputs["To Max"].default_value = 0.0
+    L.new(sp0.outputs["Z"], lo.inputs["Value"])
+    from .materials import srgb
+    hz = N.new("ShaderNodeMix"); hz.data_type = "RGBA"
+    hz.inputs["B"].default_value = srgb(186, 208, 226)
+    L.new(gm.outputs[0], hz.inputs["A"]); L.new(lo.outputs["Result"], hz.inputs["Factor"])
     bg = N.new("ShaderNodeBackground")
-    L.new(gm.outputs[0], bg.inputs[0])
+    L.new(hz.outputs["Result"], bg.inputs[0])
     seen = _clouds(nt, bg.outputs[0])
     # 照らす空: 上は薄い青、地平線は白
     tc = N.new("ShaderNodeTexCoord")
@@ -144,8 +155,67 @@ def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     L.new(ms.outputs[0], out.inputs[0])
     _sun(v)
     _set_night_collections(False)
+    if "mountains" in bpy.data.collections:
+        bpy.data.collections["mountains"].hide_render = False
     _look(scene, DAY_VIEW, DAY_LOOK, DAY_EXPOSURE, None)
     _glare(scene, False)
+
+
+def setup_cloudy(scene, az, el):
+    """曇りの昼(写真 2018-12-23)。空は灰色の層雲、日はぼんやりした弱い光だけで、影はほとんど出ない。遠くの山は見えない。"""
+    w, nt = _world(scene)
+    N, L = nt.nodes, nt.links
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Generated"], sep.inputs[0])
+    from .materials import srgb
+    ramp = N.new("ShaderNodeValToRGB")                                   # 地平線は青灰、上は明るい灰(写真 SS1・SE2 の画素)
+    E = ramp.color_ramp.elements
+    E[0].position, E[0].color = 0.0, srgb(160, 168, 178)
+    E[1].position, E[1].color = 1.0, srgb(206, 206, 210)
+    for p, col in ((0.10, (176, 180, 188)), (0.22, (198, 198, 202)), (0.4, (190, 192, 200))):
+        e = E.new(p); e.color = srgb(*col)
+    L.new(sep.outputs["Z"], ramp.inputs[0])
+    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.2, 1.2, 9.0)
+    L.new(tc.outputs["Generated"], mp.inputs[0])
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.6; nz.inputs["Detail"].default_value = 5.0
+    L.new(mp.outputs[0], nz.inputs["Vector"])
+    mr = N.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value = 0.86; mr.inputs["To Max"].default_value = 1.12
+    mr.inputs["From Min"].default_value = 0.3; mr.inputs["From Max"].default_value = 0.7
+    L.new(nz.outputs["Fac"], mr.inputs["Value"])
+    seen = N.new("ShaderNodeBackground")
+    L.new(ramp.outputs[0], seen.inputs["Color"]); L.new(mr.outputs["Result"], seen.inputs["Strength"])
+    fill = N.new("ShaderNodeBackground")
+    fill.inputs["Color"].default_value = (0.70, 0.72, 0.76, 1)
+    fill.inputs["Strength"].default_value = CLOUDY_FILL
+    lp = N.new("ShaderNodeLightPath")
+    a = N.new("ShaderNodeMath"); a.operation = "MAXIMUM"
+    L.new(lp.outputs["Is Camera Ray"], a.inputs[0]); L.new(lp.outputs["Is Glossy Ray"], a.inputs[1])
+    b = N.new("ShaderNodeMath"); b.operation = "MAXIMUM"
+    L.new(a.outputs[0], b.inputs[0]); L.new(lp.outputs["Is Transmission Ray"], b.inputs[1])
+    ms = N.new("ShaderNodeMixShader")
+    L.new(b.outputs[0], ms.inputs[0]); L.new(fill.outputs[0], ms.inputs[1]); L.new(seen.outputs[0], ms.inputs[2])
+    out = N.new("ShaderNodeOutputWorld"); L.new(ms.outputs[0], out.inputs[0])
+    _sun(sun_vector(az, max(el, 25.0)))
+    ob = bpy.data.objects["day_sun"]
+    ob.data.energy = 0.35
+    ob.data.angle = math.radians(50)
+    ob.data.color = (1, 1, 1)
+    _set_night_collections(False)
+    if "mountains" in bpy.data.collections:
+        bpy.data.collections["mountains"].hide_render = True
+    _look(scene, DAY_VIEW, DAY_LOOK, DAY_EXPOSURE, None)
+    _glare(scene, False)
+
+
+CLOUDY_FILL = float(os.environ.get("HZ_CFILL", 1.0))
+
+
+def set_season(winter):
+    """芝と落葉樹を冬の枯れた色(True)か、緑(False)にする。"""
+    for m in bpy.data.materials:
+        for n in (m.node_tree.nodes if m.use_nodes else []):
+            if n.type == "VALUE" and n.label == "winter":
+                n.outputs[0].default_value = 1.0 if winter else 0.0
 
 
 def sun_strength(el):

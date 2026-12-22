@@ -324,17 +324,26 @@ def _grass():
     L.new(geo.outputs["Position"], fine.inputs["Vector"])
 
     ramp = N.new("ShaderNodeMix"); ramp.data_type = "RGBA"
-    ramp.inputs["A"].default_value = (0.030, 0.088, 0.008, 1)
-    ramp.inputs["B"].default_value = (0.042, 0.118, 0.011, 1)
+    ramp.inputs["A"].default_value = srgb(74, 112, 38)
+    ramp.inputs["B"].default_value = srgb(88, 128, 46)
     L.new(mix.outputs[0], ramp.inputs["Factor"])
+    # 冬の枯れた芝(写真は 12 月・1 月のものが多い)。sky.set_season で切り替える
+    win = N.new("ShaderNodeMix"); win.data_type = "RGBA"
+    win.inputs["A"].default_value = srgb(176, 147, 108)
+    win.inputs["B"].default_value = srgb(182, 153, 113)
+    L.new(mix.outputs[0], win.inputs["Factor"])
+    sel = N.new("ShaderNodeMix"); sel.data_type = "RGBA"
+    sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
+    L.new(sv.outputs[0], sel.inputs["Factor"])
+    L.new(ramp.outputs["Result"], sel.inputs["A"]); L.new(win.outputs["Result"], sel.inputs["B"])
     var = N.new("ShaderNodeMix"); var.data_type = "RGBA"; var.blend_type = "MULTIPLY"
     var.inputs["Factor"].default_value = 0.35
-    L.new(ramp.outputs["Result"], var.inputs["A"])
-    L.new(noise.outputs["Color"], var.inputs["B"])
+    L.new(sel.outputs["Result"], var.inputs["A"])
+    L.new(noise.outputs["Fac"], var.inputs["B"])
     cr = N.new("ShaderNodeMix"); cr.data_type = "RGBA"; cr.blend_type = "OVERLAY"
     cr.inputs["Factor"].default_value = 0.25
     L.new(var.outputs["Result"], cr.inputs["A"])
-    L.new(fine.outputs["Color"], cr.inputs["B"])
+    L.new(fine.outputs["Fac"], cr.inputs["B"])
     L.new(cr.outputs["Result"], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = 0.9
     b.inputs["Specular IOR Level"].default_value = 0.04
@@ -343,6 +352,29 @@ def _grass():
     bump.inputs["Distance"].default_value = 0.03
     L.new(fine.outputs["Fac"], bump.inputs["Height"])
     L.new(bump.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+def _line_paint():
+    """芝のラインの塗料。冬の写真では芝になじんで薄い。芝の葉のむらを少しだけ混ぜる。"""
+    m = _principled("line_white", srgb(238, 240, 236), rough=0.85)
+    N, L = m.node_tree.nodes, m.node_tree.links
+    b = N.get("Principled BSDF")
+    sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
+    geo = N.new("ShaderNodeNewGeometry")
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 9.0; nz.inputs["Detail"].default_value = 4.0
+    L.new(geo.outputs["Position"], nz.inputs["Vector"])
+    f = N.new("ShaderNodeMath"); f.operation = "MULTIPLY_ADD"; f.use_clamp = True
+    L.new(sv.outputs[0], f.inputs[0]); f.inputs[1].default_value = 0.36
+    g = N.new("ShaderNodeMath"); g.operation = "MULTIPLY"; g.inputs[1].default_value = 0.3
+    L.new(nz.outputs["Fac"], g.inputs[0]); L.new(g.outputs[0], f.inputs[2])
+    c = N.new("ShaderNodeMix"); c.data_type = "RGBA"                      # 下の芝の色(季節で変わる)
+    c.inputs["A"].default_value = srgb(88, 126, 46); c.inputs["B"].default_value = srgb(176, 146, 104)
+    L.new(sv.outputs[0], c.inputs["Factor"])
+    x = N.new("ShaderNodeMix"); x.data_type = "RGBA"
+    x.inputs["A"].default_value = srgb(238, 240, 236)
+    L.new(f.outputs[0], x.inputs["Factor"]); L.new(c.outputs["Result"], x.inputs["B"])
+    L.new(x.outputs["Result"], b.inputs["Base Color"])
     return m
 
 
@@ -645,6 +677,7 @@ _builders = {
     "leaf_b": _noisy("leaf_b", srgb(70, 108, 46), 0.9, scale=1.5, amount=0.35),
     "mountain": _noisy("mountain", srgb(44, 64, 66), 1.0, scale=0.004, amount=0.15),
     "grass": _grass,
+    "line_white": _line_paint,
     "concrete": _concrete("concrete", srgb(142, 143, 146)),
     "concrete_dark": _concrete("concrete_dark", srgb(72, 72, 74), rough=0.9),
     "concrete_band": _concrete("concrete_band", srgb(194, 193, 192), rough=0.75, bump=0.04, patch=0.04, streak=0.02),
@@ -655,7 +688,7 @@ _builders = {
     "paving_brick": _brick_paving,
     "paving_brick_plain": _noisy("paving_brick", srgb(140, 92, 76), 0.9, scale=0.6, amount=0.12, bump=0.15),
     "paving_grey": _noisy("paving_grey", srgb(170, 168, 162), 0.9, scale=0.6, amount=0.10, bump=0.15),
-    "apron": _noisy("apron", srgb(18, 86, 40), 0.9, scale=2.0, amount=0.10, bump=0.3),
+    "apron": _noisy("apron", srgb(30, 66, 38), 0.9, scale=2.0, amount=0.10, bump=0.3),
     "lawn": _noisy("lawn", srgb(74, 110, 52), 0.95, scale=0.3, amount=0.25, bump=0.3),
     "dirt": _noisy("dirt", srgb(170, 150, 118), 0.95, scale=0.3, amount=0.15),
 }
@@ -676,7 +709,6 @@ _builders.update({
 })
 
 # ---- 単色のもの ----
-define("line_white", color=srgb(238, 240, 236), rough=0.8)
 define("white_paint", color=srgb(236, 236, 232), rough=0.45)
 define("line_yellow", color=srgb(214, 168, 52), rough=0.8)        # 道路の黄色い線(写真 06)
 define("white_steel", color=srgb(228, 230, 230), rough=0.4, metal=0.0)
@@ -684,6 +716,7 @@ define("grey_steel", color=srgb(140, 144, 148), rough=0.45, metal=0.6)
 define("dark_steel", color=srgb(38, 40, 44), rough=0.5, metal=0.3)
 define("stair_steel", color=srgb(96, 100, 106), rough=0.6, metal=0.2)   # 南の裏の鉄の階段(写真 02 の日陰で 70〜85)
 define("black", color=srgb(16, 16, 18), rough=0.6)
+define("flag_pole", color=srgb(214, 200, 120), rough=0.5)
 define("pad_white", color=srgb(240, 240, 240), rough=0.55)
 define("pad_red", color=srgb(196, 30, 36), rough=0.55)
 define("flag_red", color=srgb(214, 36, 40), rough=0.7)
@@ -734,7 +767,7 @@ define("screen_frame", color=srgb(50, 54, 58), rough=0.45)    # 箱(晴れの写
 define("screen_clock", color=srgb(58, 62, 67), rough=0.5)     # 時計の板(枠よりわずかに明るい、細い升目)
 define("screen_leg", color=srgb(128, 132, 136), rough=0.5)    # 脚(写真 09・2 で明るめの灰色)
 define("lamp_off", color=srgb(74, 78, 84), rough=0.12, spec=1.0)
-define("tower_pole", color=srgb(36, 28, 25), rough=0.5, metal=0.2)   # 記念碑の写真: こげ茶
+define("tower_pole", color=srgb(58, 56, 58), rough=0.45, metal=0.2)   # 記念碑の写真: こげ茶
 define("flag_a", color=srgb(240, 240, 240), rough=0.7)
 define("flag_b", color=srgb(30, 70, 160), rough=0.7)
 define("flag_c", color=srgb(150, 30, 50), rough=0.7)
@@ -784,6 +817,7 @@ define("recess_dark", color=srgb(30, 31, 33), rough=0.95)
 define("paving_mauve", color=srgb(150, 140, 138), rough=0.9)
 define("sign_black", color=srgb(22, 22, 24), rough=0.5)
 define("text_gate", color=srgb(52, 54, 56), rough=0.7)
+define("seat_tag", color=srgb(196, 200, 202), rough=0.5)
 define("cup_black", color=srgb(16, 17, 19), rough=0.45)
 define("glass_vip", color=srgb(22, 32, 36), rough=0.04, spec=0.8, coat=0.6)
 define("frame_dark", color=srgb(40, 45, 50), rough=0.45, metal=0.3)
@@ -793,8 +827,8 @@ define("lounge_grey", color=srgb(120, 122, 120), rough=0.8)
 define("wood_light", color=srgb(196, 150, 92), rough=0.6)
 define("roof_white", color=srgb(228, 228, 224), rough=0.45, metal=0.1)
 define("soffit_panel", color=srgb(190, 188, 180), rough=0.7)
-define("beam_black", color=srgb(20, 21, 23), rough=0.6)
-define("roof_black", color=srgb(27, 28, 31), rough=0.8)
+define("beam_black", color=srgb(44, 45, 48), rough=0.6)
+define("roof_black", color=srgb(64, 63, 62), rough=0.8)
 define("grating", color=srgb(150, 152, 152), rough=0.6, metal=0.4, alpha=0.5)
 define("spandrel", color=srgb(62, 84, 88), rough=0.5)
 define("door_grey", color=srgb(170, 172, 170), rough=0.6)
@@ -867,7 +901,7 @@ def _stair_graphic(name, y_left=-62.9, width=8.97, height=5.75, z0=-1.2):
 
 _builders["stair_graphic"] = _stair_graphic("stair_graphic")
 
-define("tower_dark", color=srgb(34, 35, 37), rough=0.55, metal=0.3)
+define("tower_dark", color=srgb(48, 50, 54), rough=0.55, metal=0.3)
 define("grating_dark", color=srgb(40, 42, 44), rough=0.7, metal=0.2, alpha=0.6)
 define("lamp_body", color=srgb(120, 122, 122), rough=0.5, metal=0.5)
 

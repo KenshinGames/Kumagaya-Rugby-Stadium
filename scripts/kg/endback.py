@@ -249,6 +249,17 @@ def _siding(mb, x, y0, y1, z0, z1, mat, pitch=0.3):
         mb.face(((x - 0.003, y1, z - 0.006), (x - 0.003, y0, z - 0.006), (x - 0.003, y0, z + 0.006), (x - 0.003, y1, z + 0.006)), M.get("siding_joint"))
 
 
+def _under(x):
+    """客席の段の裏の高さ(外へ |x| の所)。部屋の壁や天井が段を突き抜けないように使う。台(deck)の所はその床の裏。"""
+    st = layout.stand("south")
+    d = abs(x) - abs(st["wall"])
+    z = [t["z"] for t in layout.treads(st) if t["d1"] > d - 0.9 and t["d0"] < d + 0.9]
+    z = min(z) if z else 99.0
+    if abs(x) < 80.6:
+        z = min(z, 3.3)
+    return z - 0.42
+
+
 def _rooms(c, s):
     """奥の部屋(写真 K02): 西・真ん中・東の 3 棟、間の出入口、色の扉、真ん中のガラスの戸。"""
     k = K()
@@ -257,8 +268,10 @@ def _rooms(c, s):
     grey, mid, light = M.get("siding_grey"), M.get("siding_mid"), M.get("siding_light")
     dark, roof = M.get("wall_dark"), M.get("concrete")
     mb = _mb(s)
-    xb = -78.5
     for (y0, y1, zt) in k["rooms"]:
+        xb = x + 1.0
+        while xb < -78.5 and _under(xb + 0.25) > zt + 0.1:
+            xb += 0.25
         if zt > 4:                                                      # 真ん中の棟: 下から白・灰・濃い灰
             _siding(mb, x, y0, y1, zf, 2.7, light)
             _siding(mb, x, y0, y1, 2.7, zt - 0.06, mid)
@@ -270,8 +283,11 @@ def _rooms(c, s):
         mb.box(x - 0.05, x, y0, y1, zf, zf + 0.12, M.get("concrete_light"))
     # 部屋の奥と上の暗い壁(真ん中は上まで紺の壁)
     y0, y1, zt = k["rooms"][1]
-    mb.face(((x + 0.5, y1, zt), (x + 0.5, y0, zt), (x + 0.5, y0, 7.6), (x + 0.5, y1, 7.6)), dark)
-    mb.face(((xb, 39.0, zf - 0.3), (xb, -52.0, zf - 0.3), (xb, -52.0, 6.0), (xb, 39.0, 6.0)), dark)
+    h = min(7.6, _under(x + 0.5))
+    mb.face(((x + 0.5, y1, zt), (x + 0.5, y0, zt), (x + 0.5, y0, h), (x + 0.5, y1, h)), dark)
+    xb = -78.5
+    h = _under(xb)
+    mb.face(((xb, 39.0, zf - 0.3), (xb, -52.0, zf - 0.3), (xb, -52.0, h), (xb, 39.0, h)), dark)
     # 扉
     for (y, w, h, mat) in k["doors"]:
         mb.box(x - 0.03, x + 0.1, y - w / 2, y + w / 2, zf, zf + h, M.get(mat))

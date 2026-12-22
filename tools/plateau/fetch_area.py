@@ -15,7 +15,7 @@ LAT0, LON0, R = 36.1683685, 139.4023119, 900.0
 WARDS = {
     "kg": "https://assets.cms.plateau.reearth.io/assets/02/df10f5-2ec1-42be-a1d7-f087bbd47fd7/11202_kumagaya-shi_pref_2025_citygml_1_op_bldg_3dtiles_lod2_no_texture/",
 }
-UA = {"User-Agent": "kumagaya-model"}
+UA = {"User-Agent": "python-client"}
 
 
 def get(url):

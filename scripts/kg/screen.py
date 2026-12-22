@@ -94,7 +94,7 @@ def build():
     cx = (xl + xc) / 2
     mb.box(xl + 0.2, xc - 0.2, -h / 2 + 0.6, -h / 2 + 1.85, 0.012, 0.03, black)
     # 時計の目盛り(12 本)と針、試合時間の丸い目盛り(45 本)と縦の針
-    lit = M.emissive("screen_white", (0.95, 0.95, 0.95, 1.0), 2.5, 3.0)
+    lit = M.emissive("screen_dial", (0.62, 0.66, 0.70, 1.0), 0.6, 1.6)      # 時計の線は昼は灰色に見える(写真 SS1・09)
     r = (xc - xl) * 0.36
     # 試合時間の目盛りは右へ寄せ、左に「45」(写真 1・09)
     cx2, r2 = cx + r * 0.22, r * 0.82
@@ -115,6 +115,7 @@ def build():
     text_obj("screen_45", "45", 0.38, lit, c, xf @ Vector((cx2 - r2 * 1.25, 0.12, 0.05)), n)
     text_obj("screen_time", "62:15", 0.62, lit, c, xf @ Vector((cx, -h / 2 + 0.95, 0.05)), n)
     # 得点表の文字(架空)
+    lit = M.emissive("screen_white", (0.95, 0.95, 0.95, 1.0), 1.0, 3.0)
     def txt(name, body, size, fx, fy, align="CENTER", jp=True):
         x, y = U(fx, fy)
         text_obj("scr_" + name, body, size, lit, c, xf @ Vector((x, y, 0.05)), n, align=align, jp=jp)

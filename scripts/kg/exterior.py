@@ -32,7 +32,8 @@ def build():
     B = surround._plateau_load()
     if B:
         surround._plateau_buildings(S, B, c)
-    from . import endback, westback
+    from . import around, endback, westback
+    around.build()
     endback.build()
     westback.build()
     from . import exterior_parts

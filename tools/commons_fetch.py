@@ -8,7 +8,7 @@ import json, os, re, sys, time, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "refs", "commons")
-UA = {"User-Agent": "kumagaya-model-research/1.0 (personal 3D modelling)"}
+UA = {"User-Agent": "python-client-research/1.0 (personal 3D modelling)"}
 API = "https://commons.wikimedia.org/w/api.php?"
 
 

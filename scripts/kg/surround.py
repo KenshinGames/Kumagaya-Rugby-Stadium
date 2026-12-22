@@ -182,7 +182,8 @@ def _bowl(st, c):
 
 def _ground(c):
     mb = MB()
-    terrain.ground(mb, M.get("ground_far"))
+    from . import around
+    terrain.ground(mb, around.ground_mat())
     mb.build("ground", c)
 
 
@@ -570,4 +571,7 @@ def _trees(S, c):
     rnd = random.Random(1953)
     pts = tree_points(S) + [(x, y, "wood") for (x, y) in GATE_CONIFERS]
     hs = [rnd.uniform(*TREE_H.get(kind, (7.0, 14.0))) for (_, _, kind) in pts]
+    from . import around
+    p2, h2 = around.far_trees()
+    pts, hs = pts + p2, hs + h2
     trees.build_trees(pts, hs, _coll("trees", c))

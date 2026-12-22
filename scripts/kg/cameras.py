@@ -83,7 +83,7 @@ def make(scene, name, loc=None, target=None, lens=None):
     cam.sensor_width = 36.0
     cam.sensor_fit = "HORIZONTAL"   # 縦長の画像でも焦点距離は横 36 mm 換算(tools/fitcam.py と同じ)
     cam.clip_start = CLIP_START.get(name, 0.1)
-    cam.clip_end = 30000.0
+    cam.clip_end = 200000.0
     ob = bpy.data.objects.new("cam_" + name, cam)
     ob.location = loc
     scene.collection.objects.link(ob)

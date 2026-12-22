@@ -17,7 +17,7 @@ from . import materials as M, terrain
 H0 = 10.0                                        # 原型の高さ
 
 
-def _foliage(name, cols, back):
+def _foliage(name, cols, back, winter=None):
     """葉: 房ごと・木ごとに色を変え、裏からの日を少し通す。"""
     m = M._leaf(name, cols)()
     N, L = m.node_tree.nodes, m.node_tree.links
@@ -30,6 +30,14 @@ def _foliage(name, cols, back):
     L.new(b.outputs[0], mx.inputs[1]); L.new(tr.outputs[0], mx.inputs[2])
     L.new(mx.outputs[0], out.inputs[0])
     b.inputs["Roughness"].default_value = 0.5
+    if winter:                                                       # 冬は葉が落ちて枝の色に見える(写真 K04・K07・SS1 の遠くの木)
+        lk = b.inputs["Base Color"].links[0]
+        w = N.new("ShaderNodeMix"); w.data_type = "RGBA"
+        sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
+        L.new(sv.outputs[0], w.inputs["Factor"])
+        L.new(lk.from_socket, w.inputs["A"])
+        w.inputs["B"].default_value = winter
+        L.new(w.outputs["Result"], b.inputs["Base Color"])
     return m
 
 
@@ -153,6 +161,7 @@ MIX = {
     "osm": {"broad": 0.6, "keyaki": 0.4},
     "road": {"keyaki": 0.7, "broad": 0.3},
     "photo": {"broad": 1.0},
+    "far": {"broad": 0.45, "keyaki": 0.4, "conifer": 0.15},
 }
 VARIANTS = 3
 # 写真で場所のわかる木 (x, y, 高さ, 樹冠の幅の倍率)。写真 06 の左の木は、葉の右の縁と上の端を K06 のカメラで合わせた(±0.7 m)
@@ -167,7 +176,7 @@ def build_trees(pts, heights, c):
     if "foliage" not in M._cache:
         s = M.srgb
         M._cache["foliage"] = _foliage("foliage", [(0.0, s(30, 38, 22)), (0.35, s(44, 54, 28)), (0.7, s(62, 72, 36)), (0.93, s(88, 94, 48)), (1.0, s(116, 108, 60))], s(84, 96, 36))
-        M._cache["foliage2"] = _foliage("foliage2", [(0.0, s(44, 58, 28)), (0.4, s(68, 84, 38)), (0.75, s(92, 104, 48)), (1.0, s(128, 122, 60))], s(110, 124, 48))
+        M._cache["foliage2"] = _foliage("foliage2", [(0.0, s(44, 58, 28)), (0.4, s(68, 84, 38)), (0.75, s(92, 104, 48)), (1.0, s(128, 122, 60))], s(110, 124, 48), winter=s(96, 78, 66))
         M._cache["foliage3"] = _foliage("foliage3", [(0.0, s(24, 42, 26)), (0.5, s(38, 62, 36)), (1.0, s(60, 84, 46))], s(80, 110, 50))
         M._cache["foliage_core"] = M._principled("foliage_core", s(24, 34, 18), rough=0.95)
         M._cache["bark"] = M._principled("bark", s(74, 64, 56), rough=0.9)

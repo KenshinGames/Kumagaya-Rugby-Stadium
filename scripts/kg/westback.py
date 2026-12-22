@@ -803,19 +803,26 @@ def _end_stair(c, s):
 
 # ---- 旗竿 --------------------------------------------------------------
 
+def _inner_y(x):
+    """X での、縁の内の壁の前の面の Y。旗の柱はその前に立つ(写真 K08・WS)。"""
+    P = config.load()["stands"]["west"]
+    return at(x)[0] - layout.slab_w(P, x) * (1.0 if abs(x) < 73 else 1.12)
+
+
 def _poles(c, s):
+    """旗の柱(片側 14 本、約 3.2 m おき。写真 WS・K08・06)と、その間のカメラの柱。根もとは最上段の後ろの床。"""
     k = K()
     mb = _mb(s)
     alu = M.get("aluminium")
     for x in k["poles"]:
         y, z = at(x)
-        y -= 0.45
-        mb.cyl((-x, y, z - 0.5), (-x, y, z + k["pole_h"]), 0.045, alu, n=8, r1=0.032)
+        y = _inner_y(x) - 0.16
+        mb.cyl((-x, y, z - 1.6), (-x, y, z + k["pole_h"]), 0.055, alu, n=8, r1=0.04)
         mb.cyl((-x, y, z + k["pole_h"]), (-x, y, z + k["pole_h"] + 0.09), 0.055, alu, n=8, caps=True)
     x = k["camera_x"]
     y, z = at(x)
-    y -= 0.45
-    mb.cyl((-x, y, z - 0.5), (-x, y, z + 2.2), 0.05, alu, n=8)
+    y = _inner_y(x) - 0.16
+    mb.cyl((-x, y, z - 1.6), (-x, y, z + 2.2), 0.06, alu, n=8)
     mb.box(-x - 0.18, -x + 0.18, y + 0.06, y + 0.3, z + 0.35, z + 0.85, M.get("lamp_grey"))
     mb.box(-x - 0.28, -x + 0.02, y - 0.06, y + 0.12, z + 1.95, z + 2.15, M.get("white_paint"))
     mb.build("flagpoles_" + ("s" if s < 0 else "n"), c)
@@ -825,7 +832,7 @@ def _poles(c, s):
     fb = MB()
     for (x, cols_) in k["flags"]:
         y, z = at(x)
-        y -= 0.45
+        y = _inner_y(x) - 0.16
         zt = z + k["pole_h"] - 0.15
         rng = random.Random(int(abs(x) * 10))
         nz, nu = 12, 10

@@ -305,10 +305,16 @@ def _lounge(c):
         x = 4.8 * i
         w = 0.28 if i % 2 == 0 else 0.16
         mb2.box(x - w, x + w, yk - 0.2, yk + 0.2, z0, z1 + 0.6, dark)
-        if i < 13:
-            for (za, zb) in ((z0, z1), (z1, z0)):
-                mb2.bar((x, yk, za), (x + 4.8, yk, zb), 0.1, 0.16, dark)
+        if i < 13:                                                     # 柱の足もとから、間の真ん中の上へ集まる筋かい(写真 K01)
+            for xe in (x + 0.25, x + 4.55):
+                mb2.bar((xe, yk, z0 + 0.12), (x + 2.4, yk, z1 + 0.1), 0.1, 0.13, dark)
             mb2.bar((x + 2.4, yk + 0.4, z1 - 0.05), (x + 2.4, yk + 2.4, z1 + 0.35), 0.12, 0.2, dark)
+    # すき間の奥の、空の明るさの横じま(写真 K01・K07: 白と水色の細い横の線。半透明の板か羽板。どちらかは写真では決められない)
+    n = 7
+    for i in range(n):
+        za, zb = z0 + 0.12 + (z1 - z0) * i / n, z0 + 0.12 + (z1 - z0) * (i + 1) / n
+        m = M.emissive(*(("clere_white", (0.62, 0.74, 0.86, 1.0), 1.0, 0.0) if i % 2 else ("clere_blue", (0.33, 0.52, 0.76, 1.0), 1.0, 0.0)))
+        mb2.face(((-62.0, yk - 0.9, za), (62.0, yk - 0.9, za), (62.0, yk - 0.9, zb), (-62.0, yk - 0.9, zb))[::-1], m)
     mb2.build("main_rooms", c)
     mb.build("main_lounge", c)
     for x, t in names.items():

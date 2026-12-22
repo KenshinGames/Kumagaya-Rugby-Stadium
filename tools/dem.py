@@ -77,4 +77,5 @@ def main():
                    "min": -R, "step": 4, "outer_cm": int(OUTER * 100), "z": G.tolist()}, f, ensure_ascii=False)
 
 
-main()
+if __name__ == "__main__":
+    main()

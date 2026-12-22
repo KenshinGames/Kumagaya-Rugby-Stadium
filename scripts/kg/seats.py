@@ -326,7 +326,7 @@ def _seat_mesh(name, shell, pan):
 def _rows_hardware(name, S, c):
     """席を留める亜鉛めっきの梁(段ごと)と、列の端の黒い板・白い番号札(写真 EE・SSs)。"""
     mb = MB(layout.xf(_stand_of(name)))
-    st, blk, wh = M.get("grey_steel"), M.get("cup_black"), M.get("sign_white")
+    st, blk, wh = M.get("grey_steel"), M.get("cup_black"), M.get("seat_tag")
     G = {}
     for s in S:
         G.setdefault((s["seg"], s["row"], s["blk"]), []).append(s)
@@ -339,10 +339,17 @@ def _rows_hardware(name, S, c):
         for i in range(n + 1):
             u = a + 0.12 + (b - a - 0.24) * i / n
             mb.box(u - 0.02, u + 0.02, d - 0.10, d, z + 0.12, z + 0.22, st)
-        for u in (a - 0.005, b - 0.025):
-            mb.box(u, u + 0.03, d - 0.21, d - 0.02, z + 0.22, z + 0.60, blk)
-        mb.box(b + 0.026, b + 0.03, d - 0.15, d - 0.07, z + 0.42, z + 0.52, wh, bottom=False)
-        mb.box(a - 0.01, a - 0.006, d - 0.15, d - 0.07, z + 0.42, z + 0.52, wh, bottom=False)
+        # 端の黒い腕(写真 K08 の寄り): 背の下から前の下へ折れ、先の足に白っぽい番号札(幅 0.075、高さ 0.09)
+        for u, sg in ((a + 0.012, -1), (b - 0.012, 1)):
+            q = [(d - 0.035, z + 0.52), (d - 0.095, z + 0.52), (d - 0.115, z + 0.36), (d - 0.20, z + 0.31), (d - 0.235, z + 0.27), (d - 0.235, z + 0.10), (d - 0.13, z + 0.10), (d - 0.12, z + 0.24), (d - 0.05, z + 0.30)]
+            parts = (q[0:3] + q[8:9], [q[2], q[3], q[7], q[8]], [q[3], q[4], q[5], q[6], q[7]])
+            for r in parts:
+                for e in (-0.012, 0.012):
+                    f = [(u + e, y_, z_) for y_, z_ in r]
+                    mb.face(f if e > 0 else f[::-1], blk)
+            e = u + sg * 0.0125
+            t = [(e, d - 0.225, z + 0.125), (e, d - 0.145, z + 0.125), (e, d - 0.145, z + 0.215), (e, d - 0.225, z + 0.215)]
+            mb.face(t if sg > 0 else t[::-1], wh)
     if not mb.empty():
         mb.build("seat_hw_" + name, c)
 

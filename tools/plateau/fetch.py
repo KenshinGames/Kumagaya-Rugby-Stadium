@@ -45,7 +45,7 @@ def main():
         stem = os.path.join(OUT, "%s_%d" % (tag, i))
         if os.path.exists(stem + ".glb"):
             continue
-        data = urllib.request.urlopen(urllib.request.Request(url % i, headers={"User-Agent": "kumagaya-model"}), timeout=120).read()
+        data = urllib.request.urlopen(urllib.request.Request(url % i, headers={"User-Agent": "python-client"}), timeout=120).read()
         split(data, stem)
         print("ok", stem)
 

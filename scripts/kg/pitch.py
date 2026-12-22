@@ -125,16 +125,18 @@ def _flags(cfg, c):
     mb = MB()
     h = fl["post_height"]
     for (x, y) in pts:
-        mb.cyl((x, y, 0), (x, y, h), 0.035, M.get("pad_white"), n=10, caps=True)
-        # 旗は外向きに少しなびかせる
+        mb.cyl((x, y, 0), (x, y, h), 0.014, M.get("flag_pole"), n=8, caps=True)
+        mb.cyl((x, y, 0), (x, y, 0.22), 0.022, M.get("cup_black"), n=8)
+        # 旗は風がなく、たれている(写真 SS2・K04)。ひだを 6 つに折る
         sy = 1 if y > 0 else -1
-        a = math.radians(25)
-        dx, dy = math.sin(a) * fl["flag_w"], sy * math.cos(a) * fl["flag_w"]
-        p0 = (x, y, h - 0.02)
-        p1 = (x, y, h - 0.02 - fl["flag_h"])
-        p2 = (x + dx, y + dy, h - 0.06 - fl["flag_h"])
-        p3 = (x + dx, y + dy, h - 0.06)
-        mb.face((p0, p1, p2, p3), M.get("pad_white"))
+        W, H = fl["flag_w"], fl["flag_h"]
+        G = []
+        for i in range(7):
+            v = i / 6
+            G.append([(x + 0.02 * math.sin(u * 2.4 + v * 2) * u / 3, y + sy * W * 0.30 * u / 3 * (0.5 + 0.5 * math.sin(math.pi * min(1, v + 0.25))), h - 0.02 - (H + 0.10) * v - 0.12 * u / 3 * (1 - v * 0.3)) for u in range(4)])
+        for i in range(6):
+            for u in range(3):
+                mb.face((G[i][u], G[i + 1][u], G[i + 1][u + 1], G[i][u + 1]), M.get("pad_white"))
     mb.build("flags", c)
 
 

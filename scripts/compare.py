@@ -16,8 +16,8 @@ import bpy  # noqa: E402
 
 from kg import cameras, config, sky  # noqa: E402
 
-# カメラは tools/bundle.py で、14 枚の写真と建物の点を同時に解いたもの(tools/cams/bundle.json の solved)。
-# (番号と名前, 参考写真のファイル, 作者, ライセンス, bundle.json の写真の名前, 縦横比)。06 だけは網に入らないので下の FIXED の値
+# カメラは tools/bundle.py で、15 枚の写真と建物の点を同時に解いたもの(tools/cams/bundle.json の solved)。
+# (番号と名前, 参考写真のファイル, 作者, ライセンス, bundle.json の写真の名前, 縦横比)
 # clip: 手前を描かない距離 m(カメラが模型の席や柵に重なるとき)
 WAKUNA, WAKA, KENKI = ("Wakuna99", "CC BY-SA 4.0"), ("Waka77", "Public domain"), ("Kenkinau", "CC BY-SA 4.0")
 CLIP = {"03_south_east": 1.2, "04_main_from_back": 1.5, "05_main_south_2025": 6.0, "12_main_from_corner": 1.0}
@@ -41,8 +41,9 @@ ITEMS = [
 ]
 # 撮った日時(写真の Exif、Commons の記録。月, 日, 時, 分)。太陽をこの向きにして描く。Waka77 さんの 1 月 19 日の写真は、06 の石の柱の影と 08 の柱の影が時計の時刻そのままで合った。05 は影から、10 は前後の写真から推定
 WHEN = {"01": (12, 23, 12, 26), "02": (12, 23, 12, 26), "03": (12, 23, 12, 25), "04": (1, 19, 15, 15), "05": (8, 16, 16, 30), "06": (1, 19, 15, 5), "07": (12, 23, 11, 47), "08": (1, 19, 13, 37), "09": (1, 19, 14, 52), "10": (1, 19, 15, 10), "11": (1, 19, 15, 19), "12": (12, 23, 12, 25), "13": (1, 19, 13, 39), "14": (12, 23, 12, 25), "15": (12, 23, 12, 26), "16": (12, 23, 11, 58)}
-# バックスタンドの裏。柱の並び(6.33 m おき)の消失点と W8 の柱から解いた(±2 m。28 mm 相当)
-FIXED = {"06_back_outside": ((-67.8, 106.6, 1.5), (-7.7, 58.2, 22.6), 28.0, 0.0)}
+# 曇りの日の写真(2018-12-23)。冬の枯れた芝は 05(8 月)のほか全部
+CLOUDY = {"01", "02", "03", "07", "12", "14", "15", "16"}
+GREEN = {"05"}
 
 
 if os.environ.get("HZ_WHEN"):                              # 試しに時刻を変える: HZ_WHEN=08:1,19,13,37
@@ -52,8 +53,6 @@ if os.environ.get("HZ_WHEN"):                              # 試しに時刻を�
 
 def camera_of(name, key):
     """(位置, 見る先, 焦点距離, roll 度)"""
-    if key is None:
-        return FIXED[name]
     c = json.load(open(os.path.join(config.ROOT, "tools", "cams", "bundle.json"), encoding="utf-8"))["solved"]["cams"][key]
     return c["loc"], c["target"], c["lens"], c["roll"]
 
@@ -83,7 +82,11 @@ def main():
         scene.render.image_settings.file_format = "JPEG"
         scene.render.image_settings.quality = 92
         az, el = sky.sun_at(*WHEN[name[:2]])
-        sky.setup_day(scene, az, el)
+        (sky.setup_cloudy if name[:2] in CLOUDY else sky.setup_day)(scene, az, el)
+        sky.set_season(name[:2] not in GREEN)
+        v = bpy.data.objects.get("kg_vault")                 # 北西の白いかまぼこ屋根は、2018・2019 年の写真にはまだない
+        if v:
+            v.hide_render = name[:2] not in GREEN
         print("[compare] %s 太陽の方位 %.0f 高さ %.0f" % (name, az, el))
         loc, tgt, lens, roll = camera_of(name, key)
         scene.camera = cameras.make(scene, "cmp_" + name, loc, tgt, lens)
@@ -113,7 +116,7 @@ def main():
     with open(os.path.join(out_d, "README.md"), "w", encoding="utf-8") as f:
         f.write("# 参考写真との比較\n\n")
         f.write("左が参考写真、右がこのモデルを同じ角度から描いたもの。`./run.sh compare` で作り直せる(`--blend` で写真と半透明に重ねた絵も out/compare/ に出る)。\n")
-        f.write("カメラの位置・向き・焦点距離は、芝のライン・ゴールポスト(高さ 13.6 m)・建物の角を 14 枚の写真で共有して、まとめて最小二乗で解いた(tools/bundle.py、平均 1〜3 画素、01 だけ 6 画素。06 は柱の並びから)。見つかった違いは [../remaining.md](../remaining.md)。\n\n")
+        f.write("カメラの位置・向き・焦点距離は、芝のライン・ゴールポスト(高さ 13.6 m)・建物の角を 15 枚の写真で共有して、まとめて最小二乗で解いた(tools/bundle.py、平均 1〜3 画素、01 だけ 6 画素)。見つかった違いは [../remaining.md](../remaining.md)。\n\n")
         f.write("参考写真はすべて Wikimedia Commons のもので、下の作者とライセンスに従って使っている。\n")
         f.write("CC BY-SA の写真を含む比較画像は、同じ CC BY-SA 4.0 で公開する。写真は大きさだけを変えている。\n\n")
         f.write("| 比較画像 | 参考写真(Wikimedia Commons) | 作者 | ライセンス |\n|---|---|---|---|\n")

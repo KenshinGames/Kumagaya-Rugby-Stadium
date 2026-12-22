@@ -12,7 +12,7 @@ LAMP_COLOR = (1.0, 0.96, 0.90, 1.0)
 
 
 def _lens():
-    return M.emissive("lamp_lens", LAMP_COLOR, 0.0, 90.0, base=(0.75, 0.76, 0.74, 1.0))
+    return M.emissive("lamp_lens", LAMP_COLOR, 0.0, 90.0, base=(0.10, 0.11, 0.125, 1.0))
 
 
 def _area(name, c, loc, direction, w, h, energy, spread=120.0):
