@@ -1,12 +1,20 @@
-"""スタンドの断面を段の一覧に直す。stands.py と seats.py が共通で使う。
+"""スタンドの平面と断面。stands.py・seats.py・details.py・front.py・exterior.py が共通で使う。
 
-角のブロック: dimensions.json のスタンドに "corners" があると、両端を折れ目(二等分線)で切り、
-その先を「同じ断面を alpha 度回した仮のスタンド」<名前>_c0(u0 の端)と <名前>_c1(u1 の端)として作る。
-段の高さは折れ目でちょうどつながる。仮のスタンドの平面は凸多角形 "_poly"(自分の局所座標)で切る。
+10 回目に作り直した。1 つのスタンドは、まっすぐな部分(<名前>)と、端で折れた先の面(<名前>_c<端>、2 つ目は <名前>_c<端>_2)からなる。
+どの面も同じ断面(segments)を持ち、折れ目(二等分線)で段の高さがぴったりつながる。
+dimensions.json の stands の書き方:
+  span      まっすぐな部分の前の端 [u0, u1]
+  facets    端で折れた先の面の一覧。at = 前の面の前の線の上での折れ目の位置(外へ正)、alpha = 折れる角度(グラウンドの側へ)、
+            aisles = 縦通路の位置(自分の局所座標、外へ正)、voms = 出入口、clip = 切る線(世界座標の |X|, |Y|)
+  facet_sides  折れた面のある端(0 = u0 の端、1 = u1 の端)
+  clip      まっすぐな部分を切る線(世界座標の |X|, |Y|。両端に同じ線)
+  back      後ろの縁の深さ(まっすぐな部分は X で変わる弧、折れた面は一定)
+縦通路は {"lower": [...], "upper": [...]}(横通路の下と上)か、共通の一覧。[u, 幅] と書くと幅を変えられる。
+局所座標 (u, d): u = 左右、d = 前の壁から外へ。
 """
 import math
 
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 from . import config
 from .util import stand_xf
@@ -14,15 +22,19 @@ from .util import stand_xf
 _cache = {}
 
 
+def _bases():
+    return [n for n, st in config.load()["stands"].items() if isinstance(st, dict) and "side" in st]
+
+
 def names():
-    """作るスタンドの名前(角のブロックを含む)。"""
+    """作るスタンドの名前(折れた先の面を含む)。"""
     out = []
-    for n, st in config.load()["stands"].items():
-        if not isinstance(st, dict) or "side" not in st:
-            continue
+    for n in _bases():
         out.append(n)
-        if "corners" in st:
-            out += [n + "_c0", n + "_c1"]
+        st = config.load()["stands"][n]
+        for k in st.get("facet_sides", []):
+            for i in range(len(st["facets"])):
+                out.append("%s_c%d%s" % (n, k, "" if i == 0 else "_%d" % (i + 1)))
     return out
 
 
@@ -30,72 +42,166 @@ def base_name(name):
     return name.split("_c")[0]
 
 
+def _split(name):
+    """<名前>_c<端>_<番号> を (名前, 端, 番号 0〜) に分ける。まっすぐな部分は端が None。"""
+    if "_c" not in name:
+        return name, None, -1
+    b, r = name.split("_c")
+    p = r.split("_")
+    return b, int(p[0]), (int(p[1]) - 1 if len(p) > 1 else 0)
+
+
+def back_out(P, x):
+    """バックスタンドの後ろの外の縁の深さ(まっすぐな部分、空中写真の弧)。"""
+    B = P["back"]
+    return B["d_out"] - B["sag"] * (x / B["x_ref"]) ** 2
+
+
+def slab_w(P, x):
+    """後ろの縁の斜めの板の幅(中央で広く、端で狭い)。"""
+    B = P["back"]
+    return B["slab_w"] - (B["slab_w"] - B["slab_w_end"]) * min(1.0, abs(x) / B["x_ref"] / 0.88) ** 2
+
+
+def back_z(P, d_out):
+    """後ろの外の縁の高さ。弧の部分は深さに比例してゆるく下がり、折れた面で端の高さまで下がる。"""
+    B = P["back"]
+    dk = P["facets"][0]["out"][0]                          # 弧の端(折れ目)の深さ
+    zk = B["z_out"] - B["slope"] * (B["d_out"] - dk)
+    if d_out >= dk:
+        return B["z_out"] - B["slope"] * (B["d_out"] - d_out)
+    return B["z_end"] + (zk - B["z_end"]) * max(0.0, (d_out - B["d_end"]) / (dk - B["d_end"]))
+
+
+def rim(name, n=48):
+    """後ろの縁の点の一覧 [(u, 外の縁の d, 内の壁の d, 外の縁の z)](局所座標、u の小さい順)。back のあるスタンドだけ。"""
+    st = stand(name)
+    P = config.load()["stands"][st["_base"]]
+    if st["_k"] is None:
+        t = [math.tan(math.radians(P["facets"][0]["alpha"]) / 2)] * 2
+        ends = []
+        for k in (0, 1):                                  # 折れ目の線と弧の交わり
+            u = abs(P["span"][k])
+            for _ in range(20):
+                u = abs(P["span"][k]) + t[k] * back_out(P, u)
+            ends.append(-u if k == 0 else u)
+        U = [ends[0] + (ends[1] - ends[0]) * j / n for j in range(n + 1)]
+        return [(u, back_out(P, u), back_out(P, u) - slab_w(P, u), back_z(P, back_out(P, u))) for u in U]
+    o0, o1 = P["facets"][st["_i"]]["out"]
+    (a0, a1), (b0, b1) = st["_edge"](o0), st["_edge"](o1)
+    sg = -1.0 if st["_k"] == 0 else 1.0
+    p = (a0 if sg > 0 else a1, o0)
+    q = (b1 if sg > 0 else b0, o1)
+    w = P["back"]["slab_w_end"]
+    R = [(p[0], o0, o0 - w, back_z(P, o0)), (q[0], o1, o1 - w, back_z(P, o1))]
+    return R if sg > 0 else R[::-1]
+
+
+def _sect_depth(st):
+    d = 0.0
+    for seg in st["segments"]:
+        d += seg[1] * seg[2] if seg[0] == "rows" else (seg[1] if seg[0] == "flat" else 0.0)
+    return d
+
+
 def stand(name):
     if name not in _cache:
-        S = config.load()["stands"]
-        if name in S:
-            st = S[name]
-            if "corners" in st:
-                st = dict(st)
-                poly = plan_poly(st)
-                for k in (0, 1):
-                    poly = _clip(poly, lambda p, k=k: -_beyond(st, k, p))
-                st["_poly"] = poly
-        else:
-            st = _corner(name)
-        _cache[name] = st
+        _cache[name] = _make(name)
     return _cache[name]
 
 
-def _frame(st, k):
-    """角のブロック k(0=u0 の端、1=u1 の端)の原点(親の u, d)と回転角(rad)。"""
-    C = st["corners"]
-    a = math.radians(C["alpha_deg"])
-    sg = -1 if k == 0 else 1
-    return (sg * C["u_c"], 0.0), -sg * a
-
-
-def _beyond(st, k, p):
-    """点 p(親の u, d)が折れ目より端の側なら正。折れ目は (±u_c, 0) から外へ alpha/2 傾いた線。"""
-    C = st["corners"]
-    sg = -1 if k == 0 else 1
-    t = math.tan(math.radians(C["alpha_deg"]) / 2)
-    return sg * p[0] - C["u_c"] - p[1] * t
-
-
-def _corner(name):
-    base = base_name(name)
-    k = int(name[-1])
+def _frames(base, k):
+    """端 k の折れた面の局所座標の行列(親の局所座標へ)の一覧。"""
     P = config.load()["stands"][base]
-    C = P["corners"]
-    (ou, od), th = _frame(P, k)
-    poly = _clip(plan_poly(P), lambda p: _beyond(P, k, p))
-    c, s = math.cos(-th), math.sin(-th)
-    local = [((u - ou) * c - (d - od) * s, (u - ou) * s + (d - od) * c) for (u, d) in poly]
-    sg = -1 if k == 0 else 1
-    st = {key: P[key] for key in ("side", "wall", "segments", "front_wall_h", "back_parapet") if key in P}
-    st.update(u0=[[0.0, -1e4]], u1=[[0.0, 1e4]], _poly=local, _base=base, _k=k,
-              aisle_us=[sg * u for u in C.get("aisle_us", [])],
-              voms=[{"seg": C["vom_seg"], "us": [sg * u for u in C.get("vom_us", [])]}] if C.get("vom_us") else [],
-              gate_nos=C.get("gate_nos", [])[k:k + 1])
+    sg = -1.0 if k == 0 else 1.0
+    m = Matrix.Identity(4)
+    out = []
+    for i, F in enumerate(P["facets"]):
+        at = abs(P["span"][k]) if i == 0 else F["at"]
+        m = m @ Matrix.Translation((sg * at, 0.0, 0.0)) @ Matrix.Rotation(-sg * math.radians(F["alpha"]), 4, "Z")
+        out.append(m.copy())
+    return out
+
+
+def _half(p, n, c):
+    """n·p >= c の側を残す関数。"""
+    return lambda q: n[0] * q[0] + n[1] * q[1] - c
+
+
+def _make(name):
+    base, k, i = _split(name)
+    P = config.load()["stands"][base]
+    st = dict(P)
+    dE = _sect_depth(P)
+    big = 200.0
+    m0 = stand_xf(P["side"], P["wall"])
+    st["_base"], st["_k"], st["_i"] = base, k, i
+    if k is None:
+        st["_xf"] = m0
+        poly = [(-big, 0.0), (big, 0.0), (big, dE), (-big, dE)]
+        for kk in (0, 1):
+            sg = -1.0 if kk == 0 else 1.0
+            u = P["span"][kk]
+            if kk in P.get("facet_sides", []):
+                t = math.tan(math.radians(P["facets"][0]["alpha"]) / 2)
+                poly = _clip(poly, lambda q, sg=sg, u=u, t=t: abs(u) + q[1] * t - sg * q[0])
+            else:
+                poly = _clip(poly, lambda q, sg=sg, u=u: sg * (u - q[0]))
+        for ln in P.get("clip", []):
+            for sx in (-1.0, 1.0):
+                poly = _clip(poly, _line_local(st["_xf"], ln, sx, P))
+        st["_poly"] = poly
+        if "back" in P:                                  # 後ろの縁の弧の内側だけ残す
+            _cache[name] = st
+            R = rim(name)
+            for (x0, _, y0, _), (x1, _, y1, _) in zip(R, R[1:]):
+                poly = _clip(poly, lambda q, x0=x0, x1=x1, y0=y0, y1=y1: (y0 + (y1 - y0) * (q[0] - x0) / (x1 - x0)) - q[1])
+            st["_poly"] = poly
+        return st
+    sg = -1.0 if k == 0 else 1.0
+    F = P["facets"][i]
+    st["_xf"] = m0 @ _frames(base, k)[i]
+    poly = [(-big, 0.0), (big, 0.0), (big, dE), (-big, dE)]
+    t = math.tan(math.radians(F["alpha"]) / 2)
+    poly = _clip(poly, lambda q: sg * q[0] + q[1] * t)                      # 内の折れ目
+    if i + 1 < len(P["facets"]):                                            # 外の折れ目
+        G = P["facets"][i + 1]
+        t2 = math.tan(math.radians(G["alpha"]) / 2)
+        poly = _clip(poly, lambda q: G["at"] + q[1] * t2 - sg * q[0])
+    for ln in F.get("clip", []):
+        poly = _clip(poly, _line_local(st["_xf"], ln, None, P))
+    st["_poly"] = poly
+    if "back" in P:
+        whole = list(poly)
+        st["_edge"] = lambda d: _poly_span(whole, d)
+        _cache[name] = st
+        (x0, _, y0, _), (x1, _, y1, _) = rim(name)
+        st["_poly"] = _clip(poly, lambda q: (y0 + (y1 - y0) * (q[0] - x0) / (x1 - x0)) - q[1])
+    st["aisle_us"] = {key: [([sg * v[0], v[1]] if isinstance(v, list) else sg * v) for v in F.get("aisles", {}).get(key, [])]
+                      for key in ("lower", "upper")}
+    st["voms"] = [dict(v, us=[sg * u for u in v["us"]], nos=[v["nos"][k]] if v.get("nos") else None) for v in F.get("voms", [])]
+    for key in ("deck", "vip"):
+        st.pop(key, None)
     return st
 
 
+def _line_local(xf, ln, sx, P):
+    """世界座標の |X|, |Y| で書いた線 [[x0, y0], [x1, y1], 残す側の点 [x, y]] を、局所座標の「残す側が正」の関数に。
+    符号は面の中心のある象限に合わせる(sx があれば X の符号はそれ)。"""
+    c = xf @ Vector((0.0, 5.0, 0.0))
+    sgx = sx if sx is not None else (1.0 if c.x > 0 else -1.0)
+    sgy = 1.0 if c.y > 0 else -1.0
+    inv = xf.inverted()
+    q = [inv @ Vector((p[0] * sgx, p[1] * sgy, 0.0)) for p in ln]
+    (ax, ay), (bx, by), (kx, ky) = [(v.x, v.y) for v in q]
+    n = (-(by - ay), bx - ax)
+    L = math.hypot(*n)
+    s = 1.0 if (kx - ax) * n[0] + (ky - ay) * n[1] > 0 else -1.0
+    return lambda p: s * ((p[0] - ax) * n[0] + (p[1] - ay) * n[1]) / L
+
+
 def xf(name):
-    st = stand(name)
-    m = stand_xf(st["side"], st["wall"])
-    if "_k" in st:
-        (ou, od), th = _frame(config.load()["stands"][st["_base"]], st["_k"])
-        m = m @ Matrix.Translation((ou, od, 0.0)) @ Matrix.Rotation(th, 4, "Z")
-    return m
-
-
-def plan_poly(st):
-    """スタンドの平面の外形 [(u, d)](u1 の側を前から後ろへ、u0 の側を後ろから前へ)。"""
-    dE = depth(st)
-    ds = sorted(set([0.0, dE] + [p[0] for k in ("u0", "u1") if isinstance(st[k][0], (list, tuple))
-                                 for p in st[k] if 0.0 < p[0] < dE]))
-    return [(_edge(st["u1"], d), d) for d in ds] + [(_edge(st["u0"], d), d) for d in reversed(ds)]
+    return stand(name)["_xf"]
 
 
 def _clip(poly, f):
@@ -147,31 +253,19 @@ def treads(st):
     return out
 
 
-def _edge(pts, d):
-    """端の位置。pts は [[d, u], ...](d の小さい順)。間は直線、外は端の値。
-    花園のひな形の [a, b](u = a + b*d)の書き方も受ける。"""
-    if not isinstance(pts[0], (list, tuple)):
-        return pts[0] + pts[1] * d
-    if d <= pts[0][0]:
-        return pts[0][1]
-    for (d0, u0), (d1, u1) in zip(pts, pts[1:]):
-        if d <= d1:
-            return u0 + (u1 - u0) * (d - d0) / (d1 - d0) if d1 > d0 else u1
-    return pts[-1][1]
-
-
 def u_range(st, d):
-    """深さ d での左右の端。角のブロックで線が平面にかからないときは (m, m) の幅 0 を返す。"""
-    a, b = _edge(st["u0"], d), _edge(st["u1"], d)
-    poly = st.get("_poly")
-    if poly:
-        sp = _poly_span(poly, d)
-        if sp is None:
-            return (0.0, 0.0)
-        a, b = max(a, sp[0]), min(b, sp[1])
-    if b < a:
-        a = b = (a + b) / 2
-    return a, b
+    """深さ d での左右の端。面にかからないときは (0, 0)。"""
+    sp = _poly_span(st["_poly"], d)
+    return sp if sp else (0.0, 0.0)
+
+
+def folds(st):
+    """左右の端が折れ目(その向こうに続きの面がある)かどうか (u の小さい側, 大きい側)。折れ目には縦通路が載る。"""
+    P = config.load()["stands"][st["_base"]]
+    if st["_k"] is None:
+        return tuple(k in P.get("facet_sides", []) or "clip" in P for k in (0, 1))
+    inner, outer = True, st["_i"] + 1 < len(P["facets"]) or st["_base"] in ("north", "south")
+    return (inner, outer) if st["_k"] == 1 else (outer, inner)
 
 
 def width(st, d):
@@ -180,53 +274,83 @@ def width(st, d):
 
 
 def breaks(st, d0, d1):
-    """d0〜d1 の間にある端の折れ目の d(段の面を折れ目で分けるため)。"""
-    out = []
-    for k in ("u0", "u1"):
-        pts = st[k]
-        if isinstance(pts[0], (list, tuple)):
-            out += [p[0] for p in pts if d0 + 1e-6 < p[0] < d1 - 1e-6]
-    out += [p[1] for p in st.get("_poly", []) if d0 + 1e-6 < p[1] < d1 - 1e-6]
-    return sorted(set(out))
+    """d0〜d1 の間にある外形の角の d(段の面を角で分けるため)。"""
+    return sorted(set(round(p[1], 4) for p in st["_poly"] if d0 + 1e-4 < p[1] < d1 - 1e-4))
 
 
 def depth(st):
     return treads(st)[-1]["d1"]
 
 
+def reach(st):
+    """外形のいちばん深い所。"""
+    return max(p[1] for p in st["_poly"])
+
+
 def top_z(st):
     return treads(st)[-1]["z"]
 
 
-def aisle_us(st):
-    """縦通路の中心の u(両端は含まない)。"aisle_us" があればそれ、なければ前の端(角で切る前)を aisles 等分。"""
-    if "aisle_us" in st:
-        return list(st["aisle_us"])
-    n = st.get("aisles", 0)
-    a, b = _edge(st["u0"], 0.0), _edge(st["u1"], 0.0)
-    return [a + (b - a) * i / n for i in range(1, n)] if n else []
+def cross_seg(st):
+    """横通路の区間の番号(断面の 2 つ目の flat)。"""
+    fl = [i for i, s in enumerate(st["segments"]) if s[0] == "flat"]
+    return fl[1]
+
+
+def cross(st):
+    """横通路の踏み面。"""
+    s = cross_seg(st)
+    return [t for t in treads(st) if t["seg"] == s][0]
+
+
+def aisles(st, seg=None):
+    """縦通路の一覧 [(中心の u, 幅)](両端と折れ目の通路は含まない)。seg を渡すと、その段の側(下・上)のものだけ。"""
+    w = config.load()["seats"]["aisle_w"] if "aisle_w" not in st else st["aisle_w"]
+    A = st.get("aisle_us", [])
+    if isinstance(A, dict):
+        if seg is None:
+            src = list(A.get("lower", [])) + [v for v in A.get("upper", []) if v not in A.get("lower", [])]
+        else:
+            src = A.get("lower" if seg < cross_seg(st) else "upper", [])
+    else:
+        src = A
+    return [(v[0], v[1]) if isinstance(v, (list, tuple)) else (v, w) for v in src]
+
+
+def aisle_us(st, seg=None):
+    return [u for u, _ in aisles(st, seg)]
 
 
 def voms(st):
-    """出入口(ボミトリー)の一覧 [{u0, u1, d0, d1, zf, ztop}]。横通路の後ろに食い込む箱。"""
-    sc = config.load()["seats"]
+    """出入口の一覧 [{u0, u1, d0, d1, zf, seg, kind, no}]。u0〜u1 は席を切る内のり、壁は外へ t。
+    kind: 'west'(ブロックいっぱいの浅い箱)、'gate'(両脇の壁の間を奥へ下りる)、'mouth'(前の壁から奥へ)。"""
     T = treads(st)
     out = []
-    nos = list(st.get("gate_nos", []))
     for v in st.get("voms", []):
         flat = [t for t in T if t["seg"] == v["seg"]][0]
-        vw = st.get("vom_w", sc["vom_w"])            # スタンドごとに変えられる(東は写真 100 で広い)
-        rows = [t for t in T if t["d0"] >= flat["d1"] - 1e-6][:v.get("rows", st.get("vom_rows", sc["vom_rows"]))]
-        AU = aisle_us(st)
-        for u in v["us"]:
-            # 縦通路の上に載る箱は、箱の両脇を短い階段が上る(写真 100 のゲート 12〜14、JSC の座席図)。side は階段の u の区間
-            side = []
-            if st.get("vom_side_stairs") and any(abs(a - u) < 0.6 for a in AU):
-                g, sw = 0.2, sc["aisle_w"]
-                side = [(u - vw / 2 - g - sw, u - vw / 2 - g), (u + vw / 2 + g, u + vw / 2 + g + sw)]
-            out.append(dict(u0=u - vw / 2, u1=u + vw / 2, d0=flat["d1"], d1=rows[-1]["d1"],
-                            zf=flat["z"], ztop=rows[-1]["z"] + rows[-1]["riser"] + 1.1,
-                            no=nos.pop(0) if nos else None, side=side, open_stair=v.get("open_stair", False)))
+        rows = [t for t in T if t["d0"] >= flat["d1"] - 1e-6 and t["kind"] == "row"][:v["rows"]]
+        for j, u in enumerate(v["us"]):
+            nos = v.get("nos") or []
+            out.append(dict(u0=u - v["w"] / 2, u1=u + v["w"] / 2, d0=flat["d1"], d1=rows[-1]["d1"], zf=flat["z"], seg=v["seg"],
+                            kind=v["kind"], no=nos[j] if j < len(nos) else None, t=v.get("t", 0.2),
+                            open_stair=v.get("open_stair", False)))
+    return out
+
+
+def win_cuts(st, t):
+    """段 t のうち、ない所の u の区間(row_windows: 後ろの段が一部の幅だけある所)。"""
+    W = st.get("row_windows")
+    if not W or st["_k"] is not None or t["seg"] < W["seg"]:
+        return []
+    i = t["row"] - W["from"] if t["seg"] == W["seg"] else len(W["u"]) - 1
+    if i < 0:
+        return []
+    out, p = [], -300.0
+    for (a, b) in sorted(W["u"][i]):
+        if a > p:
+            out.append((p, a))
+        p = b
+    out.append((p, 300.0))
     return out
 
 
@@ -245,3 +369,9 @@ def subtract(a, b, cuts):
                     nxt.append((c1, x1))
         out = nxt
     return out
+
+
+def stand_world(side):
+    """原点を通る局所座標(u = 左右、d = 外へ)。床や花壇など、スタンドの前の壁によらない物に使う。"""
+    from .util import stand_xf
+    return stand_xf(side, 0.0)

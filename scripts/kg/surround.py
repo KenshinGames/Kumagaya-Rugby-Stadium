@@ -9,7 +9,7 @@ import math
 import os
 import random
 
-from . import config, materials as M
+from . import config, materials as M, terrain
 from .util import MB, coll
 
 WALLS = ["house_a", "house_b", "house_c", "apart_a", "apart_b", "apart_c", "office_a", "office_b", "office_c",
@@ -182,7 +182,7 @@ def _bowl(st, c):
 
 def _ground(c):
     mb = MB()
-    mb.rect(-4000.0, 4000.0, -4000.0, 4000.0, -0.15, M.get("ground_far"))
+    terrain.ground(mb, M.get("ground_far"))
     mb.build("ground", c)
 
 
@@ -190,8 +190,7 @@ def _areas(S, c):
     mb = MB()
     for a in S["areas"]:
         name, z = AREA_MAT[a["kind"]]
-        z -= 0.1                         # 熊谷: 周りの面はすべて芝(Z 0)より下に置く(公園の面がスタジアムの中まで覆うため)
-        mb.face([(p[0], p[1], z) for p in a["poly"]], M.get(name))
+        terrain.drape(mb, a["poly"], z, M.get(name))
     mb.build("areas", c)
 
 
@@ -199,7 +198,7 @@ def _roads(S, c):
     car, walk = MB(), MB()
     for r in S["roads"]:
         k, w = r["kind"], r["w"]
-        z = ROAD_Z[k] - 0.1
+        z = ROAD_Z[k]
         mb = walk if k in WALK else car
         mat = M.get("paving_light") if k in WALK else M.get("asphalt")
         pts = r["line"]
@@ -209,14 +208,13 @@ def _roads(S, c):
             if L < 1e-3:
                 continue
             nx, ny = -dy / L * w / 2, dx / L * w / 2
-            mb.face(((p[0] + nx, p[1] + ny, z), (p[0] - nx, p[1] - ny, z), (q[0] - nx, q[1] - ny, z),
-                     (q[0] + nx, q[1] + ny, z)), mat)
+            terrain.drape(mb, ((p[0] + nx, p[1] + ny), (p[0] - nx, p[1] - ny), (q[0] - nx, q[1] - ny), (q[0] + nx, q[1] + ny)), z, mat)
         if k not in WALK and w >= 5:
             # 曲がり角の隙間を丸い板で埋める
             for p in pts:
                 n = 8
-                mb.face([(p[0] + w / 2 * math.cos(2 * math.pi * i / n), p[1] + w / 2 * math.sin(2 * math.pi * i / n), z - 0.001)
-                         for i in range(n)], mat)
+                terrain.drape(mb, [(p[0] + w / 2 * math.cos(2 * math.pi * i / n), p[1] + w / 2 * math.sin(2 * math.pi * i / n)) for i in range(n)],
+                              z - 0.001, mat)
     car.build("roads", c)
     walk.build("walks", c)
 
@@ -339,7 +337,11 @@ def _plateau_buildings(S, B, c):
         cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
         if any(_inside((cx, cy), o) for o in stad):
             continue
+        if -12 < cx < 12 and -95 < cy < -70:
+            continue                       # メインの裏の車寄せは mainback.py で作る(PLATEAU では窓のない箱)
         h = max(p[2] for p in P)
+        zg = min(terrain.gz(cx, cy), min(terrain.gz(x, y) for x in (min(xs), max(xs)) for y in (min(ys), max(ys))))
+        P = [(p[0], p[1], p[2] + zg) for p in P]
         key = b["id"] or "%.1f_%.1f" % (cx, cy)
         if key.endswith("d6ecd4be"):
             wall = M.get("office_d")           # 比較 05 の写真の中央の暗い茶色の格子の窓のビル(PLATEAU 95 m、伊藤忠商事東京本社ビル)
@@ -353,7 +355,9 @@ def _plateau_buildings(S, B, c):
         if key.endswith(KG_VAULT):
             # 熊谷: 北西の白い膜のかまぼこ屋根の建物(国土地理院の空中写真。PLATEAU は箱、高さ 10.1 m は PLATEAU の値)
             gpts = _hull([(p[0], p[1]) for p in P])
-            _vault(mb, gpts, h, M.get("membrane_white"), M.get("membrane_white"))
+            vb = MB()
+            _vault(vb, gpts, h, M.get("membrane_white"), M.get("membrane_white"))
+            terrain.drop(vb.build("kg_vault", c), cx, cy)
             boxes.append((min(xs) - 1, max(xs) + 1, min(ys) - 1, max(ys) + 1))
             n += 1
             continue
@@ -416,9 +420,11 @@ def _buildings(S, c):
         area, (cx, cy) = _poly_area_c(poly)
         par = 0.9 if h > 7 and area > 60 else 0.0
         n = len(poly)
+        zg = min(terrain.gz(*p) for p in poly)
+        h += zg
         for i in range(n):
             p, q = poly[i], poly[(i + 1) % n]
-            mb.face(((p[0], p[1], 0.0), (q[0], q[1], 0.0), (q[0], q[1], h + par), (p[0], p[1], h + par)), wall)
+            mb.face(((p[0], p[1], zg), (q[0], q[1], zg), (q[0], q[1], h + par), (p[0], p[1], h + par)), wall)
         mb.face([(p[0], p[1], h) for p in poly], roofs[int(r * 7) % 3])
         if area < 120 or h < 8 or not _inside((cx, cy), poly):
             continue

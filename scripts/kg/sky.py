@@ -13,6 +13,30 @@ DAY_SUN_AZIMUTH = float(os.environ.get("SUN_AZ", 228.0))
 DAY_SUN_ELEVATION = float(os.environ.get("SUN_EL", 36.0))
 
 
+# 昼の色の出し方。写真(カメラの標準の色)に近いのは PBR Neutral。AgX は空も席も白っぽく眠くなる(10 回目の見比べ)
+DAY_VIEW = os.environ.get("HZ_VT", "Khronos PBR Neutral")
+DAY_LOOK = os.environ.get("HZ_LOOK", "None")
+DAY_EXPOSURE = float(os.environ.get("HZ_EXP", 0.0))
+
+
+def _look(scene, view, look, exposure, white):
+    """色の出し方。white は白く写す光の色温度(K)。None なら合わせない。"""
+    vs = scene.view_settings
+    vs.view_transform = view
+    try:
+        vs.look = look
+    except Exception as e:
+        print("[look] 設定できません:", look, e)
+    vs.exposure = exposure
+    try:
+        vs.use_white_balance = white is not None
+        if white is not None:
+            vs.white_balance_temperature = white
+    except Exception as e:
+        print("[look] 白の合わせは使えません:", e)
+    print("[look]", vs.view_transform, vs.look, vs.exposure, white)
+
+
 def sun_vector(az_deg, el_deg):
     """方位角(北=0、東=90)と高度から、太陽へ向かう単位ベクトル(シーンの座標)。"""
     ax = math.radians(config.load()["site"]["x_axis_azimuth_deg"])
@@ -20,6 +44,20 @@ def sun_vector(az_deg, el_deg):
     d = math.radians(az_deg) - ax
     el = math.radians(el_deg)
     return Vector((math.cos(d) * math.cos(el), -math.sin(d) * math.cos(el), math.sin(el)))
+
+
+def sun_at(month, day, hour, minute, lat=36.17, lon=139.40):
+    """日本時間の日付と時刻から太陽の (方位, 高さ)。比較のときに写真と同じ向きの光にする(±0.5°)。"""
+    n = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][month - 1] + day
+    g = 2 * math.pi / 365 * (n - 1 + (hour - 12) / 24)
+    eq = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g) - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    dec = 0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g) + 0.000907 * math.sin(2 * g)
+    t = hour * 60 + minute + eq + 4 * (lon - 135.0)
+    h = math.radians(t / 4 - 180)
+    la = math.radians(lat)
+    el = math.asin(math.sin(la) * math.sin(dec) + math.cos(la) * math.cos(dec) * math.cos(h))
+    az = math.atan2(math.sin(h), math.cos(h) * math.sin(la) - math.tan(dec) * math.cos(la)) + math.pi
+    return math.degrees(az) % 360, math.degrees(el)
 
 
 def _world(scene):
@@ -54,26 +92,79 @@ def _set_night_collections(night):
                 b.inputs["Emission Strength"].default_value = m["emit_night"] if night else m["emit_day"]
 
 
+# 日なたと日陰の比は写真 K03(冬の晴れ)で約 3.4 : 1。空の実際の色で照らすと日陰が青黒くなるので、
+# 照らす光は「太陽のランプ + 灰色がかった空」、見える空と映り込みは本物の空、と分ける
+SUN_E = float(os.environ.get("HZ_SUN", 3.9))
+FILL = float(os.environ.get("HZ_FILL", 1.45))
+SKY_S = float(os.environ.get("HZ_SKYS", 0.1))
+SKY_GAMMA = float(os.environ.get("HZ_SKYG", 1.5))
+
+
 def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     w, nt = _world(scene)
+    N, L = nt.nodes, nt.links
     v = sun_vector(az, el)
-    sky = nt.nodes.new("ShaderNodeTexSky")
+    sky = N.new("ShaderNodeTexSky")
     sky.sky_type = "MULTIPLE_SCATTERING"
-    sky.sun_disc = True
+    sky.sun_disc = False
     sky.sun_elevation = math.radians(el)
     sky.sun_rotation = math.atan2(v.x, v.y)   # 調べた決まり: +Y から +X へ回る角
     sky.sun_intensity = 1.0
     sky.air_density = 1.0
-    sky.aerosol_density = 1.6
+    sky.aerosol_density = 1.2
     sky.ozone_density = 1.0
-    bg = nt.nodes.new("ShaderNodeBackground")
-    bg.inputs["Strength"].default_value = 0.11
-    out = nt.nodes.new("ShaderNodeOutputWorld")
-    nt.links.new(sky.outputs[0], bg.inputs[0])
-    nt.links.new(_clouds(nt, bg.outputs[0]), out.inputs[0])
+    # 見える空は、写真 K02・K03 の濃い青に合わせて、明るさを整えてから 1.5 乗する(空の 4 か所の画素で合わせた)
+    sc = N.new("ShaderNodeVectorMath"); sc.operation = "SCALE"
+    sc.inputs["Scale"].default_value = SKY_S * 24.0 / max(el, 8.0)          # 太陽が低いほど計算の空は暗くなるが、写真 06(高さ 17°)と 08(28°)の空はほぼ同じ明るさ
+    L.new(sky.outputs[0], sc.inputs[0])
+    gm = N.new("ShaderNodeGamma"); gm.inputs["Gamma"].default_value = SKY_GAMMA
+    L.new(sc.outputs[0], gm.inputs["Color"])
+    bg = N.new("ShaderNodeBackground")
+    L.new(gm.outputs[0], bg.inputs[0])
+    seen = _clouds(nt, bg.outputs[0])
+    # 照らす空: 上は薄い青、地平線は白
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    L.new(tc.outputs["Generated"], sep.inputs[0])
+    mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
+    mx.inputs["A"].default_value = (0.66, 0.67, 0.69, 1)
+    mx.inputs["B"].default_value = (0.44, 0.49, 0.57, 1)
+    L.new(sep.outputs["Z"], mx.inputs["Factor"])
+    fill = N.new("ShaderNodeBackground")
+    fill.inputs["Strength"].default_value = FILL
+    L.new(mx.outputs["Result"], fill.inputs["Color"])
+    lp = N.new("ShaderNodeLightPath")
+    a = N.new("ShaderNodeMath"); a.operation = "MAXIMUM"
+    L.new(lp.outputs["Is Camera Ray"], a.inputs[0]); L.new(lp.outputs["Is Glossy Ray"], a.inputs[1])
+    b = N.new("ShaderNodeMath"); b.operation = "MAXIMUM"
+    L.new(a.outputs[0], b.inputs[0]); L.new(lp.outputs["Is Transmission Ray"], b.inputs[1])
+    ms = N.new("ShaderNodeMixShader")
+    L.new(b.outputs[0], ms.inputs[0]); L.new(fill.outputs[0], ms.inputs[1]); L.new(seen, ms.inputs[2])
+    out = N.new("ShaderNodeOutputWorld")
+    L.new(ms.outputs[0], out.inputs[0])
+    _sun(v)
     _set_night_collections(False)
-    scene.view_settings.exposure = 0.1
+    _look(scene, DAY_VIEW, DAY_LOOK, DAY_EXPOSURE, None)
     _glare(scene, False)
+
+
+def sun_strength(el):
+    """日の強さ: 低いほど空気を長く通って弱くなる(晴れの日の近似 0.7^(AM^0.678))。高さ 25° を 1 とする。"""
+    f = lambda e: 0.7 ** ((1.0 / (math.sin(math.radians(e)) + 0.50572 * (e + 6.07995) ** -1.6364)) ** 0.678)
+    return f(max(el, 1.0)) / f(25.0)
+
+
+def _sun(v):
+    from .util import coll
+    ob = bpy.data.objects.get("day_sun")
+    if ob is None:
+        ld = bpy.data.lights.new("day_sun", "SUN")
+        ob = bpy.data.objects.new("day_sun", ld)
+        coll("day_sun").objects.link(ob)
+    ob.data.energy = SUN_E * sun_strength(math.degrees(math.asin(v.z)))
+    ob.data.angle = math.radians(0.6)
+    ob.data.color = (1.0, 0.95, 0.88)
+    ob.rotation_euler = v.to_track_quat("Z", "Y").to_euler()
 
 
 def setup_night(scene):
@@ -97,12 +188,12 @@ def setup_night(scene):
     out = N.new("ShaderNodeOutputWorld")
     L.new(bg.outputs[0], out.inputs[0])
     _set_night_collections(True)
-    scene.view_settings.exposure = 0.0
+    _look(scene, "AgX", "AgX - Punchy", 0.0, None)
     _glare(scene, True)
 
 
 CLOUD_BRIGHT = float(os.environ.get("HZ_CLOUD", 1.6))
-CLOUD_COVER = float(os.environ.get("HZ_COVER", 0.5))
+CLOUD_COVER = float(os.environ.get("HZ_COVER", 0.42))
 
 
 def _clouds(nt, sky_shader):
@@ -123,8 +214,8 @@ def _clouds(nt, sky_shader):
     zc = mth("MAXIMUM", sep.outputs["Z"], 0.04)
     u = mth("DIVIDE", sep.outputs["X"], bs=zc)
     v = mth("DIVIDE", sep.outputs["Y"], bs=zc)
-    cv = N.new("ShaderNodeCombineXYZ")
-    L.new(u, cv.inputs[0]); L.new(v, cv.inputs[1])
+    cv = N.new("ShaderNodeCombineXYZ")                           # 西から東へ流れるすじ雲: 片方向に長く伸ばす
+    L.new(mth("MULTIPLY", u, 1.15), cv.inputs[0]); L.new(mth("MULTIPLY", v, 0.30), cv.inputs[1])
     nz = N.new("ShaderNodeTexNoise"); nz.noise_dimensions = "3D"
     nz.inputs["Scale"].default_value = 0.9
     nz.inputs["Detail"].default_value = 8.0
@@ -132,14 +223,14 @@ def _clouds(nt, sky_shader):
     L.new(cv.outputs[0], nz.inputs["Vector"])
     cover = N.new("ShaderNodeMapRange")
     cover.inputs["From Min"].default_value = 1.0 - CLOUD_COVER * 0.9
-    cover.inputs["From Max"].default_value = 1.0 - CLOUD_COVER * 0.9 + 0.16
+    cover.inputs["From Max"].default_value = 1.0 - CLOUD_COVER * 0.9 + 0.30
     L.new(nz.outputs["Fac"], cover.inputs["Value"])
     fade = N.new("ShaderNodeMapRange")
     fade.inputs["From Min"].default_value = 0.02
     fade.inputs["From Max"].default_value = 0.22
     L.new(sep.outputs["Z"], fade.inputs["Value"])
     mask = mth("MULTIPLY", cover.outputs["Result"], bs=fade.outputs["Result"])
-    mask = mth("MULTIPLY", mask, 0.95)
+    mask = mth("MULTIPLY", mask, 0.55)
     # 雲の明るさにむら(下が少し灰色)
     shade = N.new("ShaderNodeMapRange")
     shade.inputs["To Min"].default_value = 0.62
@@ -198,13 +289,6 @@ def setup_render(scene, samples=64, res=(1600, 900)):
     scene.render.resolution_x, scene.render.resolution_y = res
     scene.render.resolution_percentage = 100
     scene.render.use_persistent_data = True
-    import os
-    scene.view_settings.view_transform = os.environ.get("HZ_VT", "AgX")
-    try:
-        scene.view_settings.look = os.environ.get("HZ_LOOK", "AgX - Punchy")
-    except Exception as e:
-        print("[render] look を設定できません", e)
-    print("[render] view", scene.view_settings.view_transform, scene.view_settings.look)
     scene.render.image_settings.file_format = "PNG"
 
 

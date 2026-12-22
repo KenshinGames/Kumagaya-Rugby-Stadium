@@ -2,7 +2,7 @@
 import math
 
 from . import config, materials as M
-from .util import MB, coll
+from .util import MB, coll, text_obj
 
 Z_LINE = 0.012
 
@@ -20,13 +20,13 @@ def build():
 
 def _turf(cfg, c):
     t = cfg["turf"]
-    w = cfg["walls"]
     mb = MB()
     mb.rect(t["x_min"], t["x_max"], t["y_min"], t["y_max"], 0.0, M.get("grass"))
     mb.build("turf", c)
     # 芝の外の人工芝の帯。スタンドの下までのばしておく(外側はスタンドが隠す)
     mb = MB()
-    mb.rect(w["south_x"] - 6, w["north_x"] + 3, w["east_y"] - 3, w["west_y"] + 3, -0.02, M.get("apron"))
+    x0, x1, y0, y1 = t["apron"]
+    mb.rect(x0 - 3, x1 + 3, y0 - 3, y1 + 3, -0.012, M.get("apron"))
     mb.build("apron", c)
 
 
@@ -99,8 +99,11 @@ def _goals(cfg, c):
             p = g["pad_size"] / 2
             ph = g["pad_height"]
             # パッドはポストを包み、フィールド側へ少し出る
-            pads.box(x - p, x + p, y - p, y + p, 0.0, ph * 0.78, M.get("pad_white"))
-            pads.box(x - p, x + p, y - p, y + p, ph * 0.78, ph, M.get("pad_red"), bottom=False)
+            pads.box(x - p, x + p, y - p, y + p, 0.0, ph, M.get("pad_red"))
+            for (nx, ny) in ((1, 0), (-1, 0), (0, 1), (0, -1)):          # 縦書きの文字(写真は実在の会社名。架空の名前にした)
+                for k, ch in enumerate("ホシノカワ"):
+                    text_obj("pad_%d_%d_%d%d_%d" % (sx, sy, nx, ny, k), ch, 0.27, M.get("text_white"), c,
+                             (x + nx * (p + 0.004), y + ny * (p + 0.004), ph - 0.27 - k * 0.355), (nx, ny, 0), jp=True)
         mb.cyl((x, -ps, g["crossbar_height"]), (x, ps, g["crossbar_height"]), g["crossbar_radius"], white, n=12)
     mb.build("goal_posts", c, smooth=True)
     pads.build("goal_pads", c)
@@ -131,48 +134,37 @@ def _flags(cfg, c):
         p1 = (x, y, h - 0.02 - fl["flag_h"])
         p2 = (x + dx, y + dy, h - 0.06 - fl["flag_h"])
         p3 = (x + dx, y + dy, h - 0.06)
-        mb.face((p0, p1, p2, p3), M.get("flag_red"))
+        mb.face((p0, p1, p2, p3), M.get("pad_white"))
     mb.build("flags", c)
 
 
 def _benches(cfg, c):
+    """控えのベンチ(写真 K04・K01): 白い細い骨、後ろの壁から前へ丸くかぶさる透明な屋根、青い座席の列。"""
     b = cfg["benches"]
-    y_front = b["y"] - b["depth"] / 2
-    y_back = b["y"] + b["depth"] / 2
-    h = b["height"]
-    frame = M.get("white_steel")
-    clear = M.get(b.get("roof", "poly_clear"))
+    frame, clear, seat, blk = M.get("white_steel"), M.get("glass_rail"), M.get("kseat_blue"), M.get("cup_black")
+    h, dp = b["height"], b["depth"]
+    yb = b["y"] - dp / 2                                                # 後ろ(メイン側)
     mb = MB()
-    n = 8
-    lens = b.get("lengths") or [b["length"]] * len(b["x_centers"])
-    for xc, L in zip(b["x_centers"], lens):
-        x0, x1 = xc - L / 2, xc + L / 2
-        # 後ろの壁から前へ丸くかぶさる屋根(4 分の 1 の弧)
-        prof = []
-        back_h = h * 0.45
-        for i in range(n + 1):
-            a = math.pi / 2 * i / n
-            prof.append((y_back - (y_back - y_front) * math.sin(a) * 0.95,
-                         back_h + (h - back_h) * (1 - math.cos(a)) ** 0.6))
-        prof = [(y_back, 0.0)] + prof
-        for i in range(len(prof) - 1):
-            p, q = prof[i], prof[i + 1]
-            mb.face(((x0, p[0], p[1]), (x1, p[0], p[1]), (x1, q[0], q[1]), (x0, q[0], q[1])), clear)
-        # 側面
+    prof = [(yb, 0.05), (yb, 0.55), (yb - 0.02, 1.05), (yb + 0.08, 1.5), (yb + 0.32, 1.82), (yb + 0.7, h - 0.02), (yb + 1.15, h), (yb + dp + 0.05, h - 0.09)]
+    for (x0, x1) in b["x"]:
+        for p, q in zip(prof, prof[1:]):
+            mb.face(((x0, *p), (x1, *p), (x1, *q), (x0, *q)), clear)
         for x in (x0, x1):
-            pts = [(x, p[0], p[1]) for p in prof] + [(x, prof[-1][0], prof[-1][1] - 0.05), (x, y_back - 0.3, 0.0)]
-            mb.face(pts, clear)
-        # 骨
-        nr = max(1, int(round(L / 2.0)))
-        for k in range(nr + 1):
-            x = x0 + (x1 - x0) * k / nr
-            for i in range(len(prof) - 1):
-                p, q = prof[i], prof[i + 1]
-                mb.bar((x, p[0], p[1]), (x, q[0], q[1]), 0.05, 0.05, frame)
-        for p in (prof[1], prof[-1]):
-            mb.bar((x0, p[0], p[1]), (x1, p[0], p[1]), 0.05, 0.05, frame)
-        # 腰掛け
-        mb.box(x0 + 0.3, x1 - 0.3, y_back - 0.75, y_back - 0.3, 0.38, 0.46, M.get("bench_blue"))
-        mb.box(x0 + 0.3, x1 - 0.3, y_back - 0.32, y_back - 0.25, 0.46, 0.95, M.get("bench_blue"))
-        mb.box(x0, x1, y_front - 0.1, y_back, 0.0, 0.03, M.get("concrete_light"))
+            mb.face([(x, *p) for p in prof] + [(x, yb + dp - 0.4, 1.2), (x, yb + dp - 0.55, 0.05)], clear)
+            for (p, q) in ((prof[-1], (yb + dp - 0.4, 1.2)), ((yb + dp - 0.4, 1.2), (yb + dp - 0.55, 0.05))):
+                mb.bar((x, *p), (x, *q), 0.05, 0.05, frame)
+        n = int(round((x1 - x0) / 1.55))
+        for k in range(n + 1):
+            x = x0 + (x1 - x0) * k / n
+            for p, q in zip(prof, prof[1:]):
+                mb.bar((x, *p), (x, *q), 0.045, 0.045, frame)
+        for p in (prof[1], prof[3], prof[5], prof[-1]):
+            mb.bar((x0, *p), (x1, *p), 0.04, 0.04, frame)
+        m = int((x1 - x0 - 0.3) / 0.52)
+        for k in range(m):
+            x = x0 + 0.15 + (x1 - x0 - 0.3) * (k + 0.5) / m
+            mb.box(x - 0.21, x + 0.21, yb + 0.35, yb + 0.80, 0.42, 0.50, seat)
+            mb.box(x - 0.21, x + 0.21, yb + 0.28, yb + 0.36, 0.46, 0.92, seat)
+        mb.box(x0 + 0.1, x1 - 0.1, yb + 0.45, yb + 0.52, 0.3, 0.42, blk)
+        mb.box(x0, x1, yb - 0.05, yb + dp - 0.45, 0.0, 0.05, M.get("concrete_strip"))
     mb.build("benches", c)

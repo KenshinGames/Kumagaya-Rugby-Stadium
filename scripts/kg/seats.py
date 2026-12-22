@@ -1,18 +1,22 @@
 """⑤座席: 1 脚の形を点の上に並べる。色ごと・スタンドごとに点の集まりを分ける。
 
-色: 紺・青・水色・白の 4 色を、高さに応じた割合(_mix の表 GRAD)で 1 席ずつ細かく混ぜる。下は紺、だんだん青と水色、
-一番上に白が混じる。同じ段の中にも色が混ざる(本人の説明と空撮、2026-12-15)。混ぜ方は乱数(種は固定)。本物は規則的ではないので R2 列はやめた。
-写真から 1 席ずつ色を読む方法(tools/trace_seats.py)は使わない: 斜めの写真では 1 席が 3〜5 画素で、位置のずれ(2〜4 画素)と
-日なた・日陰の読み違いが四角いまだらになり、全体を台無しにした(docs/remaining.md「席の色の失敗」)。
-バックスタンドは縦通路の間の 1 ブロック(12 席)に 1 文字ずつ白い席で文字を描く(下段 KUMAGAYA、上段 SAITAMA)。字は写真から 1 席ずつ読んだ 12 席 × 6 段の升目(GLYPHS)。まっすぐ立てる。文字のブロックの中と上下 1 段の地は紺と青だけ(白を字にくっつけない)。
-メインの上段(stands.upper_treads)は白(写真 p01・SS2)。
+並べ方: 縦通路・折れ目・出入口の間を 1 つのかたまりとして、席の幅で割って真ん中に寄せる(写真 SS1・K01 を真正面に直した画像と、席の列が
+ぴったり合うことを確かめた。tools/blocks.py)。
+色(10 回目): 紺・青・水色・白。写真 15 枚のカメラを 1 度に解いたことで席 1 脚ずつの位置が写真と合うようになったので、
+1 席ずつ写真から読んだ(tools/read_seats.py → config/seat_colors.json)。読めなかった席は、段ごとの割合で埋める。
+南スタンドは正面からの写真がないので、北の色を同じ位置に使う(推定)。
+バックスタンドの文字(下段 KUMAGAYA、上段 SAITAMA)は、写真から 1 席ずつ読んだ 12 席 × 6 段の升目(GLYPHS)。文字の中の地と上下 1 段に白は置かない。
 """
+import json
+import math
+import os
 import random
 
 import bpy
+from mathutils import Vector
 
-from . import config, layout, materials as M, stands
-from .util import coll
+from . import config, layout, materials as M
+from .util import MB, coll
 
 COLORS = ("navy", "blue", "sky", "white")
 
@@ -77,53 +81,126 @@ GLYPHS = {
           ".....##.....",
           ".....##....."],
 }
-L_COLS = 12        # 1 ブロックの席の数(6.33 m − 通路 0.9 m を 0.45 m で割る)。文字は通路から通路までいっぱいに使う
-L_MARGIN = 1       # 文字の上下の段には白を置かない(白い字に乱数の白がくっつくと字の形が崩れる。本人の指摘 2026-12-15)
+L_COLS = 12        # 1 ブロックの席の数。文字は通路から通路までいっぱいに使う
+L_MARGIN = 1       # 文字の上下の段には白を置かない(白い字に白がくっつくと字の形が崩れる。本人の指摘 2026-12-15)
+VIP_PITCH = 0.53
+EXTRA = {"main_upper": "upper_list", "main_terrace": "terrace_list"}   # メインスタンドの上の階と、貴賓室の前の席(main.py)
 
 
-def _seat_mesh(name, mat):
-    """背もたれつきの座席 1 脚(前は -Y)。幅 0.42 m、背もたれ 0.4 m(推定)。"""
-    from .util import MB
-    mb = MB()
-    dark = M.get("dark_steel")
-    W0 = 0.21
-    mb.box(-W0, W0, -0.20, 0.20, 0.38, 0.44, mat)
-    mb.face(((-W0, 0.20, 0.42), (W0, 0.20, 0.42), (W0 - 0.03, 0.27, 0.84), (-W0 + 0.03, 0.27, 0.84)), mat)
-    mb.face(((W0, 0.26, 0.42), (-W0, 0.26, 0.42), (-W0 + 0.03, 0.33, 0.84), (W0 - 0.03, 0.33, 0.84)), mat)
-    mb.face(((-W0 + 0.03, 0.27, 0.84), (W0 - 0.03, 0.27, 0.84), (W0 - 0.03, 0.33, 0.84), (-W0 + 0.03, 0.33, 0.84)), mat)
-    for sg in (-1, 1):
-        q = ((sg * W0, 0.20, 0.42), (sg * W0, 0.26, 0.42), (sg * (W0 - 0.03), 0.33, 0.84), (sg * (W0 - 0.03), 0.27, 0.84))
-        mb.face(q if sg > 0 else q[::-1], mat)
-    mb.box(-0.035, 0.035, 0.02, 0.22, 0.0, 0.38, dark)
-    ob = mb.build(name, coll("seat_proto"))
-    return ob.data
+def _stand_of(name):
+    """席の一覧の名前 → 局所座標のスタンドの名前。"""
+    return "east" if name in EXTRA else name
 
 
-def _ss(a, b, x):
-    t = min(1.0, max(0.0, (x - a) / (b - a)))
-    return t * t * (3 - 2 * t)
+def seat_list(name):
+    """スタンドの席の一覧 [dict(seg, row, blk, col, n, u, d, z, vip)](局所座標)。u は席の中心、d は段の後ろの縁、z は踏み面。
+    blk は段の中での左からのかたまりの番号、col はその中の左からの番号。"""
+    if name in EXTRA:
+        from . import main
+        return getattr(main, EXTRA[name])()
+    st = layout.stand(name)
+    T = layout.treads(st)
+    fold = layout.folds(st)
+    fw = st["aisle_w"] / 2
+    pitch = st["pitch"]
+    P = config.load()["press_box"]
+    dmax = layout.reach(st)
+    top = max(t["row"] for t in T if t["kind"] == "row" and t["seg"] > layout.cross_seg(st))
+    out = []
+    for t in T:
+        if t["kind"] != "row" or t["d1"] > dmax + 1e-6:
+            continue
+        d = t["d1"]
+        a, b = layout.u_range(st, d - 0.05)
+        a1, b1 = layout.u_range(st, d - 0.35)
+        a, b = max(a, a1), min(b, b1)
+        if b - a < 1.2:
+            continue
+        cuts = [(a - 1, a + (fw + 0.04 if fold[0] else 0.12)), (b - (fw + 0.04 if fold[1] else 0.12), b + 1)]
+        cuts += [(u - w / 2, u + w / 2) for u, w in layout.aisles(st, t["seg"])] + layout.win_cuts(st, t)
+        for v in layout.voms(st):
+            if v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6:
+                cuts.append((v["u0"] - v["t"] - 0.03, v["u1"] + v["t"] + 0.03))
+        if st.get("deck") and t["seg"] == 1:
+            y = st["deck"]["side_y"] + 0.24
+            cuts.append((-y, y))
+        if st.get("pit") and st["_k"] is None and t["d0"] < st["pit"]["d"] - 1e-6:
+            cuts += [(-200, -st["pit"]["u0"] + 0.02), (st["pit"]["u0"] - 0.02, 200)]
+        if st.get("tunnel") and st["_k"] is None and t["d0"] < st["tunnel"]["d"]:
+            cuts.append((st["tunnel"]["u"][0] - 0.33, st["tunnel"]["u"][1] + 0.33))
+        if name == "west":                                           # 記者席の箱の下
+            cuts += [(x0, x1) for x0, x1, y in P["seat_cuts"] if st["wall"] + d > y]
+        vip = st.get("vip") if t["seg"] > layout.cross_seg(st) else None
+        if vip:
+            cuts.append((-7.45, 7.45))
+        k = 0
+        for (x0, x1) in layout.subtract(a, b, cuts):
+            n = int((x1 - x0 + 0.02) // pitch)
+            if n <= 0:
+                continue
+            off = (x0 + x1) / 2 - (n - 1) * pitch / 2
+            for i in range(n):
+                out.append(dict(seg=t["seg"], row=t["row"], blk=k, col=i, n=n, u=off + i * pitch, d=d, z=t["z"], vip=False))
+            k += 1
+        if vip:                                                     # 中央の貴賓席(世界座標の X = −u)
+            for (x0, x1, skip) in vip["blocks"]:
+                if t["row"] > top - skip:
+                    continue
+                n = int(round((x1 - x0) / VIP_PITCH))
+                p = (x1 - x0) / n
+                for i in range(n):
+                    out.append(dict(seg=t["seg"], row=t["row"], blk=k, col=i, n=n, u=-x1 + (i + 0.5) * p, d=d, z=t["z"], vip=True))
+                k += 1
+    return out
 
 
-GRAD = ((0.00, (0.80, 0.20, 0.00, 0.00)),
-        (0.30, (0.45, 0.50, 0.05, 0.00)),
-        (0.55, (0.15, 0.60, 0.22, 0.03)),
-        (0.80, (0.03, 0.40, 0.42, 0.15)),
-        (1.00, (0.00, 0.15, 0.40, 0.45)))
+def _letter_mask(name, st):
+    """バックスタンドの文字の一覧。文字ごとに、段の範囲・ブロックの中心の u・字の升目。斜体にはしない(本物はまっすぐ)。"""
+    L = config.load()["seats"].get("letters", {}).get(name)
+    out = []
+    for w in L or []:
+        A = sorted(layout.aisle_us(st))
+        centers = [(p + q) / 2 for p, q in zip(A, A[1:])]
+        n = len(w["word"])
+        for i, ch in enumerate(w["word"]):
+            uc = w["x_center"] + (i - (n - 1) / 2) * w["spacing"]
+            uc = min(centers, key=lambda c: abs(c - uc))            # 通路の間のブロックの真ん中にそろえる
+            out.append(dict(seg=w["seg"], r0=w["rows"][0], r1=w["rows"][1], uc=uc, glyph=GLYPHS[ch]))
+    return out
 
 
-def _mix(f):
-    """高さの割合 f(0=最前、1=最上段)での 4 色(紺・青・水色・白)の割合。下は紺、だんだん青と水色、一番上に白が混じる
-    (本人の説明と空撮 2026-12-15)。表の間は直線でつなぐ。"""
-    f = min(1.0, max(0.0, f))
-    for (f0, w0), (f1, w1) in zip(GRAD, GRAD[1:]):
+def _in_letter(mask, s, pitch):
+    """席 s が文字の白なら True、文字のブロックの中の地なら False、その上下 L_MARGIN 段なら "margin"、文字の外なら None。"""
+    for m in mask:
+        if s["seg"] != m["seg"] or not (m["r0"] - L_MARGIN <= s["row"] < m["r1"] + L_MARGIN):
+            continue
+        c = (s["u"] - m["uc"]) / pitch + (L_COLS - 1) / 2           # 0 〜 11 が席の列(左が u の小さい側)
+        if not (-0.5 <= c < L_COLS - 0.5):
+            continue
+        r = (m["r1"] - 1) - s["row"]                                # 升目の上の行が一番上の段
+        if 0 <= r < len(m["glyph"]):
+            return m["glyph"][r][int(round(c))] == "#"
+        return "margin"
+    return None
+
+
+GRAD = {  # 読めなかった席を埋める割合(紺・青・水色・白)。段の割合 f(0=その層の最前、1=最上段)ごと。写真 SS1・K01・SE2 を真正面に直して数えた目安
+    "lower": ((0.0, (0.75, 0.25, 0.00, 0.0)), (0.7, (0.55, 0.42, 0.03, 0.0)), (1.0, (0.15, 0.65, 0.20, 0.0))),
+    "deck": ((0.0, (0.0, 0.0, 0.13, 0.87)), (1.0, (0.0, 0.0, 0.13, 0.87))),
+    "upper": ((0.0, (0.05, 0.55, 0.40, 0.0)), (0.45, (0.0, 0.30, 0.68, 0.02)), (0.6, (0.0, 0.15, 0.70, 0.15)), (1.0, (0.0, 0.03, 0.17, 0.80))),
+}
+
+
+def _mix(tier, f):
+    G = GRAD[tier]
+    for (f0, w0), (f1, w1) in zip(G, G[1:]):
         if f <= f1:
             t = (f - f0) / (f1 - f0)
             return [a + (b - a) * t for a, b in zip(w0, w1)]
-    return list(GRAD[-1][1])
+    return list(G[-1][1])
 
 
-def _pick_v(v, w):
-    """しきい値 v で 4 色から選ぶ。"""
+def _pick(v, w):
     r = v * sum(w)
     for c, x in zip(COLORS, w):
         r -= x
@@ -132,148 +209,168 @@ def _pick_v(v, w):
     return COLORS[-1]
 
 
-def _letter_mask(name, st):
-    """バックスタンドの文字の一覧。文字ごとに、段の範囲・ブロックの中心の u・字の升目。斜体にはしない(本物はまっすぐ)。"""
-    L = config.load()["seats"].get("letters", {}).get(name)
-    if not L:
-        return None
-    T = [t for t in layout.treads(st) if t["kind"] == "row"]
-    A = sorted(layout.aisle_us(st))
-    centers = [(p + q) / 2 for p, q in zip(A, A[1:])]
-    out = []
-    for w in L:
-        rows = [t for t in T if t["seg"] == w["seg"]]
-        r0, r1 = w["rows"]
-        n = len(w["word"])
-        for i, ch in enumerate(w["word"]):
-            uc = w["x_center"] + (i - (n - 1) / 2) * w["spacing"]
-            uc = min(centers, key=lambda c: abs(c - uc))          # 通路の間のブロックの真ん中にそろえる
-            out.append(dict(seg=w["seg"], rows=rows, r0=r0, r1=r1, uc=uc, glyph=GLYPHS[ch]))
-    return out
+def _read_colors():
+    p = os.path.join(config.ROOT, "config", "seat_colors.json")
+    return json.load(open(p)) if os.path.exists(p) else {}
 
 
-def _in_letter(mask, t, u):
-    """t の段の u の席が文字の白なら True、文字のブロックの中の地なら False、その上下 L_MARGIN 段なら "margin"、文字の外なら None。"""
-    pitch = config.load()["seats"]["pitch"]
-    for m in mask:
-        if t["seg"] != m["seg"] or t not in m["rows"]:
-            continue
-        k = m["rows"].index(t)
-        if not (m["r0"] - L_MARGIN <= k < m["r1"] + L_MARGIN):
-            continue
-        c = (u - m["uc"]) / pitch + (L_COLS - 1) / 2          # 0 〜 11 が席の列(左が u の小さい側)
-        if not (-0.5 <= c < L_COLS - 0.5):
-            continue
-        g = m["glyph"]
-        r = (m["r1"] - 1) - k                                 # 升目の上の行が一番上の段
-        if 0 <= r < len(g):
-            return g[r][int(round(c))] == "#"
-        return "margin"
-    return None
+CH = {"n": "navy", "b": "blue", "s": "sky", "w": "white"}
 
 
 def seat_points(name):
-    """スタンドの席 [(u, d, z, 色)](局所座標)。縦通路、両端、出入口の前後をよける。"""
-    sc = config.load()["seats"]
-    st = layout.stand(name)
-    V = layout.voms(st)
-    A = layout.aisle_us(st)
-    T = layout.treads(st)
-    zt = layout.top_z(st)
+    """[(席, 色)]。色は config/seat_colors.json(スタンド → "seg/row/blk" → 列ごとの文字、? は読めなかった席)。"""
+    st = layout.stand(_stand_of(name))
+    S = seat_list(name)
+    D = _read_colors()
+    tab = D.get(name) or D.get(name.replace("south", "north").replace("_c0", "_c1"), {})
+    mirror = name not in D and "_c" in name                         # 南の角は北の角の鏡
     mask = _letter_mask(name, st)
+    cs = layout.cross_seg(st)
+    nrow = {}
+    for s in S:
+        nrow[s["seg"]] = max(nrow.get(s["seg"], 1), s["row"])
     rng = random.Random(sum(map(ord, name)) + 7)
-    pts = []
-    for t in T:
-        if t["kind"] != "row":
+    out = []
+    for s in S:
+        v = rng.random()
+        if s["vip"]:
+            out.append((s, "vip"))
             continue
-        d = t["d0"] + 0.45
-        a, b = layout.u_range(st, d)
-        if b - a < 2 * sc["edge_w"] + sc["pitch"]:
-            continue
-        cuts = [(a - 1, a + sc["edge_w"]), (b - sc["edge_w"], b + 1)]
-        dk = st.get("deck")
-        in_deck_seg = dk and t["seg"] == 1
-        for u in A:
-            if in_deck_seg and dk["area_u"][0] < u < dk["area_u"][1]:
-                continue                     # 南の下段の真ん中の台の前後の席は縦通路で切れない(空中写真)
-            cuts.append((u - sc["aisle_w"] / 2, u + sc["aisle_w"] / 2))
-        if dk and dk["d"][0] - 1e-6 <= t["d0"] < dk["d"][1] - 1e-6:
-            cuts.append((dk["area_u"][0], dk["area_u"][1]))
-        for v in V:
-            if v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6:
-                cuts.append((v["u0"] - 0.35, v["u1"] + 0.35))
-        if name == "west":
-            P = config.load()["press_box"]
-            if st["wall"] + t["d1"] > P["y0"] + 0.05:         # 記者席の箱の下の段は席なし(箱の前面より後ろの段だけ)
-                cuts.append((P["x0"] - 0.3, P["x1"] + 0.3))
-        f = (t["z"] - st["front_wall_h"]) / max(1e-6, zt - st["front_wall_h"])
-        base = _mix(f)
-        box = [base[0], base[1] + base[2] + base[3], 0.0, 0.0]   # 文字の箱の中の地: 水色と白を青に
-        for (x0, x1) in layout.subtract(a, b, cuts):
-            n = int((x1 - x0 + 1e-6) // sc["pitch"])
-            if n <= 0:
-                continue
-            off = x0 + ((x1 - x0) - n * sc["pitch"]) / 2 + sc["pitch"] / 2
-            for i in range(n):
-                u = off + i * sc["pitch"]
-                lt = _in_letter(mask, t, u) if mask is not None else None
-                v = rng.random()
-                if lt is True:
-                    col = "white"
-                elif lt is False:
-                    col = _pick_v(v, box)
-                elif lt == "margin":
-                    col = _pick_v(v, [base[0], base[1], base[2] + base[3], 0.0])   # 字の上下 1 段は白を水色に
-                else:
-                    col = _pick_v(v, base)
-                pts.append((u, d, t["z"], col))
-    return pts
+        tier = "deck" if name in EXTRA else ("lower" if s["seg"] < cs else "upper")
+        w = _mix(tier, s["row"] / nrow[s["seg"]])
+        key = "%d/%d/%d" % (s["seg"], s["row"], s["blk"])
+        row = tab.get(key, "")
+        if name.startswith("south") and "_c" not in name and name not in D:
+            row = _by_u(tab, S, s)
+        ch = row[s["col"]] if s["col"] < len(row) else "?"
+        if mirror and row:
+            nb = max(q["blk"] for q in S if q["seg"] == s["seg"] and q["row"] == s["row"])
+            r2 = tab.get("%d/%d/%d" % (s["seg"], s["row"], nb - s["blk"]), "")
+            k = len(r2) - 1 - s["col"]
+            ch = r2[k] if 0 <= k < len(r2) else "?"
+        col = CH.get(ch) or _pick(v, w)
+        lt = _in_letter(mask, s, st["pitch"]) if mask else None
+        if lt is True:
+            col = "white"
+        elif lt is not None and col == "white":
+            col = "blue" if tier == "lower" else "sky"
+        out.append((s, col))
+    return out
 
 
-MEDIA_X = 29.5     # メイン上段の中央 X ±29.5 m は白い机の記者席。写真 p01 を正面から読み直した(机の列は上段の幅の約 45 %、±2 m)
-UP_BLOCK = 8.25    # 机の外の席は片側 4 ブロック(写真 p01、約 8.25 m おきの縦通路)
+_north_u = {}
 
 
-def _upper_points():
-    """メイン上段の白い席(世界座標)。"""
-    sc = config.load()["seats"]
-    U = config.load()["main_building"]["upper"]
-    pts = []
-    rng = random.Random(11)
-    for (y0, y1, z) in stands.upper_treads()[1:]:
-        x = U["x0"] + sc["edge_w"]
-        k = 0
-        while x < U["x1"] - sc["edge_w"]:
-            a = abs(x) - MEDIA_X
-            if a > 0.6 and min(a % UP_BLOCK, UP_BLOCK - a % UP_BLOCK) > 0.45:   # 中央は記者席の机、外は縦通路で 4 ブロック
-                col = "white" if rng.random() < 0.45 else "blue"
-                pts.append((x, y0 - 0.45, z, col))
-            x += sc["pitch"]
-            k += 1
-    return pts
+def _by_u(tab, S, s):
+    """南のまっすぐな部分: 北の同じ段の、同じ u に近い席の色を使う(下段の台の所で、かたまりの番号が違うため)。"""
+    if not _north_u:
+        for q in seat_list("north"):
+            r = tab.get("%d/%d/%d" % (q["seg"], q["row"], q["blk"]), "")
+            if q["col"] < len(r):
+                _north_u.setdefault((q["seg"], q["row"]), []).append((q["u"], r[q["col"]]))
+    L = _north_u.get((s["seg"], s["row"]))
+    if not L:
+        return ""
+    u, ch = min(L, key=lambda p: abs(p[0] - s["u"]))
+    return ("?" * s["col"]) + (ch if abs(u - s["u"]) < 0.3 else "?")
+
+
+def _seat_mesh(name, shell, pan):
+    """たたんだ座席 1 脚(前は -Y、原点は段の後ろの縁の床)。写真 EE・SE2・SSs・SS2 の寄り: 下が細い殻の背(上の縁は両端が上がってへこむ)、
+    前にたたまれた座面、黒い金具、背の裏の丸いドリンクの輪。背の上端は床から 0.81 m。"""
+    mb = MB()
+    blk = M.get("cup_black")
+    nx, nz = 8, 6
+    def back(i, j, off):
+        s = -1 + 2 * i / nx                                         # 左右 −1〜1
+        t = j / nz                                                  # 下 0 〜 上 1
+        hw = 0.165 + 0.055 * min(1.0, t * 1.6) - 0.012 * max(0.0, t - 0.85) / 0.15
+        z = 0.30 + 0.51 * t - (0.028 * (1 - s * s) * t ** 3)        # 上の縁の真ん中がへこむ
+        y = -0.145 + 0.135 * t ** 1.15 + 0.045 * (1 - s * s) * (0.3 + 0.7 * t) + 0.03 * max(0.0, t - 0.8) / 0.2
+        return (s * hw, y + off, z)
+    for off, fl in ((0.0, 1), (0.022, -1)):
+        for i in range(nx):
+            for j in range(nz):
+                q = (back(i, j, off), back(i + 1, j, off), back(i + 1, j + 1, off), back(i, j + 1, off))
+                mb.face(q[::fl], shell)
+    for i in range(nx):                                             # 上の縁
+        mb.face((back(i, nz, 0.0), back(i + 1, nz, 0.0), back(i + 1, nz, 0.022), back(i, nz, 0.022)), shell)
+    for j in range(nz):                                             # 左右の縁
+        mb.face((back(nx, j, 0.0), back(nx, j, 0.022), back(nx, j + 1, 0.022), back(nx, j + 1, 0.0)), shell)
+        mb.face((back(0, j, 0.022), back(0, j, 0.0), back(0, j + 1, 0.0), back(0, j + 1, 0.022)), shell)
+    # たたんだ座面(角の丸い板。上の縁がいちばん前に出て光る)
+    m = 16
+    def pan_ring(k, sc, y0):
+        a = 2 * math.pi * k / m
+        c, s = math.cos(a), math.sin(a)
+        e = 0.55
+        x = 0.185 * sc * math.copysign(abs(c) ** e, c)
+        z = 0.175 * sc * math.copysign(abs(s) ** e, s)
+        return (x, y0 - 0.02 - 0.05 * (z + 0.175) / 0.35, 0.50 + z)
+    R = [[pan_ring(k, 1.0, -0.125) for k in range(m)], [pan_ring(k, 1.0, -0.165) for k in range(m)], [pan_ring(k, 0.86, -0.185) for k in range(m)]]
+    for A, B in zip(R, R[1:]):
+        for k in range(m):
+            k2 = (k + 1) % m
+            mb.face((A[k], A[k2], B[k2], B[k])[::-1], pan)
+    mb.face(R[2][::-1], pan)
+    # 金具と、背の裏の輪(後ろから見て左)
+    for sg in (-1, 1):
+        mb.box(sg * 0.185 - 0.02, sg * 0.185 + 0.02, -0.19, -0.05, 0.27, 0.42, blk)
+    mb.box(-0.15, 0.15, -0.075, -0.045, 0.18, 0.44, blk)
+    mb.cyl((0.075, 0.115, 0.56), (0.075, 0.115, 0.64), 0.05, blk, n=10)
+    mb.box(0.045, 0.105, 0.03, 0.08, 0.58, 0.62, blk)
+    ob = mb.build(name, coll("seat_proto"), smooth=True)
+    return ob.data
+
+
+def _rows_hardware(name, S, c):
+    """席を留める亜鉛めっきの梁(段ごと)と、列の端の黒い板・白い番号札(写真 EE・SSs)。"""
+    mb = MB(layout.xf(_stand_of(name)))
+    st, blk, wh = M.get("grey_steel"), M.get("cup_black"), M.get("sign_white")
+    G = {}
+    for s in S:
+        G.setdefault((s["seg"], s["row"], s["blk"]), []).append(s)
+    pitch = layout.stand(_stand_of(name))["pitch"]
+    for L in G.values():
+        a, b = L[0]["u"] - pitch / 2, L[-1]["u"] + pitch / 2
+        d, z = L[0]["d"], L[0]["z"]
+        mb.box(a + 0.02, b - 0.02, d - 0.115, d - 0.045, z + 0.20, z + 0.27, st)
+        n = max(1, int(round((b - a) / 1.45)))
+        for i in range(n + 1):
+            u = a + 0.12 + (b - a - 0.24) * i / n
+            mb.box(u - 0.02, u + 0.02, d - 0.10, d, z + 0.12, z + 0.22, st)
+        for u in (a - 0.005, b - 0.025):
+            mb.box(u, u + 0.03, d - 0.21, d - 0.02, z + 0.22, z + 0.60, blk)
+        mb.box(b + 0.026, b + 0.03, d - 0.15, d - 0.07, z + 0.42, z + 0.52, wh, bottom=False)
+        mb.box(a - 0.01, a - 0.006, d - 0.15, d - 0.07, z + 0.42, z + 0.52, wh, bottom=False)
+    if not mb.empty():
+        mb.build("seat_hw_" + name, c)
 
 
 def build():
-    from mathutils import Matrix
     c = coll("seats")
-    meshes = {k: _seat_mesh("seat_" + k, M.get("kseat_" + k)) for k in COLORS}
+    sh = {k: M.get("kseat_" + k) for k in COLORS}
+    meshes = {k: _seat_mesh("seat_" + k, sh[k], sh[k]) for k in COLORS}
+    meshes["vip"] = _seat_mesh("seat_vip", sh["white"], sh["blue"])
     proto = bpy.data.collections["seat_proto"]
     proto.hide_render = True
     proto.hide_viewport = True
     total = 0
-    sets = [(n, seat_points(n), layout.xf(n)) for n in layout.names()]
-    # メイン上段は前が -Y を向くので、局所の点を 180 度回して置く(座席の形の前は -Y)
-    up = [(-x, -y, z, col) for (x, y, z, col) in _upper_points()]
-    sets.append(("east_upper", up, Matrix.Rotation(3.14159265, 4, "Z")))
+    sets = []
+    dump = []
+    for n in layout.names() + list(EXTRA):
+        P = seat_points(n)
+        sets.append((n, [(s["u"], s["d"], s["z"], col) for s, col in P], layout.xf(_stand_of(n))))
+        _rows_hardware(n, [s for s, _ in P], c)
+        for s, _ in P:
+            dump.append((n, s))
     for name, pts, xf in sets:
         total += len(pts)
-        groups = {k: [] for k in COLORS}
+        groups = {}
         for p in pts:
-            groups[p[3]].append(p[:3])
+            groups.setdefault(p[3], []).append(p[:3])
         print("[seats] %-10s %5d 席(%s)" % (name, len(pts), "、".join("%s %d" % (k, len(v)) for k, v in groups.items())))
         for col, plist in groups.items():
-            if not plist:
-                continue
             me = bpy.data.meshes.new("seatpts_%s_%s" % (name, col))
             me.from_pydata(plist, [], [])
             ob = bpy.data.objects.new(me.name, me)
@@ -284,10 +381,20 @@ def build():
             c.objects.link(child)
             child.parent = ob
     print("[seats] 合計 %d 席(公式 約 24,000、コトブキ 23,706)" % total)
-    # 記者席の白い机(段ごとに 1 本の長い机と、その後ろの白い席)
-    from .util import MB
-    mb = MB()
-    for (y0, y1, z) in stands.upper_treads()[1:]:
-        mb.box(-MEDIA_X, MEDIA_X, y0 - 0.35, y0 - 0.05, z + 0.72, z + 0.78, M.get("white_paint"))
-        mb.box(-MEDIA_X, MEDIA_X, y0 - 0.33, y0 - 0.07, z + 0.1, z + 0.72, M.get("white_paint"))
-    mb.build("media_desks", c)
+    _dump(dump)
+
+
+def _dump(rows):
+    """1 席ずつの世界座標を build/seatlist.json に書く(tools/read_seats.py が写真の色を読むのに使う)。
+    f は席の前の面の真ん中、t は背の上の縁の真ん中、w は席の右の向き。"""
+    out = {}
+    for name, s in rows:
+        if s["vip"]:
+            continue
+        xf = layout.xf(_stand_of(name))
+        f = xf @ Vector((s["u"], s["d"] - 0.12, s["z"] + 0.60))
+        w = xf.to_3x3() @ Vector((1, 0, 0))
+        out.setdefault(name, []).append([s["seg"], s["row"], s["blk"], s["col"], s["n"], round(f.x, 3), round(f.y, 3), round(f.z, 3), round(w.x, 4), round(w.y, 4)])
+    d = os.path.join(config.ROOT, "build")
+    os.makedirs(d, exist_ok=True)
+    json.dump(out, open(os.path.join(d, "seatlist.json"), "w"))

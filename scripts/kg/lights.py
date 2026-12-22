@@ -1,4 +1,4 @@
-"""⑥照明: 西の 2 つの角の照明塔(丸い鋼管の柱、灯具 14 列 × 5 段)と、メインスタンドの屋根の下のキャットウォークの投光器。
+"""⑥照明: 西の 2 つの角の照明塔(丸い鋼管の柱、灯具 15 列 × 6 段)と、メインスタンドの屋根の下のキャットウォークの投光器。
 夜は灯具のレンズを光らせ、照らす役は面の光に任せる。"""
 import math
 
@@ -35,60 +35,105 @@ def build():
     cfg = config.load()
     c = coll("lights")
     nc = coll("night_lights")
-    T = cfg["towers"]
-    pole = M.get("tower_pole")
-    dark = M.get("dark_steel")
-    lens = _lens()
-    bw, bh = T["head_w"], T["head_top"] - T["head_bottom"]
-    tilt = math.radians(T["tilt_deg"])
-    for tag, (x, y) in T["positions"].items():
-        mb = MB()
-        zc = (T["head_top"] + T["head_bottom"]) / 2
-        mb.cyl((x, y, 0), (x, y, zc), T["pole_r_bottom"], pole, n=24, r1=T["pole_r_top"], caps=True)
-        pw = T.get("plinth_w", 0.0) / 2                  # 根元のコンクリートの台(記念碑の写真、CC BY 2.0)
-        if pw:
-            mb.box(x - pw, x + pw, y - pw, y + pw, -0.2, T["plinth_h"], M.get("concrete_light"))
-        horiz = Vector((-x, -y, 0)).normalized()
-        centre = Vector((x, y, zc)) + horiz * 1.4
-        n = (horiz * math.cos(tilt) + Vector((0, 0, -1)) * math.sin(tilt)).normalized()
-        mb.xf = frame_xf(centre, n)
-        rows, cols = T["rows"], T["cols"]
-        mb.box(-bw / 2, bw / 2, -bh / 2, bh / 2, -0.9, -0.6, dark)            # 灯具の後ろの板
-        for r in range(rows):
-            yy = -bh / 2 + bh * (r + 0.5) / rows
-            mb.box(-bw / 2, bw / 2, yy - bh / rows / 2 + 0.05, yy - bh / rows / 2 + 0.15, -0.6, 0.3, dark)   # 歩み板
-            for k in range(cols):
-                xx = -bw / 2 + bw * (k + 0.5) / cols
-                mb.box(xx - 0.36, xx + 0.36, yy - 0.36, yy + 0.36, -0.6, 0.25, dark)
-                mb.face(((xx - 0.31, yy - 0.31, 0.255), (xx + 0.31, yy - 0.31, 0.255),
-                         (xx + 0.31, yy + 0.31, 0.255), (xx - 0.31, yy + 0.31, 0.255)), lens)
-        # 上の小さな灯具(写真 SS2)と、柱から枠への支え
-        for xx in (-bw * 0.25, bw * 0.25):
-            mb.box(xx - 0.3, xx + 0.3, bh / 2 + 0.1, bh / 2 + 0.7, -0.4, 0.2, dark)
-        for xx in (-bw * 0.35, 0.0, bw * 0.35):
-            mb.bar((0, -bh / 2 - 1.5, -1.6), (xx, -bh / 2, -0.75), 0.2, 0.2, dark)
-        mb.build("tower_" + tag, c)
-        loc = centre + n * 1.0
-        _area("tower_light_" + tag, nc, loc, (Vector((x * 0.15, y * 0.15, 0.0)) - loc), bw, bh, 9.0e4, spread=100.0)
+    for tag, H in cfg["towers"]["heads"].items():
+        _tower(tag, H, cfg["towers"], c, nc)
+    _catwalk(cfg["main_building"], c, nc)
 
-    # メインスタンドのキャットウォークの投光器(写真 p01・SS2: 通路の手すりの上に 2 灯ずつ並ぶ。数と間隔は推定)
-    B = cfg["main_building"]
-    K = B["catwalk"]
+
+def _tower(tag, H, T, c, nc):
+    """照明塔: 丸い柱、奥に箱形の枠、投光器 15 列 × 6 段と、上に小さな灯 1 列、避雷針(写真 K25・K08・SE2)。
+    H = [西の上の角, 東の上の角](X, Y)。"""
+    pole, dark, lens = M.get("tower_pole"), M.get("tower_dark"), _lens()
+    (ax, ay), (bx, by) = H
+    cx, cy = (ax + bx) / 2, (ay + by) / 2
+    w = math.hypot(bx - ax, by - ay)
+    z0, z1 = T["head_bottom"], T["head_top"]
+    t = Vector((bx - ax, by - ay, 0)).normalized()
+    n = Vector((t.y, -t.x, 0))
+    if n.dot(Vector((-cx, -cy, 0))) < 0:
+        n = -n
+    x, y = cx - n.x * 1.0, cy - n.y * 1.0
     mb = MB()
-    x0, x1 = B["roof"]["x0"] + 3, B["roof"]["x1"] - 3
-    n = 30
-    aim = Vector((0, 0.95, -0.45)).normalized()
-    for i in range(n):
-        x = x0 + (x1 - x0) * (i + 0.5) / n
-        for dx in (-0.45, 0.45):
-            ctr = Vector((x + dx, K["y"] + 0.4, K["z"] + 1.5))
-            mb.xf = frame_xf(ctr, aim)
-            mb.box(-0.3, 0.3, -0.3, 0.3, -0.45, 0.0, dark)
-            mb.face(((-0.26, -0.26, 0.005), (0.26, -0.26, 0.005), (0.26, 0.26, 0.005), (-0.26, 0.26, 0.005)), lens)
-        mb.xf = None
-        mb.box(x - 0.05, x + 0.05, K["y"] + 0.35, K["y"] + 0.45, K["z"], K["z"] + 1.2, dark)
-    mb.build("catwalk_lamps", c)
+    mb.cyl((x, y, 0), (x, y, z0 + 0.3), T["pole_r_bottom"], pole, n=28, r1=T["pole_r_top"], caps=True)
+    pw = T["plinth_w"] / 2
+    mb.box(x - pw, x + pw, y - pw, y + pw, -0.2, T["plinth_h"], M.get("concrete_light"))
+    mb.xf = frame_xf(Vector((cx, cy, z0)), n)                         # x = 右、y = 上、z = 前
+    h = z1 - z0
+    rows, cols = T["rows"], T["cols"]
+    # 前と奥の四角い枠、奥行のつなぎ、段ごとの横の管と歩み板
+    for zz in (0.0, -1.9):
+        for xx in [-w / 2 + w * i / 5 for i in range(6)]:
+            mb.box(xx - 0.05, xx + 0.05, 0.0, h, zz - 0.05, zz + 0.05, dark)
+        for yy in (0.0, h):
+            mb.box(-w / 2, w / 2, yy - 0.06, yy + 0.06, zz - 0.06, zz + 0.06, dark)
     for i in range(6):
-        x = x0 + (x1 - x0) * (i + 0.5) / 6
-        loc = Vector((x, K["y"] + 1.0, K["z"] + 1.0))
-        _area("roof_light_%d" % i, nc, loc, Vector((x * 0.6, 10.0, 0.0)) - loc, (x1 - x0) / 6, 1.0, 2.6e4, spread=110.0)
+        xx = -w / 2 + w * i / 5
+        for r in range(rows + 1):
+            yy = h * r / rows
+            mb.box(xx - 0.035, xx + 0.035, yy - 0.035, yy + 0.035, -1.9, 0.0, dark)
+        if i < 5:
+            mb.bar((xx, 0.0, -1.9), (xx + w / 5, h, -1.9), 0.06, 0.06, dark)
+    for r in range(rows):
+        yy = h * r / rows
+        mb.box(-w / 2, w / 2, yy - 0.02, yy + 0.03, -1.9, -0.25, M.get("grating_dark"))
+        mb.box(-w / 2, w / 2, yy + 0.35, yy + 0.41, -0.1, 0.0, dark)
+        for k in range(cols):
+            xx = -w / 2 + w * (k + 0.5) / cols
+            _lamp(mb, xx, yy + 0.46, 0.18, 0.37, dark, lens)
+    for k in range(cols):                                              # 上の小さな灯
+        xx = -w / 2 + w * (k + 0.5) / cols
+        mb.box(xx - 0.02, xx + 0.02, h, h + 0.35, -0.03, 0.03, dark)
+        mb.box(xx - 0.22, xx + 0.22, h + 0.3, h + 0.62, -0.2, 0.08, dark)
+        mb.face(((xx - 0.18, h + 0.34, 0.085), (xx + 0.18, h + 0.34, 0.085), (xx + 0.18, h + 0.58, 0.085), (xx - 0.18, h + 0.58, 0.085)), lens)
+    # 柱から枠を受ける腕と、避雷針
+    for zz in (-1.9, 0.0):
+        mb.bar((0, -0.6, -1.0), (-w * 0.3, 0.0, zz), 0.16, 0.2, dark)
+        mb.bar((0, -0.6, -1.0), (w * 0.3, 0.0, zz), 0.16, 0.2, dark)
+    mb.box(-w * 0.35, w * 0.35, -0.25, 0.0, -1.15, -0.85, dark)
+    mb.cyl((0, h, -1.9), (0, h + 4.0, -1.9), 0.03, dark, n=6)
+    mb.build("tower_" + tag, c)
+    loc = Vector((cx, cy, (z0 + z1) / 2)) + n * 1.2
+    _area("tower_light_" + tag, nc, loc, (Vector((x * 0.15, y * 0.15, 0.0)) - loc), w, h, 9.0e4, spread=100.0)
+
+
+def _lamp(mb, x, y, z, r, dark, lens):
+    """丸い投光器 1 台: 奥へすぼまる黒い笠と、丸いレンズ、上下の細い枠。局所の z が前。"""
+    m = 12
+    ring = [(x + r * math.cos(2 * math.pi * k / m), y + r * math.sin(2 * math.pi * k / m)) for k in range(m)]
+    for k in range(m):
+        (xa, ya), (xb, yb) = ring[k], ring[(k + 1) % m]
+        s = 0.45
+        mb.face(((x + (xb - x) * s, y + (yb - y) * s, z - 0.45), (x + (xa - x) * s, y + (ya - y) * s, z - 0.45), (xa, ya, z), (xb, yb, z))[::-1], dark)
+    mb.face([(px, py, z - 0.03) for px, py in ring], lens)
+    mb.box(x - 0.12, x + 0.12, y - 0.14, y + 0.14, z - 0.62, z - 0.42, dark)
+
+
+def _catwalk(B, c, nc):
+    """メインの屋根の下の通路の投光器(写真 K04・K01): 柱の間に 2 台ずつ、上下 2 段。真ん中と、南北の一部は空き。"""
+    K = B["catwalk"]
+    dark, lens = M.get("lamp_body"), _lens()
+    mb = MB()
+    aim = Vector((0, 0.93, -0.5)).normalized()
+    n = int(round(2 * K["x"] / K["pitch"]))
+    xs = []
+    for i in range(n):
+        if i in (10, 11, 12, n - 13, n - 12, n - 11, n // 2):
+            continue
+        for f in (0.27, 0.73):
+            xs.append(-K["x"] + K["pitch"] * (i + f))
+    for x in xs:
+        for z in (K["z0"] + 0.75, K["z1"] + 0.05):
+            mb.xf = frame_xf(Vector((x, K["y"] + 0.32, z)), aim)
+            mb.box(-0.27, 0.27, -0.21, 0.21, -0.32, 0.0, dark)
+            mb.face(((-0.24, -0.18, 0.005), (0.24, -0.18, 0.005), (0.24, 0.18, 0.005), (-0.24, 0.18, 0.005)), lens)
+            for k in range(4):
+                mb.box(-0.27, 0.27, -0.19 + 0.12 * k, -0.17 + 0.12 * k, -0.40, -0.32, dark)
+            mb.xf = None
+            mb.box(x - 0.03, x + 0.03, K["y"] - 0.02, K["y"] + 0.12, z - 0.35, z - 0.1, M.get("dark_steel"))
+        mb.box(x - 0.03, x + 0.03, K["y"] - 0.02, K["y"] + 0.04, K["z0"], K["z1"] + 0.05, M.get("dark_steel"))
+    mb.build("catwalk_lamps", c)
+    X = K["x"]
+    for i in range(6):
+        x = -X + 2 * X * (i + 0.5) / 6
+        loc = Vector((x, K["y"] + 0.9, K["z0"] + 0.9))
+        _area("roof_light_%d" % i, nc, loc, Vector((x * 0.6, 10.0, 0.0)) - loc, X / 3, 1.0, 2.6e4, spread=110.0)

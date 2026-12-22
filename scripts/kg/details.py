@@ -1,227 +1,298 @@
-"""⑤細部: 縦通路の段、出入口の箱、手すり。花園の details.py を秩父宮に合わせて直したもの。
+"""⑤細部: 縦通路の段、出入口の箱、横通路の手すり。10 回目に写真の寄り(SSs・SE2・SS1・K04・EE・K25)から作り直した。"""
+import math
 
-出入口の箱の色は写真から: 青い区画は薄い水色、黄色い区画は薄い黄色、北は赤い枠(写真 Asian Rugby-3、Stadium-w3)。
-"""
-from . import config, layout, materials as M, seats
-from .util import MB, coll
+from mathutils import Vector
+
+from . import config, layout, materials as M
+from .util import MB, coll, text_obj
+
+
+def tube_rail(mb, pts, h, mat=None, post=1.6, r=0.026, mid=None, posts=True):
+    """床の点の列 pts に沿う丸い手すり(高さ h)。mid があれば、その高さの中桟も。"""
+    mat = mat or M.get("aluminium")
+    up = [(p[0], p[1], p[2] + h) for p in pts]
+    for a, b in zip(up, up[1:]):
+        mb.cyl(a, b, r, mat, n=8)
+    if mid:
+        for a, b in zip(pts, pts[1:]):
+            mb.cyl((a[0], a[1], a[2] + mid), (b[0], b[1], b[2] + mid), r * 0.7, mat, n=6)
+    if posts:
+        for a, b in zip(pts, pts[1:]):
+            L = math.dist(a, b)
+            if L < 0.2:
+                continue
+            n = max(1, int(round(L / post)))
+            for i in range(n + 1):
+                q = [p + (s - p) * i / n for p, s in zip(a, b)]
+                mb.cyl(q, (q[0], q[1], q[2] + h), 0.02, mat, n=6)
 
 
 def rail_u(mb, u0, u1, d, z, h=1.1, mat=None, post=1.5):
-    """u 方向の手すり(支柱、笠木、中桟)。"""
-    mat = mat or M.get("aluminium")
-    if u1 - u0 < 0.3:
-        return
-    n = max(1, round((u1 - u0) / post))
-    for i in range(n + 1):
-        u = u0 + (u1 - u0) * i / n
-        mb.cyl((u, d, z), (u, d, z + h), 0.022, mat, n=6)
-    mb.cyl((u0, d, z + h), (u1, d, z + h), 0.028, mat, n=6)
-    mb.cyl((u0, d, z + h * 0.5), (u1, d, z + h * 0.5), 0.016, mat, n=5)
+    if u1 - u0 > 0.3:
+        tube_rail(mb, [(u0, d, z), (u1, d, z)], h, mat, post, mid=h * 0.5)
 
 
 def rail_line(mb, p0, p1, h=1.0, mat=None, post=1.5):
-    """p0 から p1(局所座標の床の点、傾いていてよい)に沿う手すり。"""
-    mat = mat or M.get("aluminium")
-    L = sum((a - b) ** 2 for a, b in zip(p0, p1)) ** 0.5
-    if L < 0.3:
+    tube_rail(mb, [p0, p1], h, mat, post)
+
+
+def _loop_rail(mb, u0, u1, d, z, h, mid, mat):
+    """両端が丸く下りる横通路の手すり(写真 SSs・SS2: ブロックごとに切れる)。"""
+    if u1 - u0 < 0.8:
         return
-    n = max(1, round(L / post))
-    for i in range(n + 1):
-        q = [a + (b - a) * i / n for a, b in zip(p0, p1)]
-        mb.cyl(q, (q[0], q[1], q[2] + h), 0.022, mat, n=6)
-    top = [(p0[0], p0[1], p0[2] + h), (p1[0], p1[1], p1[2] + h)]
-    mb.cyl(top[0], top[1], 0.028, mat, n=6)
+    r = 0.14
+    pts = [(u0, d, z), (u0, d, z + h - r)]
+    for i in range(1, 5):
+        a = math.pi / 2 * i / 4
+        pts.append((u0 + r - r * math.cos(a), d, z + h - r + r * math.sin(a)))
+    pts += [(u0 + u1 - p[0], d, p[2]) for p in reversed(pts)]
+    for a, b in zip(pts, pts[1:]):
+        mb.cyl(a, b, 0.026, mat, n=8)
+    mb.cyl((u0, d, z + mid), (u1, d, z + mid), 0.018, mat, n=6)
+    n = max(1, int(round((u1 - u0) / 1.6)))
+    for i in range(1, n):
+        u = u0 + (u1 - u0) * i / n
+        mb.cyl((u, d, z), (u, d, z + h), 0.02, mat, n=6)
 
 
-VOM_DROP = 1.2      # 出入口の床は横通路から奥へ下がる(奥の口の高さを取るため。推定)
-
-
-def _vom_mat(name, u):
-    """熊谷の出入口はどれも明るい灰色のコンクリート(写真 SE2・SS2)。"""
-    return M.get("concrete_light")
-
-
-def _gate_no(c, xf, v, zn, name):
-    """出入口の白い札にゲート番号(JSC の座席案内の番号)。"""
-    from mathutils import Vector
-    from .util import text_obj
-    if v.get("no") is None:
-        return                     # 熊谷はゲート番号の札の写真がないので付けない
-    um = (v["u0"] + v["u1"]) / 2
-    if _hood(name):
-        p = xf @ Vector((um, v["d0"] - 0.11, zn + 0.9 - 0.35))   # 箱の前の帯の札
-    else:
-        p = xf @ Vector((um, v["d1"] - 0.185, zn + 0.5))
-    nrm = (xf.to_3x3() @ Vector((0, -1, 0))).normalized()
-    text_obj("gate_no_%s_%s" % (name, v["no"]), str(v["no"]), 0.32, M.get("text_dark"), c, p, nrm)
-
-
-def _vom(mb, name, T, v):
-    """出入口: 横通路の後ろの段を切った上の開いた穴。両脇は段ごとの低いコンクリートの壁(段+0.9 m)と手すり、
-    床は奥へ下がり、奥の壁に暗い口と色の枠、口の上の手すりにゲート番号の札。写真 Rugby2・Stadium-4・03。"""
-    conc, wall = M.get("concrete"), M.get("concrete_light")
-    col = _vom_mat(name, (v["u0"] + v["u1"]) / 2)
-    u0, u1, d0, d1, zf = v["u0"], v["u1"], v["d0"], v["d1"], v["zf"]
-    zb = zf - VOM_DROP
-    rows = [t for t in T if d0 - 1e-6 <= t["d0"] < d1 - 1e-6]
-    nxt = [t for t in T if t["d0"] >= d1 - 1e-6]
-    zn = nxt[0]["z"] if nxt else rows[-1]["z"] + rows[-1]["riser"]
-    if v.get("open_stair"):
-        # 南の上段の出入口(写真 02・空中写真): 段を切った溝が裏まで抜け、下から鉄の階段が上ってくる(床と階段は exterior._end_back)。
-        # 奥の壁と口はなく、溝の両脇の壁は床まで下ろす。後ろの列の前に手すり
-        for t in rows:
-            for (x0, x1) in ((u0 - 0.2, u0), (u1, u1 + 0.2)):
-                mb.box(x0, x1, t["d0"], t["d1"], 0.0, t["z"] + 0.9, wall)
-        for u in (u0 - 0.1, u1 + 0.1):
-            rail_line(mb, (u, d0 + 0.1, rows[0]["z"] + 0.9), (u, d1 - 0.1, rows[-1]["z"] + 0.9), h=0.5)
-        rail_u(mb, u0 - 0.2, u1 + 0.2, d1 - 0.1, zn, h=0.9)
+def _baluster_rail(mb, u0, u1, d, z, h, mat):
+    """縦の細い格子の手すり(メインの横通路の前。写真 EE・K04)。"""
+    if u1 - u0 < 0.5:
         return
-    mb.face(((u0, d0, zf + 0.01), (u1, d0, zf + 0.01), (u1, d1 - 0.2, zb), (u0, d1 - 0.2, zb)), conc)
-    hood = _hood(name)
-    zr = zn + 0.9                      # 箱の屋根の高さ(後ろの列の手すりの高さ)
-    if hood:
-        # 写真 023・025: 出入口全体に色の箱がかぶさる。両脇は縦の板、上は平らな屋根、横通路の側に番号の帯、帯の下が開く
-        for (x0, x1) in ((u0 - 0.2, u0), (u1, u1 + 0.2)):
-            mb.box(x0, x1, d0, d1, zb, zr, col)
-        mb.box(u0 - 0.2, u1 + 0.2, d0, d1, zr - 0.15, zr, col)
-        mb.box(u0 - 0.2, u1 + 0.2, d0 - 0.06, d0 + 0.12, zr - HOOD_BAND, zr, col)
-        mb.box(u0 - 0.05, u1 + 0.05, d0 + 0.12, d1 - 0.2, zr - 0.2, zr - 0.15, M.get("vom_inner"))
-    else:
-        for t in rows:
-            top = t["z"] + 0.9
-            mb.box(u0 - 0.2, u0, t["d0"], t["d1"], zb, top, wall)
-            mb.box(u1, u1 + 0.2, t["d0"], t["d1"], zb, top, wall)
-        for u in (u0 - 0.1, u1 + 0.1):
-            rail_line(mb, (u, d0 + 0.1, rows[0]["z"] + 0.9), (u, d1 - 0.1, rows[-1]["z"] + 0.9), h=0.5)
-    # 奥の壁と口
-    mb.box(u0 - 0.2, u1 + 0.2, d1 - 0.2, d1, zb, zn, wall if not hood else col)
-    hm = min(2.3, zn - zb - 0.35)
-    mb.box(u0 + 0.35, u1 - 0.35, d1 - 0.23, d1 - 0.2, zb, zb + hm, M.get("black"))
-    for (x0, x1) in ((u0 + 0.15, u0 + 0.35), (u1 - 0.35, u1 - 0.15)):
-        mb.box(x0, x1, d1 - 0.26, d1 - 0.2, zb, zb + hm + 0.2, col)
-    mb.box(u0 + 0.15, u1 - 0.15, d1 - 0.26, d1 - 0.2, zb + hm, zb + hm + 0.2, col)
-    um = (u0 + u1) / 2
-    if hood:
-        # 箱の上の後ろの列の前の手すり、帯の上の番号の札
-        rail_u(mb, u0 - 0.2, u1 + 0.2, d1 - 0.1, zr, h=0.6)
-        mb.box(um - 0.4, um + 0.4, d0 - 0.1, d0 - 0.06, zr - 0.62, zr - 0.08, M.get("sign_white"))
-    else:
-        rail_u(mb, u0 - 0.2, u1 + 0.2, d1 - 0.1, zn, h=0.9)
-        mb.box(um - 0.4, um + 0.4, d1 - 0.16, d1 - 0.12, zn + 0.25, zn + 0.75, col)
-        mb.box(um - 0.32, um + 0.32, d1 - 0.17, d1 - 0.16, zn + 0.31, zn + 0.69, M.get("sign_white"))
-
-
-HOOD_BAND = 0.7     # 箱の前の帯の高さ(写真 023 で開口の 1/3 ほど。推定)
-
-
-def _hood(name):
-    """色の箱がかぶさる出入口か。箱はバックスタンドだけ(写真 023・025・03 にはっきり写る)。
-    北スタンドは箱がなく赤く塗った壁だけ(写真 007・Stadium-w3)。南スタンドは写真 04・019 に、メインスタンドは写真 03 の手前と Rugby1 に箱が写らない。"""
-    return name in ("west", "east")  # 写真 SE2・p01: 西と東の出入口は灰色のコンクリートの箱
-
-
-FRONT_MESH = ()     # 前の壁の上が網の柵のスタンド(写真 025: 南スタンドの前の通路と芝の間)
-
-
-def _front_mesh(mb, u0, u1, d, z, h=1.2):
-    """前の壁の上の網の柵(高さ 1.2 m、2.5 m ごとの柱、上下の横棒)。写真 025。"""
-    mesh, steel = M.get("fence_mesh"), M.get("grey_steel")
-    mb.face(((u0, d, z), (u1, d, z), (u1, d, z + h), (u0, d, z + h)), mesh)
-    for zz in (z + 0.04, z + h):
-        mb.cyl((u0, d, zz), (u1, d, zz), 0.025, steel, n=6)
-    n = max(1, int((u1 - u0) / 2.5))
+    for zz, r in ((h, 0.026), (0.12, 0.016)):
+        mb.cyl((u0, d, z + zz), (u1, d, z + zz), r, mat, n=6)
+    n = max(1, int(round((u1 - u0) / 0.13)))
     for i in range(n + 1):
         u = u0 + (u1 - u0) * i / n
-        mb.cyl((u, d, z), (u, d, z + h), 0.03, steel, n=6)
+        big = i % 12 == 0
+        w = 0.02 if big else 0.007
+        mb.box(u - w, u + w, d - w, d + w, z + (0.0 if big else 0.12), z + h, mat, bottom=False)
+
+
+# 出入口の寸法(写真の交わり): 前の壁の高さ、後ろの壁の上、口の上の端、床の下がり(奥の床の高さ)
+GATE = {
+    ("east", 2): dict(front=5.88, top=8.11, lintel=7.2, zback=4.735, text=0.78),
+    ("north", 2): dict(front=5.72, top=7.65, lintel=5.95, zback=3.7, text=0.5),
+    ("south", 2): dict(front=5.72, top=7.65, lintel=5.95, zback=3.7, text=0.5),
+    ("north", 0): dict(front=2.35, top=3.85, lintel=2.95, zback=0.9, text=0.5),
+    ("south", 0): dict(front=2.35, top=3.85, lintel=2.95, zback=0.9, text=0.5),
+}
+
+
+def _exit_sign(mb, u, d, z):
+    mb.box(u - 0.17, u + 0.17, d - 0.07, d, z - 0.17, z + 0.17, M.emissive("exit_green", (0.02, 0.42, 0.16, 1.0), 0.25, 2.0, base=(0.02, 0.24, 0.10, 1.0)))
+    mb.box(u - 0.07, u + 0.05, d - 0.075, d - 0.07, z - 0.1, z + 0.1, M.emissive("exit_white", (0.9, 1.0, 0.92, 1.0), 0.3, 2.5), bottom=False)
+
+
+def _cups(mb, u0, u1, d, z):
+    """後ろの壁の裏に並ぶドリンクの輪(写真 SE2: 出入口の後ろの列の前)。"""
+    n = int((u1 - u0) / 0.48)
+    a = (u0 + u1) / 2 - (n - 1) * 0.24
+    for i in range(n):
+        u = a + 0.48 * i
+        mb.cyl((u, d + 0.09, z - 0.05), (u, d + 0.09, z + 0.05), 0.055, M.get("cup_black"), n=10)
+        mb.box(u - 0.03, u + 0.03, d, d + 0.05, z - 0.03, z + 0.03, M.get("cup_black"))
+
+
+def _gate(mb, c, xf, st, v):
+    """両脇の壁の間を奥へ入る出入口(メイン・北・南)。壁の上は明るい笠木で、前は低く、段なりに上って、後ろの壁の高さで水平になる。"""
+    from .stands import _wall
+    G = GATE[(st["_base"], v["seg"])]
+    wall, cop, stp = M.get("concrete_light"), M.get("coping"), M.get("concrete_step")
+    u0, u1, d0, d1, t = v["u0"], v["u1"], v["d0"], v["d1"], v["t"]
+    zf, zt = v["zf"], G["top"]
+    df = d0 - 0.05 if v["seg"] else d0 - 0.12
+    db = d1 - 0.3                                              # 後ろの壁の前の面
+    for u, sg in ((u0, -1.0), (u1, 1.0)):
+        pts = [(df, G["front"]), (df + 0.35, G["front"]), (db - 0.45, zt), (d1, zt)]
+        for (da, za), (dd, zb) in zip(pts, pts[1:]):
+            _wall(mb, (u, da), (u, dd), za, zb, min(zf, G["zback"]) - 0.3, t, (sg, 0.0), wall, cop)
+    _wall(mb, (u0 - t, db), (u1 + t, db), zt, zt, G["lintel"], 0.3, (0.0, 1.0), wall, cop)
+    # 床(段で下りる)と、口の中
+    n = max(1, int(round((zf - G["zback"]) / 0.17)))
+    L = db - d0
+    for k in range(n):
+        a, b = d0 + L * k / n, d0 + L * (k + 1) / n
+        z = zf - (zf - G["zback"]) * (k + (1 if n > 1 else 0)) / n
+        mb.box(u0, u1, a, b, z - 0.25, z + 0.004, stp)
+    zb, zl = G["zback"], G["lintel"]
+    dk = M.get("wall_dark")
+    d2 = d1 + (3.5 if not v["open_stair"] else 0.05)                # 外の階段へ抜ける口は奥が開いている(写真 K02 で空が見える)
+    if not v["open_stair"]:
+        mb.face(((u0, d2, zb), (u1, d2, zb), (u1, d2, zl), (u0, d2, zl)), M.get("black"))
+    mb.face(((u0, db, zb), (u1, db, zb), (u1, d2, zb), (u0, d2, zb)), stp)
+    if v["open_stair"]:
+        dk = wall
+    mb.face(((u0, db, zl), (u0, d2, zl), (u1, d2, zl), (u1, db, zl)), dk)
+    for u, f in ((u0, 1), (u1, -1)):
+        mb.face(((u, db, zb), (u, d2, zb), (u, d2, zl), (u, db, zl))[::f], dk)
+    um = (u0 + u1) / 2
+    _exit_sign(mb, um, db, zl + (0.35 if zt - zl > 0.7 else 0.3))
+    if v["seg"]:
+        _cups(mb, u0, u1, d1, zt - 0.22)
+    if v["no"]:
+        R = xf.to_3x3()
+        zz = min(zf + 1.75, (G["front"] + zt) / 2 - 0.45)
+        for u, sg in ((u0, 1.0), (u1, -1.0)):                  # 両脇の壁の内の面に大きな番号
+            p = xf @ Vector((u + sg * 0.012, d0 + (d1 - d0) * 0.46, zz))
+            text_obj("gate_no_%s_%d" % (v["no"], int(sg)), v["no"], G["text"], M.get("text_gate"), c, p, (R @ Vector((sg, 0, 0))).normalized())
+
+
+def _west_box(mb, c, xf, st, v):
+    """バックスタンドの出入口(写真 SSs・K25): ブロックいっぱいの、上の開いた浅い箱。両脇の壁の上は幅 0.25 m の白い笠木で前へ下がり、
+    後ろの壁(灰色の板)の下が暗い口。番号は後ろの壁の左寄り(2025 年の写真)、緑の札が右寄り。"""
+    from .stands import _wall
+    wall, cop, stp = M.get("concrete_light"), M.get("coping"), M.get("concrete_step")
+    u0, u1, d0, d1, t = v["u0"], v["u1"], v["d0"], v["d1"], v["t"]
+    zf = v["zf"]
+    ztop, zlint, zback = 8.9, 7.62, 5.45
+    db = d0 + 1.95
+    for u, sg in ((u0, -1.0), (u1, 1.0)):
+        pts = [(d0 - 0.45, 7.75), (d0 - 0.15, 7.85), (db - 0.1, ztop), (db + 0.3, ztop)]
+        for (da, za), (dd, zb) in zip(pts, pts[1:]):
+            _wall(mb, (u, da), (u, dd), za, zb, zback - 0.2, t, (sg, 0.0), wall, cop)
+    _wall(mb, (u0 - t, db), (u1 + t, db), ztop, ztop, zlint, 0.3, (0.0, 1.0), wall, cop)
+    zn = [r for r in layout.treads(st) if r["d0"] >= d1 - 1e-6][0]["z"]
+    mb.face(((u0 - t, db + 0.3, zn), (u1 + t, db + 0.3, zn), (u1 + t, d1, zn), (u0 - t, d1, zn)), stp)
+    n = 7
+    for k in range(n):
+        a, b = d0 + (db - d0) * k / n, d0 + (db - d0) * (k + 1) / n
+        z = zf - (zf - zback) * (k + 1) / n
+        mb.box(u0, u1, a, b, z - 0.25, z, stp)
+    dk = M.get("wall_dark")
+    d2 = d1 + 3.0
+    mb.face(((u0, d2, zback), (u1, d2, zback), (u1, d2, zlint), (u0, d2, zlint)), M.get("black"))
+    mb.face(((u0, db, zback), (u1, db, zback), (u1, d2, zback), (u0, d2, zback)), stp)
+    mb.face(((u0, db, zlint), (u0, d2, zlint), (u1, d2, zlint), (u1, db, zlint)), dk)
+    for u, f in ((u0, 1), (u1, -1)):
+        mb.face(((u, db, zback), (u, d2, zback), (u, d2, zlint), (u, db, zlint))[::f], dk)
+    w = u1 - u0
+    um = (u0 + u1) / 2
+    zs = (ztop + zlint) / 2
+    _exit_sign(mb, um + (0.35 if w > 4 else 0.4), db, zs + 0.05)
+    if v["no"]:
+        R = xf.to_3x3()
+        text_obj("gate_no_" + v["no"], v["no"], 0.52, M.get("text_gate"), c,
+                 xf @ Vector((um - (0.9 if w > 4 else 0.45), db - 0.012, zs)), (R @ Vector((0, -1, 0))).normalized())
+        text_obj("gate_ns_" + v["no"], v["no"], 0.3, M.get("text_gate"), c,
+                 xf @ Vector((u1 - 0.012, d0 + 1.0, 7.55)), (R @ Vector((-1, 0, 0))).normalized())
+
+
+def _west_mouth(mb, st, v):
+    """バックスタンドの下段の前の口(X −9.5。写真 SS1・SE2・K25): 白い壁の浅い箱で、下の廊下から上ってくる。"""
+    from .stands import _wall
+    wall, cop, stp = M.get("concrete_light"), M.get("coping"), M.get("concrete_step")
+    u0, u1, d1, t = v["u0"], v["u1"], v["d1"], v["t"]
+    top = 3.05
+    for u, sg in ((u0, -1.0), (u1, 1.0)):
+        for (da, za), (dd, zb) in (((0.95, 2.35), (1.4, 2.4)), ((1.4, 2.4), (d1 - 0.5, top)), ((d1 - 0.5, top), (d1, top))):
+            _wall(mb, (u, da), (u, dd), za, zb, 0.0, t, (sg, 0.0), wall, cop)
+    _wall(mb, (u0 - t, d1 - 0.25), (u1 + t, d1 - 0.25), top, top, 0.0, 0.25, (0.0, 1.0), wall, cop)
+    mb.face(((u0, 0.72, 1.6), (u1, 0.72, 1.6), (u1, 1.35, 1.6), (u0, 1.35, 1.6)), stp)
+    mb.face(((u0, 1.35, 0.3), (u1, 1.35, 0.3), (u1, 1.35, 1.6), (u0, 1.35, 1.6))[::-1], wall)
+    mb.face(((u0, 1.35, 0.3), (u1, 1.35, 0.3), (u1, d1, 0.3), (u0, d1, 0.3)), M.get("concourse_dark"))
+
+
+def _aisles(name, c):
+    """縦通路(写真 EE: 段の半分の高さの、コンクリートの小さな段が前の縁に置かれる)と、折れ目にそう斜めの通路。"""
+    st = layout.stand(name)
+    T = layout.treads(st)
+    V = layout.voms(st)
+    f = layout.folds(st)
+    fw = st["aisle_w"] / 2
+    mb = MB(layout.xf(name))
+    step = M.get("concrete_light")
+    from .stands import row_cuts
+    dmax = layout.reach(st)
+    for t in T:
+        if t["kind"] != "row" or t["d1"] > dmax + 1e-6:
+            continue
+        ru, d1 = t["riser"], t["d1"]
+        dB = d1 - 0.33
+        a0, b0 = layout.u_range(st, t["d0"] + 1e-4)
+        a1, b1 = layout.u_range(st, d1 - 1e-4)
+        k = (dB - t["d0"]) / (d1 - t["d0"])
+        am, bm = a0 + (a1 - a0) * k, b0 + (b1 - b0) * k
+        if min(b0 - a0, b1 - a1) < 2 * fw + 0.3:
+            continue
+        lanes = []
+        for u, w in layout.aisles(st, t["seg"]):
+            if a1 + 0.2 < u < b1 - 0.2:
+                lanes.append((u - w / 2, u + w / 2, u - w / 2, u + w / 2))
+        if f[0]:
+            lanes.append((am, am + fw, a1, a1 + fw))
+        if f[1]:
+            lanes.append((bm - fw, bm, b1 - fw, b1))
+        cuts = [(p - 0.31, q + 0.31) for (p, q) in row_cuts(st, t)]
+        for (p0, q0, p1, q1) in lanes:
+            um = (p0 + q0) / 2
+            if any(x0 < um < x1 for (x0, x1) in cuts):
+                continue
+            z, zt = t["z"], t["z"] + ru / 2
+            mb.face(((p0, dB, z), (q0, dB, z), (q0, dB, zt), (p0, dB, zt)), step)
+            mb.face(((p0, dB, zt), (q0, dB, zt), (q1, d1, zt), (p1, d1, zt)), step)
+            mb.face(((p0, dB, z), (p0, dB, zt), (p1, d1, zt), (p1, d1, z)), step)
+            mb.face(((q0, dB, zt), (q0, dB, z), (q1, d1, z), (q1, d1, zt)), step)
+    if not mb.empty():
+        mb.build("aisles_" + name, c)
+
+
+def _cross_rails(name, c):
+    """横通路の前の手すり(ブロックごと)と、北の 1 列目の前の低い手すり。"""
+    st = layout.stand(name)
+    T = layout.treads(st)
+    t = layout.cross(st)
+    base = st["_base"]
+    f = layout.folds(st)
+    fw = st["aisle_w"] / 2
+    mb = MB(layout.xf(name))
+    alu = M.get("aluminium")
+    d = t["d0"] + 0.06
+    a, b = layout.u_range(st, d)
+    cuts = [(u - w / 2, u + w / 2) for u, w in layout.aisles(st, 1)]
+    cuts += [(a - 1, a + (fw if f[0] else 0.1)), (b - (fw if f[1] else 0.1), b + 1)]
+    if st.get("deck"):
+        w = st["deck"]["wall_y"]
+        cuts.append((-w, w))
+    for (p, q) in layout.subtract(a, b, cuts):
+        if base == "west":
+            _loop_rail(mb, p + 0.06, q - 0.06, d, t["z"], 0.66, 0.36, alu)
+        elif base == "east":
+            _baluster_rail(mb, p + 0.04, q - 0.04, d, t["z"], 1.0, alu)
+        else:
+            tube_rail(mb, [(p + 0.05, d, t["z"]), (q - 0.05, d, t["z"])], 0.80, alu, 1.35, mid=0.42)
+    if base == "north" and name.startswith("north"):           # 列の前の低い手すり(写真 SS1)
+        d = st["segments"][0][1] - 0.35
+        a, b = layout.u_range(st, d)
+        cuts = [(v["u0"], v["u1"]) for v in layout.voms(st) if v["seg"] == 0]
+        for (p, q) in layout.subtract(a + 0.1, b - 0.1, cuts):
+            tube_rail(mb, [(p, d, 1.2), (q, d, 1.2)], 0.36, alu, 1.6)
+    if base in ("north", "south"):                              # 横通路の手すりの黒い区画の札(写真 SS2・SE2)
+        nums = {"south": {-14.4: "207", 14.4: "203", -24.0: "208", 24.0: "202"}, "north": {}}[base] if st["_k"] is None else {}
+        R = layout.xf(name).to_3x3()
+        for u, n in nums.items():
+            x = u + (0.95 if u > 0 else -0.95)
+            mb.box(x - 0.42, x + 0.42, d + 0.03 if base == "north" else t["d0"] + 0.09, t["d0"] + 0.11, t["z"] + 0.48, t["z"] + 0.78, M.get("sign_black"))
+            text_obj("blk_" + n, n, 0.13, M.get("text_white"), c, layout.xf(name) @ Vector((x, t["d0"] + 0.115, t["z"] + 0.59)), R @ Vector((0, 1, 0)))
+            text_obj("blk_t_" + n, "BLOCK", 0.05, M.get("text_white"), c, layout.xf(name) @ Vector((x, t["d0"] + 0.115, t["z"] + 0.72)), R @ Vector((0, 1, 0)))
+    if not mb.empty():
+        mb.build("rails_" + name, c, smooth=True)
 
 
 def build():
     c = coll("details")
-    sc = config.load()["seats"]
     for name in layout.names():
         st = layout.stand(name)
         xf = layout.xf(name)
-        T = layout.treads(st)
-        V = layout.voms(st)
-        AU = layout.aisle_us(st)
-        w, ew = sc["aisle_w"], sc["edge_w"]
-
-        # 縦通路: 少し明るいコンクリートの帯と、蹴上げを半分に割る小段。端の通路は斜めの縁に沿わせる
+        _aisles(name, c)
         mb = MB(xf)
-        step = M.get("concrete_light")
-        for t in T:
-            if t["kind"] != "row":
-                continue
-            dA, dB = t["d0"], t["d1"] - 0.42
-            a0, b0 = layout.u_range(st, dA)
-            a1, b1 = layout.u_range(st, dB)
-            if min(b0 - a0, b1 - a1) < 2 * ew + 0.5:
-                continue
-            lanes = [((u - w / 2, u + w / 2), (u - w / 2, u + w / 2)) for u in AU
-                     if a0 + ew < u < b0 - ew and a1 + ew < u < b1 - ew]
-            lanes += [((a0, a0 + ew), (a1, a1 + ew)), ((b0 - ew, b0), (b1 - ew, b1))]
-            # 縦通路の上に載る出入口の箱の両脇の短い階段(箱の段だけ)
-            for v in V:
-                if v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6:
-                    lanes += [((s0, s1), (s0, s1)) for (s0, s1) in v.get("side", [])]
-            dk = st.get("deck")
-            for (l0a, l1a), (l0b, l1b) in lanes:
-                um = (l0a + l1a) / 2
-                if dk and t["seg"] == 1 and dk["area_u"][0] < um < dk["area_u"][1]:
-                    continue
-                if any(v["u0"] - 0.3 < um < v["u1"] + 0.3 and v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6 for v in V):
-                    continue
-                zl = t["z"] + 0.006
-                mb.face(((l0a, dA, zl), (l1a, dA, zl), (l1b, dB, zl), (l0b, dB, zl)), step)
-                mb.box(l0b, l1b, dB, t["d1"], t["z"], t["z"] + t["riser"] / 2, step, bottom=False)
-        if not mb.empty():
-            mb.build("aisles_" + name, c)
-
-        # 座席のないスタンド(北)の長いベンチ: 各段に灰色の金属の腰掛け(写真 Stadium-w3)
-        if layout.base_name(name) in sc.get("no_seats", []):
-            mb = MB(xf)
-            steel = M.get("grey_steel")
-            for t in T:
-                if t["kind"] != "row":
-                    continue
-                a, b = layout.u_range(st, t["d0"] + 0.4)
-                cuts = [(u - w / 2, u + w / 2) for u in AU] + [(a - 1, a + ew), (b - ew, b + 1)]
-                cuts += [(v["u0"] - 0.35, v["u1"] + 0.35) for v in V if v["d0"] - 1e-6 <= t["d0"] < v["d1"] - 1e-6]
-                for (x0, x1) in layout.subtract(a, b, cuts):
-                    if x1 - x0 < 1.0:
-                        continue
-                    mb.box(x0, x1, t["d0"] + 0.28, t["d0"] + 0.52, t["z"] + 0.38, t["z"] + 0.43, steel)
-                    k = max(1, int((x1 - x0) / 2.0))
-                    for j in range(k + 1):
-                        x = x0 + 0.1 + (x1 - x0 - 0.2) * j / k
-                        mb.box(x - 0.03, x + 0.03, t["d0"] + 0.38, t["d0"] + 0.44, t["z"], t["z"] + 0.38, steel)
-            if not mb.empty():
-                mb.build("benches_" + name, c)
-
-        # 出入口
-        mb = MB(xf)
-        for v in V:
-            _vom(mb, name, T, v)
-            nxt = [t for t in T if t["d0"] >= v["d1"] - 1e-6]
-            _gate_no(c, xf, v, nxt[0]["z"] if nxt else v["ztop"], name)
+        for v in layout.voms(st):
+            if v["kind"] == "west":
+                _west_box(mb, c, xf, st, v)
+            elif v["kind"] == "gate":
+                _gate(mb, c, xf, st, v)
+            elif st["_base"] == "west":
+                _west_mouth(mb, st, v)
         if not mb.empty():
             mb.build("voms_" + name, c)
-
-        # 手すり: 前の壁の上、横通路の前
-        mb = MB(xf)
-        a, b = layout.u_range(st, 0.15)
-        if layout.base_name(name) in FRONT_MESH:
-            _front_mesh(mb, a + 0.1, b - 0.1, 0.15, st["front_wall_h"])
-        else:
-            rail_u(mb, a + 0.1, b - 0.1, 0.15, st["front_wall_h"])
-        flats = [t for t in T if t["kind"] == "flat"]
-        mids = flats[1:-1] if T[0]["kind"] == "flat" else flats[:-1]
-        for t in mids:
-            a, b = layout.u_range(st, t["d0"])
-            if b - a < 2 * ew + 0.5:
-                continue
-            cuts = [(u - w / 2, u + w / 2) for u in AU]
-            for (x0, x1) in layout.subtract(a + ew, b - ew, cuts):
-                rail_u(mb, x0 + 0.05, x1 - 0.05, t["d0"] + 0.08, t["z"], h=1.0)
-        if not mb.empty():
-            mb.build("rails_" + name, c, smooth=True)
+        _cross_rails(name, c)

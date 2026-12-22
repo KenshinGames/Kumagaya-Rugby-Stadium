@@ -1,11 +1,13 @@
-"""③スタンドの大きな形。
+"""③スタンドの躯体。
 
-- 四方の段の躯体(layout の断面から。出入口の所は穴あき)と両端の側壁
-- メインスタンド(東)の上: 貴賓室のガラス、上段の段、ラウンジの階、裏の建物、両端の妻壁(main_building)
-- バックスタンド(西)の上の記者席の箱(press_box)。屋根は roof.py
-
-出入口の箱・縦通路・手すりは details.py、座席は seats.py。
+- 段(踏み面と蹴上げ。出入口の所は穴)、端の壁、北と南の後ろの壁、バックスタンドの後ろの斜めの縁
+- バックスタンドの両端の前の口(pit)、南の真ん中の台(deck)、南北の角とメインの間のコンコース
+前の壁は front.py、出入口・縦通路・手すりは details.py、座席は seats.py、メインスタンドの上と記者席は main.py。
 """
+import math
+
+from mathutils import Vector
+
 from . import config, layout, materials as M
 from .util import MB, coll
 
@@ -14,8 +16,29 @@ def build():
     c = coll("stands")
     for name in layout.names():
         _mass(name, c)
-    _main_building(c)
-    _press_box(c)
+    _west_rim(c)
+    _west_pits(c)
+    _deck(c)
+    _corner_wedges(c)
+
+
+def row_cuts(st, t):
+    """段 t で床を抜く u の区間(出入口の内のり、南の台、前の口、選手の通路)。"""
+    dm = (t["d0"] + t["d1"]) / 2
+    out = [(v["u0"], v["u1"]) for v in layout.voms(st) if v["d0"] - 1e-6 <= dm < v["d1"]] + layout.win_cuts(st, t)
+    if st.get("deck") and t["seg"] == 1:
+        y = st["deck"]["side_y"]
+        out.append((-y, y))
+    if st.get("tunnel") and st["_k"] is None:
+        u0, u1 = st["tunnel"]["u"]
+        if dm < st["tunnel"]["d"]:
+            out.append((u0, u1))
+        if t["seg"] == 0:
+            s = st["tunnel"]["stair_u"][0]
+            out.append((-s, s))
+    if st.get("pit") and st["_k"] is None and dm < st["pit"]["d"]:
+        out += [(-200.0, -st["pit"]["u0"]), (st["pit"]["u0"], 200.0)]
+    return out
 
 
 def _spans(st, d0, d1):
@@ -31,207 +54,277 @@ def _pieces(st, d, cuts):
 
 
 def _mass(name, c):
-    """段(踏み面と蹴上げ)、両脇の壁、後ろの壁。出入口の範囲は踏み面と蹴上げを抜く。"""
+    """段(踏み面と蹴上げ)、端の壁、後ろの壁。"""
     st = layout.stand(name)
     mb = MB(layout.xf(name))
-    conc = M.get("concrete")
-    wall = M.get("concrete_light")
+    conc = M.get("concrete_step")
     T = layout.treads(st)
-    V = layout.voms(st)
-    zprev = 0.0
-    for i, t in enumerate(T):
-        d0, d1, z = t["d0"], t["d1"], t["z"]
-        dm = (d0 + d1) / 2
-        cuts = [(v["u0"], v["u1"]) for v in V if v["d0"] - 1e-6 <= dm < v["d1"]]
-        dk = st.get("deck")
-        if dk and dk["d"][0] <= dm < dk["d"][1]:
-            cuts.append(tuple(dk["area_u"]))
-        if z > zprev:
+    dmax = layout.reach(st)
+    zprev = None
+    for t in T:
+        d0, d1, z = t["d0"], min(t["d1"], dmax), t["z"]
+        if d0 >= dmax - 1e-6:
+            break
+        cuts = row_cuts(st, t)
+        if zprev is not None and z > zprev:
             for (p, q) in _pieces(st, d0, cuts):
-                mb.face(((p, d0, zprev), (q, d0, zprev), (q, d0, z), (p, d0, z)), wall if i == 0 else conc)
+                mb.face(((p, d0, zprev), (q, d0, zprev), (q, d0, z), (p, d0, z)), conc)
         for (da, db) in _spans(st, d0, d1):
-            A, B = _pieces(st, da, cuts), _pieces(st, db, cuts)
-            if not A or not B or len(A) != len(B):
-                continue
+            e = 1e-5
+            A, B = _pieces(st, da + e, cuts), _pieces(st, db - e, cuts)
+            if len(A) != len(B):
+                A = B if len(B) > len(A) else A            # 端がなくなる所は、残る側の形で閉じる
+                B = A
             for (pa, qa), (pb, qb) in zip(A, B):
                 mb.face(((pa, da, z), (qa, da, z), (qb, db, z), (pb, db, z)), conc)
         zprev = z
-    dE = T[-1]["d1"]
-    aE, bE = layout.u_range(st, dE)
-    ph = st.get("back_parapet", 0.0)
-    if bE - aE > 0.05 and not st.get("open_back"):      # open_back: 後ろは柱の並ぶ通路(exterior._end_back)
-        mb.face(((bE, dE, 0), (aE, dE, 0), (aE, dE, zprev + ph), (bE, dE, zprev + ph)), wall)
-        if ph:
-            mb.box(aE, bE, dE - 0.2, dE, zprev, zprev + ph, wall)
-    _end_walls(st, mb, ph)
-    if st.get("deck"):
-        _deck(st, T, mb)
+    _end_walls(name, st, mb)
+    _back_wall(name, st, mb, T)
     mb.build("stand_" + name, c)
 
 
-END_WALL = dict(th=0.3, above=1.0)
+def _wall(mb, p, q, za, zb, z0, th, nrm, mat, cop=None):
+    """床の上の線 p→q に立つ壁。上の高さは za→zb、下は z0(数か関数)。nrm の向きへ厚さ th。上の面は cop の素材。"""
+    P = lambda s, o, z: (p[0] + (q[0] - p[0]) * s + nrm[0] * o, p[1] + (q[1] - p[1]) * s + nrm[1] * o, z)
+    b0, b1 = (z0, z0) if not isinstance(z0, tuple) else z0
+    mb.face((P(0, 0, b0), P(1, 0, b1), P(1, 0, zb), P(0, 0, za)), mat)
+    mb.face((P(1, th, b1), P(0, th, b0), P(0, th, za), P(1, th, zb)), mat)
+    mb.face((P(0, 0, za), P(1, 0, zb), P(1, th, zb), P(0, th, za)), cop or mat)
+    mb.face((P(0, th, b0), P(0, 0, b0), P(0, 0, za), P(0, th, za)), mat)
+    mb.face((P(1, 0, b1), P(1, th, b1), P(1, th, zb), P(1, 0, zb)), mat)
 
 
-def _end_walls(st, mb, ph):
-    """両端の側壁: 地面から、各段の中央より 1.0 m 上を結んだ斜めの線まで。厚さ 0.3 m。高さは推定。"""
-    conc = M.get("concrete")
-    T = layout.treads(st)
-    dE = T[-1]["d1"]
-    prof = [(0.0, T[0]["z"] + END_WALL["above"])]
-    prof += [((t["d0"] + t["d1"]) / 2, t["z"] + END_WALL["above"]) for t in T]
-    prof += [(dE, T[-1]["z"] + max(ph, END_WALL["above"]))]
-    ds = sorted(set([p[0] for p in prof] + layout.breaks(st, 0.0, dE)))
-    dmax = st.get("end_wall_dmax", dE)             # 裏が帯の弧で切れるスタンドは、弧の部分に側壁を立てない(下は開いている)
-    ds = [d for d in ds if d <= dmax + 1e-6]
-
-    def top(d):
-        for (d0, z0), (d1, z1) in zip(prof, prof[1:]):
-            if d0 - 1e-9 <= d <= d1:
-                return z0 + (z1 - z0) * (d - d0) / max(1e-9, d1 - d0)
-        return prof[-1][1]
-
-    th = END_WALL["th"]
-    for side, s in ((0, -1.0), (1, 1.0)):
-        def U(d, off=0.0):
-            return layout.u_range(st, d)[side] + s * off
-        for da, db in zip(ds, ds[1:]):
-            za, zb = top(da), top(db)
-            q = [(U(da), da, 0.0), (U(db), db, 0.0), (U(db), db, zb), (U(da), da, za)]
-            mb.face(q if s > 0 else q[::-1], conc)
-            q = [(U(da, th), da, 0.0), (U(db, th), db, 0.0), (U(db, th), db, zb), (U(da, th), da, za)]
-            mb.face(q[::-1] if s > 0 else q, conc)
-            q = [(U(da), da, za), (U(db), db, zb), (U(db, th), db, zb), (U(da, th), da, za)]
-            mb.face(q if s > 0 else q[::-1], conc)
+def _lerp_line(L, d):
+    if d <= L[0][0]:
+        return L[0][1]
+    for (d0, z0), (d1, z1) in zip(L, L[1:]):
+        if d <= d1:
+            return z0 + (z1 - z0) * (d - d0) / (d1 - d0)
+    return L[-1][1]
 
 
-# ---------------------------------------------------------------- メインスタンドの上
-def upper_treads():
-    """メイン上段の踏み面 [(y0, y1, z)](世界座標。y0 が前=グラウンド側、値は負)。"""
-    B = config.load()["main_building"]
-    U, V = B["upper"], B["vip"]
-    out = [(V["slab_y"], V["slab_y"] - 0.6, V["slab_top"])]
-    y = V["slab_y"] - 0.6
-    for i in range(U["rows"]):
-        out.append((y, y - U["tread"], V["slab_top"] + U["riser"] * (i + 1)))
-        y -= U["tread"]
-    return out
+END_T = 0.35
 
 
-def _main_building(c):
-    """写真 p01・SS2: 下段の上に、暗いガラスの貴賓室の帯、白い床板の縁、白い席の上段(数段)、白い腰壁とガラスのラウンジ、
-    その上は屋根の下の暗い梁の帯。裏(東)は 4 階建ての建物の箱(外装は exterior.py)。"""
-    B = config.load()["main_building"]
-    V, U, L = B["vip"], B["upper"], B["lounge"]
-    x0, x1 = B["x0"], B["x1"]
-    mb = MB()
-    white = M.get("white_paint")
-    conc = M.get("concrete_light")
-    glass = M.get("glass_dark")
-    lounge_glass = M.emissive("lounge_glass", (1.0, 0.86, 0.66, 1.0), 0.0, 2.2, base=(0.09, 0.105, 0.12, 1.0))   # 写真 p01: 灰色に映る窓(2 回目に明るく)。夜は室内の明かり
-    dark = M.get("dark_steel")
-    st = layout.stand("east")
-    zl = layout.top_z(st)
-    yl = st["wall"] - layout.depth(st)                   # 下段の後ろ(−61.9)
-    yb = L["y_back"]
-    # 下段の後ろから裏までの建物(下段の上端まで)
-    mb.box(x0, x1, yb, yl, 0.0, zl, conc)
-    # 貴賓室のガラス(少し奥)と、その上の床板の縁(前へ張り出す)
-    mb.box(x0, x1, yl - 0.4, yl - 0.2, zl, V["glass_top"], glass)
-    mb.box(x0, x1, V["slab_y"] - 1.5, V["slab_y"], V["glass_top"], V["slab_top"], white)
-    # 床板の下面(ガラスの前)
-    mb.face(((x0, yl - 0.2, V["glass_top"]), (x1, yl - 0.2, V["glass_top"]), (x1, V["slab_y"], V["glass_top"]),
-             (x0, V["slab_y"], V["glass_top"])), white)
-    # 上段の段(上段の範囲の外は床の高さのまま)
-    T = upper_treads()
-    zprev = V["slab_top"]
-    for (y0, y1, z) in T:
-        ux0, ux1 = (x0, x1) if (y0, y1, z) == T[0] else (U["x0"], U["x1"])
-        if z > zprev:
-            mb.face(((ux0, y0, zprev), (ux1, y0, zprev), (ux1, y0, z), (ux0, y0, z)), conc)
-        mb.face(((ux0, y0, z), (ux0, y1, z), (ux1, y1, z), (ux1, y0, z)), conc)
-        zprev = z
-    yt = T[-1][1]
-    # 上段の両脇の床(段の外)と、上段の端の側壁
-    for (a, b) in ((x0, U["x0"]), (U["x1"], x1)):
-        mb.box(a, b, yt, T[0][1], V["slab_top"], V["slab_top"] + 0.05, conc)
-        xw = U["x0"] if a == x0 else U["x1"]
-        mb.box(xw - 0.15, xw + 0.15, yt, T[0][1], V["slab_top"], zprev + 1.0, white)
-    # 上段の下の箱(貴賓室の階)
-    mb.box(x0, x1, yb, yl - 0.4, V["glass_top"], V["slab_top"], conc)
-    mb.box(x0, x1, yb, yt, V["slab_top"], zprev, conc)
-    # ラウンジ: 白い腰壁、ガラス、その上の暗い帯(屋根の下の梁)
-    yf = L["y_front"]
-    mb.box(x0, x1, yf - 0.3, yf, zprev, L["wall_top"], white)
-    mb.box(x0, x1, yf - 0.6, yf - 0.4, L["wall_top"], L["glass_top"], lounge_glass)
-    for i in range(int((x1 - x0) / 9.3) + 1):          # ガラスの縦の柱(写真 p01 で約 9.3 m おき)
-        x = x0 + 0.3 + i * (x1 - x0 - 0.6) / int((x1 - x0) / 9.3)
-        mb.box(x - 0.45, x + 0.45, yf - 0.5, yf - 0.1, L["wall_top"], L["glass_top"], white)
-    mb.box(x0, x1, yf - 0.4, yf, L["glass_top"], L["band_top"], dark)
-    mb.box(x0, x1, yb, yf - 0.6, zprev, L["band_top"], conc)
-    # 妻壁: 地面から上段の床までは白い壁(下段の上端より後ろ)
-    for x, s in ((x0, -1), (x1, 1)):
-        mb.box(x - 0.3 * s if s > 0 else x, x if s > 0 else x + 0.3, yb, yl, 0.0, V["slab_top"], white)
-    # 前の壁の窓(写真 p01: 前の壁の下に暗い横長の窓が並ぶ。窓の大きさは写真の比、出入口の所は除く)
-    yw = st["wall"] + 0.02
-    x = x0 + 4.0
-    while x < x1 - 8.0:
-        if all(abs(x + 2.1 - xv) > 4.5 for xv in (41.0, 0.8, -41.0)):
-            mb.face(((x + 4.2, yw, 0.25), (x, yw, 0.25), (x, yw, 0.85), (x + 4.2, yw, 0.85)), M.get("glass_dark"))
-        x += 6.0
-    mb.build("main_building", c)
-
-
-def _press_box(c):
-    """記者席の箱(写真 SE2・08): 下の灰色の壁、暗い帯、ガラスの帯(前に手すり)、上の灰色の帯。裏(西)は窓のない壁で、屋根が外へ張り出す(写真 06)。屋根は roof.py。"""
-    P = config.load()["press_box"]
-    mb = MB()
-    conc = M.get("concrete")
-    x0, x1, y0, y1 = P["x0"], P["x1"], P["y0"], P["y1"]
-    mb.box(x0, x1, y0, y1, P["z_base"], P["dark_top"], conc)
-    mb.box(x0 + 0.1, x1 - 0.1, y0 + 0.6, y1, P["dark_top"], P["glass_bottom"], M.get("concourse_dark"))
-    mb.box(x0, x1, y0, y0 + 1.2, P["glass_bottom"] - 0.15, P["glass_bottom"], conc)      # 前のバルコニーの床
-    mb.box(x0 + 0.1, x1 - 0.1, y0 + 1.2, y1 - 2.5, P["glass_bottom"], P["glass_top"], M.get("glass_dark"))
-    mb.box(x0, x1, y1 - 2.5, y1, P["dark_top"], P["glass_top"], M.get("wall_grey"))     # 裏(西)は窓のない壁(写真 06 で屋根の下は暗い灰色)
-    mb.box(x0, x1, y0 + 0.4, y1, P["glass_top"], P["band_top"], conc)
-    mb.box(x0, x1, y0 + 1.0, y1, P["band_top"], P["roof"]["z_top"] - P["roof"]["thick"], conc)
-    mb.build("press_box", c)
-
-
-def _deck(st, T, mb):
-    """南の下段の後ろの真ん中の箱(写真 01・SouthStands_-_ViewFromSouthEastStands、空中写真): 段を切った一段低い床、
-    横通路側の壁、両端の壁(上が斜め)と札、グラウンド側の手すり。両脇は横通路から下の段へ下りる階段(推定)。"""
-    from .details import rail_u, rail_line
-    dk = st["deck"]
-    u0, u1 = dk["u"]
-    a0, a1 = dk["area_u"]
-    d0, d1 = dk["d"]
-    z, zr, zrf = dk["z"], dk["rim"], dk["rim_front"]
-    conc, wall = M.get("concrete_light"), M.get("concrete")
-    zb = max([t["z"] for t in T if t["d1"] <= d0 + 1e-6] or [0.0])       # 前の段(箱の前の縁の下)
-    zx = [t for t in T if t["d0"] >= d1 - 1e-6][0]["z"]                   # 横通路
-    # 床と前の縁の壁、横通路側の壁
-    mb.box(u0, u1, d0, d1, zb - 0.3, z, conc)
-    mb.box(u0, u1, d1 - 0.25, d1, z, zr, conc)
-    # 両端の壁: 上は横通路側 zr から前の縁 zrf - 1.1 + 0.3 へ斜め
-    zfe = zrf - 0.8
-    for (a, b) in ((u0 - 0.25, u0), (u1, u1 + 0.25)):
-        pts = [(d0, zb - 0.3), (d1, zb - 0.3), (d1, zr), (d0, zfe)]
-        for uu, flip in ((a, True), (b, False)):
-            q = [(uu, dd, zz) for (dd, zz) in pts]
-            mb.face(q[::-1] if flip else q, wall)
-        mb.face([(a, d0, zb - 0.3), (b, d0, zb - 0.3), (b, d0, zfe), (a, d0, zfe)], wall)
-        mb.face([(a, d0, zfe), (b, d0, zfe), (b, d1, zr), (a, d1, zr)], wall)
-        # 端の札(写真 01 の黒い札、横通路のほうを向く)
-        um = (a + b) / 2
-        mb.box(um - 0.5, um + 0.5, d0 + 0.55, d0 + 0.6, zfe + 0.15, zfe + 0.45, M.get("black"))
-        rail_line(mb, (um, d1, zr), (um, d0 + 0.05, zfe), h=0.4)
-    rail_u(mb, u0, u1, d0 + 0.06, z, h=zrf - z, post=1.25)
-    # 両脇の階段: 前の段の高さから横通路の高さまで(段 0.17 m)
-    n = max(2, round((zx - zb) / 0.17))
-    for (p, q) in ((a0, u0 - 0.25), (u1 + 0.25, a1)):
-        if q - p < 0.5:
+def _end_walls(name, st, mb):
+    """折れ目でない端の壁。上の線は end_top(写真の交わり)、外へ 0.35 m。上の面は明るい笠木。"""
+    L = st.get("end_top", {}).get("line")
+    if not L:
+        return
+    f = layout.folds(st)
+    wall, cop = M.get("concrete_light"), M.get("coping")
+    dE = layout.reach(st)
+    d_front = min(p[1] for p in st["_poly"])
+    for side, sg in ((0, -1.0), (1, 1.0)):
+        if f[side]:
             continue
-        for k in range(n):
-            dd0 = d0 + (d1 - d0) * k / n
-            mb.box(p, q, dd0, d1, zb - 0.3, zb + (zx - zb) * (k + 1) / n, conc)
-        rail_line(mb, ((p + q) / 2, d0 + 0.1, zb), ((p + q) / 2, d1 - 0.1, zx), h=0.9)
+        ds = sorted(set([d_front] + [d for d, _ in L if d_front < d < dE] + [dE]))
+        if st["_base"] == "west":                            # 前の角(写真の prow)まで伸ばす
+            ds = [L[0][0]] + [d for d in ds if d > L[0][0]] + [st["facets"][1]["out"][1]]
+        def U(d):
+            return layout._poly_span([(p[0], p[1]) for p in _long(st, side)], d)[side]
+        for da, db in zip(ds, ds[1:]):
+            p, q = (U(da), da), (U(db), db)
+            n = (q[1] - p[1], -(q[0] - p[0]))
+            k = math.hypot(*n)
+            n = (sg * n[0] / k, sg * n[1] / k)
+            _wall(mb, p, q, _lerp_line(L, da), _lerp_line(L, db), 0.0, END_T, n, wall, cop)
+
+
+def _long(st, side):
+    """端の線を前後へ伸ばした細長い四角(前の口で切る前の線の上の点を求めるため)。"""
+    P = st["_poly"]
+    ds = sorted(set(round(p[1], 4) for p in P))
+    dm = [(ds[0] + ds[-1]) / 2, ds[0] + 0.8 * (ds[-1] - ds[0])]
+    u = [layout.u_range(st, d)[side] for d in dm]
+    k = (u[1] - u[0]) / (dm[1] - dm[0])
+    f = lambda d: u[0] + k * (d - dm[0])
+    return [(f(-5.0), -5.0), (f(60.0), 60.0), (f(60.0) + 1e-6, 60.0), (f(-5.0) + 1e-6, -5.0)]
+
+
+def _back_wall(name, st, mb, T):
+    """北と南(角の面を含む)の後ろの壁(写真 SSs・SE1・EE: 最上段のすぐ後ろに高さ 1.5〜2 m の平らな壁、上は幅 0.4 m の明るい笠木)。"""
+    ph = st.get("back_parapet")
+    if not ph:
+        return
+    wall, cop = M.get("concrete_light"), M.get("coping")
+    dE = layout.reach(st)
+    zt = T[-1]["z"] + ph
+    a, b = layout.u_range(st, dE - 1e-4)
+    zb = T[-1]["z"] - 0.4
+    j = M.get("joint_dark")
+    def run(p, q, n, z0):
+        _wall(mb, p, q, zt, zt, z0, 0.05, n, wall, cop)      # 外の皮と笠木は endback.py の帯
+        L = math.hypot(q[0] - p[0], q[1] - p[1])
+        m = max(1, int(round(L / 4.8)))
+        for i in range(1, m):                                 # 目地
+            s = i / m
+            x, y = p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s
+            t = ((q[0] - p[0]) / L * 0.012, (q[1] - p[1]) / L * 0.012)
+            o = (-n[0] * 0.004, -n[1] * 0.004)
+            mb.face(((x - t[0] + o[0], y - t[1] + o[1], z0), (x + t[0] + o[0], y + t[1] + o[1], z0),
+                     (x + t[0] + o[0], y + t[1] + o[1], zt), (x - t[0] + o[0], y - t[1] + o[1], zt)), j)
+    for (p, q) in st.get("back_spans", [[a, b]]):
+        run((max(a, p), dE), (min(b, q), dE), (0.0, 1.0), zb)
+
+
+def _west_rim(c):
+    """バックスタンドの後ろの縁(写真 WS・SSs・K08): 最上段の後ろの低い壁、外へ上る明るい斜めの板、外の縁の白い立ち上がり。"""
+    wall, slab, lip = M.get("concrete_light"), M.get("coping"), M.get("band_white")
+    j = M.get("joint_dark")
+    B = config.load()["stands"]["west"]["back"]
+    for name in [n for n in layout.names() if layout.base_name(n) == "west"]:
+        mb = MB(layout.xf(name))
+        R = layout.rim(name)
+        st = layout.stand(name)
+        T = layout.treads(st)
+        def zrow(d):
+            t = [t for t in T if t["d0"] - 1e-6 <= d]
+            return t[-1]["z"]
+        if len(R) == 2:                                       # 折れた面は 4 m ごとに分ける
+            (u0, a0, b0, z0), (u1, a1, b1, z1) = R
+            m = max(2, int(abs(u1 - u0) / 3.0))
+            R = [tuple(p + (q - p) * i / m for p, q in zip(R[0], R[1])) for i in range(m + 1)]
+        for (u0, o0, i0, z0), (u1, o1, i1, z1) in zip(R, R[1:]):
+            zi0, zi1 = z0 - (o0 - i0) / 4.0, z1 - (o1 - i1) / 4.0        # 内の壁の上(板は 1/4 の傾き)
+            zf = min(zrow(i0), zrow(i1)) - 0.8
+            mb.face(((u0, i0, zf), (u1, i1, zf), (u1, i1, zi1), (u0, i0, zi0)), wall)
+            mb.face(((u0, i0, zi0), (u1, i1, zi1), (u1, o1 - 0.12, z1 - 0.06), (u0, o0 - 0.12, z0 - 0.06)), slab)
+            mb.face(((u0, o0 - 0.12, z0 - 0.06), (u1, o1 - 0.12, z1 - 0.06), (u1, o1 - 0.12, z1 + 0.05), (u0, o0 - 0.12, z0 + 0.05)), lip)
+            mb.face(((u0, o0 - 0.12, z0 + 0.05), (u1, o1 - 0.12, z1 + 0.05), (u1, o1, z1 + 0.05), (u0, o0, z0 + 0.05)), lip)
+            mb.face(((u0 - 0.012, i0 - 0.005, zf), (u0 + 0.012, i0 - 0.005, zf), (u0 + 0.012, i0 - 0.005, zi0), (u0 - 0.012, i0 - 0.005, zi0)), j)
+        mb.build("west_rim_" + name, c)
+
+
+def _west_pits(c):
+    """バックスタンドの両端の前の口(写真 SE2 の北の端・SSs の南の端): X 64.4 より外の前の 2 段がなく、低い床から列へ上がる。
+    前は、内の端の 2 m から外へ 3.25 m まで上る平らな壁。"""
+    st = layout.stand("west")
+    G = st["pit"]
+    wall, cop, floor = M.get("concrete_light"), M.get("coping"), M.get("concrete_step")
+    Y0 = st["wall"]
+    yb = Y0 + G["d"]
+    zf = G["z"]
+    T = layout.treads(st)
+    mb = MB()
+    for sx in (-1.0, 1.0):
+        xi, xo = sx * G["u0"], sx * G["prow"][0]
+        F = lambda q: q if sx > 0 else q[::-1]
+        mb.face(F(((xi, Y0, zf), (xo, Y0, zf), (xo, yb, zf), (xi, yb, zf))), floor)
+        # 奥の段の切り口(まっすぐな部分と、折れた面の Y 45 の線)
+        for name in [n for n in layout.names() if layout.base_name(n) == "west"]:
+            s2 = layout.stand(name)
+            xf = layout.xf(name)
+            P = s2["_poly"]
+            if s2["_k"] is None:
+                za = [t for t in T if t["d0"] >= G["d"] - 1e-6][0]["z"]
+                mb.face(F(((xi, yb, zf), (sx * 69.0, yb, zf), (sx * 69.0, yb, za), (xi, yb, za))), floor)
+                continue
+            if (s2["_k"] == 1) != (sx > 0):
+                continue
+            for i in range(len(P)):
+                p, q = P[i], P[(i + 1) % len(P)]
+                wp, wq = xf @ Vector((*p, 0)), xf @ Vector((*q, 0))
+                if abs(wp.y - 45.0) < 0.01 and abs(wq.y - 45.0) < 0.01:
+                    n = 24
+                    for k in range(n):
+                        s = [(k + e) / n for e in (0, 1)]
+                        d = p[1] + (q[1] - p[1]) * (s[0] + s[1]) / 2
+                        z = [t for t in T if t["d0"] - 1e-6 <= d][-1]["z"]
+                        A, B_ = wp + (wq - wp) * s[0], wp + (wq - wp) * s[1]
+                        mb.face(((A.x, 45.0, zf), (B_.x, 45.0, zf), (B_.x, 45.0, z), (A.x, 45.0, z)), floor)
+                        mb.face(((A.x, 45.0, z), (B_.x, 45.0, z), (B_.x, 45.0, zf), (A.x, 45.0, zf)), floor)
+        # 内の壁(段の切り口の縁)と、前の壁
+        _wall(mb, (xi, Y0 + 0.1), (xi, yb), 2.05, 2.84, 0.0, 0.2, (-sx, 0.0), wall, cop)
+        L = G["top"]
+        for (xa, za), (xb, zb) in zip(L, L[1:]):
+            ya = Y0 - 0.1 + (xa - L[0][0]) / (L[-1][0] - L[0][0]) * (G["prow"][1] - Y0 + 0.1)
+            yb_ = Y0 - 0.1 + (xb - L[0][0]) / (L[-1][0] - L[0][0]) * (G["prow"][1] - Y0 + 0.1)
+            _wall(mb, (sx * xa, ya), (sx * xb, yb_), za, zb, 0.0, 0.3, (0.0, 1.0), wall, cop)
+    mb.build("west_pits", c)
+
+
+def _corner_wedges(c):
+    """南北の角の面と、メインの前の壁の間の三角のコンコース(写真 SS1・EE)。床 1.2 m。"""
+    mb = MB()
+    conc = M.get("concrete_floor")
+    for sx in (-1.0, 1.0):
+        q = [(sx * 63.6, -44.1, 1.2), (sx * 67.32, -44.1, 1.2), (sx * 66.72, -40.93, 1.2)]
+        mb.face(q if sx > 0 else q[::-1], conc)
+        mb.face([(sx * 63.6, -44.1, 1.2), (sx * 67.32, -44.1, 1.2), (sx * 67.32, -44.1, 1.36), (sx * 63.6, -44.1, 1.36)], conc)
+    mb.build("corner_wedges", c)
+
+
+def _deck(c):
+    """南の真ん中の台(寸法と出どころは dimensions.json の south.deck)。"""
+    from .details import tube_rail
+    st = layout.stand("south")
+    D = st["deck"]
+    wall, cop, flr = M.get("concrete_light"), M.get("coping"), M.get("concrete_floor")
+    dark = M.get("concourse_dark")
+    alu = M.get("aluminium")
+    W0 = -st["wall"]                                          # 局所の d = |X| − W0
+    dd = lambda x: x - W0
+    mb = MB(layout.xf("south"))
+    z0 = st["front_wall_h"]
+    yh, ys = D["y_half"], D["side_y"]
+    wx0, wx1 = D["wall"]
+    xf_, zt, zf, zr = D["x_front"], D["wall_top"], D["floor_z"], D["rim"]
+    zx = layout.cross(st)["z"]
+    # 横通路の前の壁と目地
+    mb.box(-D["wall_y"], D["wall_y"], dd(wx0), dd(wx1), zf - 0.4, zt - 0.05, wall)
+    mb.box(-D["wall_y"], D["wall_y"], dd(wx0) - 0.02, dd(wx1) + 0.02, zt - 0.05, zt, cop)
+    for u in (-9.6, -6.55, -1.5, 0.85, 2.0, 6.55, 9.6):
+        mb.box(u - 0.012, u + 0.012, dd(wx1), dd(wx1) + 0.004, zx, zt - 0.05, M.get("joint_dark"), bottom=False)
+    # 台の床、前の壁(下のコンコースから)、低い縁
+    mb.box(-yh, yh, dd(xf_), dd(wx0), zf - 0.35, zf, flr)
+    mb.box(-yh, yh, dd(xf_), dd(xf_) + 0.24, z0, zr, wall)
+    for sg in (-1, 1):
+        a, b = sorted((sg * yh, sg * (yh - 0.24)))
+        mb.box(a, b, dd(xf_), dd(wx0), z0, zr, wall)
+    # 台の前の壁の、部屋の暗い口(推定: 写真では見えない)
+    for u in (-5.6, 0.0, 5.6):
+        mb.box(u - 1.1, u + 1.1, dd(xf_) - 0.012, dd(xf_), z0, z0 + 1.6, dark, bottom=False)
+    # ガラスの手すり(縁の外寄り)と、内の丸い手すり
+    gl = M.get("glass_rail")
+    zo, zi = D["rail_out"], D["rail_in"]
+    P = [(-yh, dd(wx0)), (-yh, dd(xf_)), (yh, dd(xf_)), (yh, dd(wx0))]
+    for (p, q) in zip(P, P[1:]):
+        mb.face(((p[0], p[1], zr + 0.03), (q[0], q[1], zr + 0.03), (q[0], q[1], zo), (p[0], p[1], zo)), gl)
+        mb.bar((p[0], p[1], zo), (q[0], q[1], zo), 0.05, 0.05, alu)
+    I = [(-yh + 0.2, dd(wx0)), (-yh + 0.2, dd(xf_) + 0.22), (yh - 0.2, dd(xf_) + 0.22), (yh - 0.2, dd(wx0))]
+    for (p, q) in zip(I, I[1:]):
+        mb.cyl((p[0], p[1], zi), (q[0], q[1], zi), 0.03, alu, n=8)
+        L = math.hypot(q[0] - p[0], q[1] - p[1])
+        n = max(1, int(round(L / 1.3)))
+        for i in range(n + 1):
+            s = i / n
+            x, y = p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s
+            mb.cyl((x, y, zr), (x, y, zi), 0.022, M.get("grey_steel"), n=6)
+    # 下のコンコース: 台の下まで続く床と、前の縁の白い線、下りる階段の穴と手すり
+    dF = D["front_edge"] - W0
+    fl2 = M.get("paving_mauve")
+    mb.box(-9.93, 9.93, dF, dd(xf_), z0 - 0.35, z0 + 0.005, fl2)
+    mb.box(-9.93, 9.93, dF - 0.02, dF + 0.12, z0 - 0.35, z0 + 0.03, M.get("white_paint"))
+    for sg in (-1, 1):
+        a, b = sorted((sg * 3.3, sg * 4.6))
+        mb.box(a, b, dF + 0.75, dF + 1.7, z0 + 0.006, z0 + 0.012, M.get("black"), bottom=False)
+        for dz in (0.45, 0.85):
+            mb.cyl((sg * 4.4, dF + 0.5, z0 + dz), (sg * 9.6, dF + 0.5, z0 + dz), 0.02, alu, n=6)
+        for u in (4.4, 6.1, 7.9, 9.6):
+            mb.cyl((sg * u, dF + 0.5, z0), (sg * u, dF + 0.5, z0 + 0.85), 0.02, alu, n=6)
+        # 前の手すり壁の折れ返し
+        _wall(mb, (sg * D["return_y"], dd(D["return_x"])), (sg * D["return_y"], dF), D["return_z"], D["return_z"], z0 - 0.35, 0.3, (sg, 0.0), wall, cop)
+        # 下段の列の側の壁(段なりに上る)
+        (xa, za), (xb, zb) = D["side_z"]
+        _wall(mb, (sg * ys, dd(xa)), (sg * ys, dd(xb)), za, zb, z0, 0.22, (sg, 0.0), wall, cop)
+        # 台の横の階段(下のコンコースから奥の階へ下りる口): 前の低い壁、暗い穴、斜めの手すり
+        mb.face([(sg * yh, dd(xf_) + 0.2, z0 + 0.02), (sg * ys, dd(xf_) + 0.2, z0 + 0.02), (sg * ys, dd(wx0), 0.0), (sg * yh, dd(wx0), 0.0)][::sg], dark)
+        _wall(mb, (sg * yh, dd(xf_)), (sg * ys, dd(xf_)), zr - 0.05, 3.15, z0, 0.2, (0.0, 1.0), wall, cop)
+        for u in (9.6, 11.6):
+            pts = [(sg * u, dd(76.9), 3.1), (sg * u, dd(78.4), 3.7), (sg * u, dd(80.0), 3.7)]
+            for p, q in zip(pts, pts[1:]):
+                mb.cyl(p, q, 0.025, alu, n=6)
+            mb.cyl((sg * u, dd(78.4), 1.0), (sg * u, dd(78.4), 3.7), 0.025, alu, n=6)
+        mb.face([(sg * yh, dd(wx0), z0 - 1.2), (sg * ys, dd(wx0), z0 - 1.2), (sg * ys, dd(wx0), zx), (sg * yh, dd(wx0), zx)][::sg], dark)
+    mb.build("south_deck", c)
