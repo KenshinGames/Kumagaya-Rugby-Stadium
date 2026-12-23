@@ -13,13 +13,20 @@ DAY_SUN_AZIMUTH = float(os.environ.get("SUN_AZ", 228.0))
 DAY_SUN_ELEVATION = float(os.environ.get("SUN_EL", 36.0))
 
 
-# 昼の色の出し方。写真(カメラの標準の色)に近いのは PBR Neutral。AgX は空も席も白っぽく眠くなる(10 回目の見比べ)
-DAY_VIEW = os.environ.get("HZ_VT", "Khronos PBR Neutral")
+# 昼の色の出し方。AgX は空も席も白っぽく眠くなる。PBR Neutral は暗い所で全部の色から最大 0.04 を引くので、暗い灰色が紺や黒になる(写真の暗い所はもっと明るい灰色)。
+# そこで Standard(暗い所はそのまま)に、明るい所だけなだらかに頭を抑える線を足して使う(10 回目の見比べ)
+DAY_VIEW = os.environ.get("HZ_VT", "Standard")
+KNEE = 0.70                                          # ここから上の明るさを 1 へなだらかに寄せる: y = 1 − (1−k)²/(x + 1 − 2k)
+BLACK = 0.005                                        # 引く黒(線形)。写真の暗部は PBR Neutral の 0.04 よりずっと浅い
+
+
+def shoulder_of(x, k=KNEE):
+    return x if x < k else 1 - (1 - k) ** 2 / (x + 1 - 2 * k)
 DAY_LOOK = os.environ.get("HZ_LOOK", "None")
 DAY_EXPOSURE = float(os.environ.get("HZ_EXP", 0.0))
 
 
-def _look(scene, view, look, exposure, white, levels=None):
+def _look(scene, view, look, exposure, white, levels=None, shoulder=False):
     """色の出し方。white は白く写す光の色温度(K)。None なら合わせない。"""
     vs = scene.view_settings
     vs.view_transform = view
@@ -29,7 +36,19 @@ def _look(scene, view, look, exposure, white, levels=None):
         print("[look] 設定できません:", look, e)
     vs.exposure = exposure
     try:                                                                 # 黒と白の位置(線形)。None なら使わない
-        vs.use_curve_mapping = levels is not None
+        vs.use_curve_mapping = levels is not None or shoulder
+        cm = vs.curve_mapping
+        cm.black_level, cm.white_level = (0, 0, 0), (1, 1, 1)
+        C = cm.curves[3]
+        while len(C.points) > 2:
+            C.points.remove(C.points[1])
+        C.points[0].location, C.points[-1].location = (0, 0), (1, 1)
+        if shoulder:                                                     # 横の軸は 0〜4 を 0〜1 に縮めて使う
+            cm.black_level, cm.white_level = (BLACK,) * 3, (4 + BLACK,) * 3
+            for x in (0.25, 0.5, 0.65, 0.75, 0.9, 1.1, 1.4, 1.9, 2.7):
+                C.points.new(x / 4, shoulder_of(x))
+            C.points[-1].location = (1, shoulder_of(4.0))
+        cm.update()
         if levels:
             vs.curve_mapping.black_level, vs.curve_mapping.white_level = levels
             vs.curve_mapping.update()
@@ -101,8 +120,8 @@ def _set_night_collections(night):
 
 # 日なたと日陰の比は写真 K03(冬の晴れ)で約 3.4 : 1。空の実際の色で照らすと日陰が青黒くなるので、
 # 照らす光は「太陽のランプ + 灰色がかった空」、見える空と映り込みは本物の空、と分ける
-SUN_E = float(os.environ.get("HZ_SUN", 6.0))
-FILL = float(os.environ.get("HZ_FILL", 1.0))
+SUN_E = float(os.environ.get("HZ_SUN", 5.4))
+FILL = float(os.environ.get("HZ_FILL", 0.9))
 
 
 # 晴れの空の色: 写真 K01・K02・K03・K04・K06・K08(2018-01-19)の空 1,677 点に合わせた式。log(色) = C0 + C1 z + C2 z^2 + C3 g + C4 g^2 + C5 exp(-z/0.06)
@@ -144,13 +163,18 @@ def _clear_sky(nt, sun):
         t = mth("ADD", t, mth("MULTIPLY", lo, (1.35, 1.1, 0.95)[c]))
         t = mth("ADD", t, mth("MULTIPLY", lo2, (-0.16, 0.05, 0.19)[c]))
         col.append(mth("EXPONENT", t))
-    # 見え方の変換(Khronos PBR Neutral)は、いちばん暗い成分から最大 0.04 を引く。引かれる分を先に足しておく(足さないと青空の赤が 1/2 になる)
-    m = mth("MULTIPLY", mth("MINIMUM", mth("MINIMUM", col[0], col[1]), col[2]), SKY_EXPO)
-    off = mth("MINIMUM", mth("SUBTRACT", mth("SQRT", mth("DIVIDE", m, 6.25)), m), 0.04)
-    big = mth("GREATER_THAN", m, 0.04)
-    off = mth("DIVIDE", mth("ADD", mth("MULTIPLY", big, 0.04), mth("MULTIPLY", mth("SUBTRACT", 1.0, big), off)), SKY_EXPO)
+    # 写真の空は、いちばん明るい青が頭打ちになっても色みを保つ。そこで、いちばん明るい成分で縮め、描く側の明るい所の線(shoulder_of)を先に打ち消しておく
+    k = KNEE
+    mx = mth("MULTIPLY", mth("MAXIMUM", mth("MAXIMUM", col[0], col[1]), col[2]), SKY_EXPO)
+    cp = mth("SUBTRACT", 1.0, mth("DIVIDE", (1 - 0.76) ** 2, mth("MAXIMUM", mth("ADD", mx, 1 - 2 * 0.76), 0.05)))
+    hi = mth("GREATER_THAN", mx, 0.76)
+    sc = mth("DIVIDE", mth("ADD", mth("MULTIPLY", hi, cp), mth("MULTIPLY", mth("SUBTRACT", 1.0, hi), mx)), mx)
     for c in range(3):
-        L.new(mth("ADD", col[c], off), out.inputs[c])
+        v = mth("MINIMUM", mth("MULTIPLY", mth("MULTIPLY", col[c], SKY_EXPO), sc), 0.975)
+        x = mth("SUBTRACT", mth("DIVIDE", (1 - k) ** 2, mth("SUBTRACT", 1.0, v)), 1 - 2 * k)
+        up = mth("GREATER_THAN", v, k)
+        x = mth("ADD", mth("MULTIPLY", up, x), mth("MULTIPLY", mth("SUBTRACT", 1.0, up), v))
+        L.new(mth("DIVIDE", mth("ADD", x, BLACK), SKY_EXPO), out.inputs[c])
     return out.outputs[0]
 
 
@@ -185,7 +209,7 @@ def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     _set_night_collections(False)
     if "mountains" in bpy.data.collections:
         bpy.data.collections["mountains"].hide_render = False
-    _look(scene, DAY_VIEW, DAY_LOOK, DAY_EXPOSURE, None)
+    _look(scene, DAY_VIEW, DAY_LOOK, DAY_EXPOSURE, None, shoulder=DAY_VIEW == "Standard")
     _glare(scene, False)
 
 
@@ -242,7 +266,7 @@ def setup_cloudy(scene, az, el):
             q["Emission Strength"].default_value = 1.0
     if "mountains" in bpy.data.collections:
         bpy.data.collections["mountains"].hide_render = True
-    _look(scene, DAY_VIEW, DAY_LOOK, DAY_EXPOSURE, None)
+    _look(scene, DAY_VIEW, DAY_LOOK, DAY_EXPOSURE, None, shoulder=DAY_VIEW == "Standard")
     _glare(scene, False)
 
 
@@ -340,7 +364,7 @@ def setup_dusk(scene, az=291.0):
     _glare(scene, True, 2.2, 0.35)
 
 
-CLOUDY_FILL = float(os.environ.get("HZ_CFILL", 1.4))
+CLOUDY_FILL = float(os.environ.get("HZ_CFILL", 1.26))
 
 
 def set_season(winter):

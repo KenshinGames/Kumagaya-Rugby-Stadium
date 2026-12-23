@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402
 
-from kg import config, materials, util  # noqa: E402
+from kg import cleanup, config, materials, util  # noqa: E402
 
 # ない部品は飛ばす。段階 4 以降で roof(骨組み)、seats、details、screen、lights、exterior、signage を足す
 STAGES = ["pitch", "stands", "front", "main", "roof", "mainback", "press", "seats", "details", "signage", "screen", "lights", "exterior"]
@@ -30,6 +30,10 @@ def main():
         mod.build()
         print("[build] %-9s %.1f 秒" % (name, time.time() - t))
     materials.haze_all()
+    t = time.time()
+    bpy.context.view_layer.update()
+    cleanup.separate()
+    print("[build] %-9s %.1f 秒" % ("cleanup", time.time() - t))
     out = os.path.join(config.ROOT, "build")
     os.makedirs(out, exist_ok=True)
     path = os.path.join(out, os.environ.get("BUILD_NAME", "kumagaya.blend"))   # 試しは BUILD_NAME=test.blend
