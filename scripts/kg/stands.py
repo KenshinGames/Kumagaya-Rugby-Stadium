@@ -114,11 +114,24 @@ def _end_w(name, st, mb):
     w = abs(st["wall"])
     sw = 1.0 if st["wall"] < 0 else -1.0
     P = [(sw * y, x - w, z) for (x, y, z) in E["wall"]]
+    low = E.get("low")
+    if low:                                                  # 下の縁の折れ目と脚の両端で切る
+        cut = sorted(set([a for a, _ in low[:-1]] + list(E["leg"])))
+        for a in cut:
+            k = [i for i in range(len(P) - 1) if P[i][1] < a - w - 1e-6 < P[i + 1][1] - 2e-6]
+            if k:
+                p, q = P[k[0]], P[k[0] + 1]
+                s = (a - w - p[1]) / (q[1] - p[1])
+                P.insert(k[0] + 1, tuple(p[i] + (q[i] - p[i]) * s for i in range(3)))
     for p, q in zip(P, P[1:]):
         n = (q[1] - p[1], -(q[0] - p[0]))
         k = math.hypot(*n)
         s = -1.0 if n[0] * sw > 0 else 1.0                    # 厚みは内(席)の側へ
-        _wall(mb, p[:2], q[:2], p[2], q[2], 0.0, E["t"], (s * n[0] / k, s * n[1] / k), wall, cop)
+        z0 = 0.0
+        if low and (p[1] + q[1]) / 2 + w > low[0][0]:
+            xm = (p[1] + q[1]) / 2 + w
+            z0 = -0.5 if E["leg"][0] < xm < E["leg"][1] else (_lerp_line(low, p[1] + w), _lerp_line(low, q[1] + w))
+        _wall(mb, p[:2], q[:2], p[2], q[2], z0, E["t"], (s * n[0] / k, s * n[1] / k), wall, cop)
     f = st["front_wall_h"]
     (x0, y0), (x1, y1) = E["front"]
     # 通路の床(前の通路から続く)

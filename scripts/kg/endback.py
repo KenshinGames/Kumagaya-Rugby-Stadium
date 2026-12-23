@@ -119,6 +119,10 @@ def _band(c, s):
         mb.face((Q(i, o1, z1), Q(i, o1, z1 + 1.2), Q(i + 1, o1, z1 + 1.2), Q(i + 1, o1, z1)), skin)
     for i in (0, len(P) - 1):                                             # 端のふた
         o1, z1 = F[-1]                                                    # 内の上の角は、席の端の壁の線より下で切る(写真 WS: 手前に出っ張りはない)
+        if i == 0:                                                        # 西の端: 端の壁(|X| 90.98 まで)と 1 つの面(写真 K02)
+            G = [(o, z) for (o, z) in F if o <= 1.1 + 1e-6]
+            mb.face([Q(i, o, z) for (o, z) in G] + [Q(i, 1.1, F[0][1] - 0.075), Q(i, 0.35, F[0][1] - 0.06)], skin)
+            continue
         mb.face([Q(i, o, z) for (o, z) in F] + [Q(i, o1, min(z1 + 1.2, F[0][1] - 0.75)), Q(i, 0.5, F[0][1])], skin)
     # 笠の上の避雷の線(写真 SSs の寄り): 2.45 m おきの、内へ少し倒れた細い棒と、2 本の線
     rod, wire = M.get("stainless"), M.get("aluminium")
@@ -178,9 +182,11 @@ def _band(c, s):
     # 上の縁の小さなカメラ(白い丸い頭、写真 K02・K03)と、南東の角の濃い街灯
     w = M.get("white_paint")
     for (x, y) in ((x0 + 0.2, 24.5), (-86.4, -51.9)):
-        mb.cyl((x, y, 10.95), (x, y, 11.4), 0.035, w, n=6)
-        mb.cyl((x, y, 11.38), (x, y, 11.72), 0.16, w, n=10, r1=0.1, caps=True)
-        mb.cyl((x - 0.18, y, 11.55), (x + 0.18, y, 11.55), 0.07, w, n=8, caps=True)
+        mb.cyl((x, y, 10.93), (x, y, 11.36), 0.045, w, n=10)              # 太い支柱、斜めに見下ろす筒の頭 2 つ(写真 K02 の寄り)
+        for (dx, dy, r, l) in ((-0.16, 0.06, 0.085, 0.30), (0.10, -0.24, 0.075, 0.24)):
+            mb.cyl((x, y, 11.30), (x + dx * 0.5, y + dy * 0.5, 11.42), 0.03, w, n=8)
+            p = (x + dx * 0.4, y + dy * 0.4, 11.40)
+            mb.cyl((p[0] - dx * l, p[1] - dy * l, p[2] - 0.06), (p[0] + dx * 1.1, p[1] + dy * 1.1, p[2] + 0.17), r, w, n=14, caps=True)
     n = M.get("lamp_navy")
     x, y = -74.6, -62.8                                                  # 根もとは最上段の床(写真 EE): 広がった足、太い下の部分、細い上の部分
     mb.cyl((x, y, 9.47), (x, y, 9.56), 0.17, n, n=14, r1=0.11)
@@ -226,29 +232,36 @@ def _columns(c, s):
         if pent:
             e = 0.62 * math.tan(math.pi / 8)
             ring = ((-0.62, e), (0.0, 0.0), (0.62, e), (0.62, d), (-0.62, d))
-        zt = 8.2
+        zt = k["col_top"]                                                # 帯の丸みに前の角が少し出る。上は平らに切る(写真 K02 の 9 本)
+        mb.face([P(a, b, zt) for (a, b) in ring], conc)
         for (a0, b0), (a1, b1) in zip(ring, ring[1:] + ring[:1]):
             mb.face((P(a0, b0, zb), P(a1, b1, zb), P(a1, b1, zt), P(a0, b0, zt)), conc)
-            for z in (6.97, 5.19, 1.9):
+            for z in (6.83, 5.05):
                 q = lambda a, b, z: P(a * 1.006, b + (-0.003 if b < d / 2 else 0.003), z)
                 mb.face((q(a0, b0, z - 0.008), q(a1, b1, z - 0.008), q(a1, b1, z + 0.008), q(a0, b0, z + 0.008)), j)
         # 段を受ける斜めの梁(写真 K02 の 5 本で読んだ下の線: 客席の傾きと平行に、柱の z 6.9 から下りる)
-        R = [tuple(q) for q in k["raker"]]
-        V = R + [(12.0, 2.2), (6.6, 4.9), (d - 0.05, 8.2)]            # 段の床の下で止める
+        mid = lab in ("S3", "S4") or abs(p[1] - (k["col_y0"] - k["col_dy"] * 4)) < 0.1
+        R = [tuple(q) for q in k["raker_mid" if mid else "raker"]]       # 真ん中の 3 本は奥の紺の壁の手前で縦に切れる
+        V = R + ([(4.95, 5.75), (d - 0.05, 7.9)] if mid else [(12.0, 2.2), (6.6, 4.9), (d - 0.05, 7.9)])   # 段の床の下で止める
+        raw = M.get("concrete_step")                                     # 段の裏と同じ打ち放し(写真 K02: 梁と段の裏は同じ暗さ)
         for e in (-0.4, 0.4):
-            mb.face([P(e, b, z) for (b, z) in V][::(1 if e > 0 else -1)], conc)
+            mb.face([P(e, b, z) for (b, z) in V][::(1 if e > 0 else -1)], raw)
         for (b0, z0), (b1, z1) in zip(R, R[1:]):
-            mb.face((P(-0.4, b0, z0), P(0.4, b0, z0), P(0.4, b1, z1), P(-0.4, b1, z1)), conc)
+            mb.face((P(-0.4, b0, z0), P(0.4, b0, z0), P(0.4, b1, z1), P(-0.4, b1, z1)), raw)
+        if mid:                                                          # 奥の切り口
+            mb.face((P(-0.4, 4.95, 4.55), P(0.4, 4.95, 4.55), P(0.4, 4.95, 5.75), P(-0.4, 4.95, 5.75)), raw)
         for e in (-0.06, 0.06):                                          # 梁の下の細い照明(写真で白い線)
             (b0, z0), (b1, z1) = R[0], R[1]
+            if mid:
+                (b0, z0), (b1, z1) = R[1], R[-1]
             f = lambda q: P(e, b0 + (b1 - b0) * q, z0 + (z1 - z0) * q - 0.03)
             if e > 0:
-                mb.bar(f(0.62), f(0.95), 0.12, 0.05, M.get("aluminium"))
+                mb.bar(f(0.42 if mid else 0.62), f(0.92), 0.12, 0.05, M.get("aluminium"))
         if s < 0 and lab:                                               # 出入口の札(西を向く側の面、写真 K02)
-            o = Vector(P(w + 0.006, d * 0.5, 5.62)) if not pent else Vector(P(0.626, (d + 0.25) / 2, 5.75))
+            o = Vector(P(w + 0.006, d * 0.5, 5.43)) if not pent else Vector(P(0.626, (d + 0.25) / 2, 5.56))
             nn = (t[0], t[1], 0.0)
-            text_obj("gate_" + lab, lab, 0.5, M.get("text_gate"), c, o, nn, extrude=0.004)
-            text_obj("gate_w_" + lab, "GATE", 0.13, M.get("text_gate"), c, o + Vector((0, 0, 0.45)), nn, extrude=0.004)
+            text_obj("gate_" + lab, lab, 0.58, M.get("text_gate"), c, o, nn, extrude=0.004)
+            text_obj("gate_w_" + lab, "GATE", 0.13, M.get("text_gate"), c, o + Vector((0, 0, 0.42)), nn, extrude=0.004)
     # 柱の黒い小さな掲示板(K02 で 3 本目と 7 本目)
     x = k["col_x"]
     for i in (2, 6):
@@ -271,13 +284,13 @@ def _columns(c, s):
 
 # ---- 奥の部屋 ----------------------------------------------------------
 
-def _siding(mb, x, y0, y1, z0, z1, mat, pitch=0.3):
+def _siding(mb, x, y0, y1, z0, z1, mat, pitch=0.3, joint=None):
     """横張りの板: 面と細い横の目地。−X を向く。"""
     mb.face(((x, y1, z0), (x, y0, z0), (x, y0, z1), (x, y1, z1)), mat)
     n = int((z1 - z0) / pitch + 0.5)
     for i in range(1, n):
         z = z0 + (z1 - z0) * i / n
-        mb.face(((x - 0.003, y1, z - 0.006), (x - 0.003, y0, z - 0.006), (x - 0.003, y0, z + 0.006), (x - 0.003, y1, z + 0.006)), M.get("siding_joint"))
+        mb.face(((x - 0.003, y1, z - 0.006), (x - 0.003, y0, z - 0.006), (x - 0.003, y0, z + 0.006), (x - 0.003, y1, z + 0.006)), joint or M.get("siding_joint"))
 
 
 def _under(x):
@@ -306,12 +319,18 @@ def _rooms(c, s):
         if zt > 4:                                                      # 真ん中の棟: 下から白・灰・濃い灰
             Z = [zf, 1.33, 2.4, 3.0, 3.56, zt - 0.02]                    # 写真 K02 の寄り: 色の変わる高さ
             for q, (za, zb) in enumerate(zip(Z, Z[1:])):
-                _siding(mb, x, y0, y1, za, zb, M.get("siding_s%d" % q), pitch=0.15)
+                _siding(mb, x, y0, y1, za, zb, M.get("siding_s%d" % q), pitch=0.15, joint=M.get("siding_sj%d" % q))
         else:
             _siding(mb, x, y0, y1, zf, zt, grey)
         mb.box(x - 0.04, xb, y0 - 0.05, y1 + 0.05, zt - 0.02, zt + 0.1, M.get("siding_joint"))
         for y in (y0, y1):
             mb.face(((x, y, zf), (xb, y, zf), (xb, y, zt), (x, y, zt)), M.get("concrete_light"))
+            a = xb
+            while a < -78.6:                                             # その奥は段の裏の高さで切る(写真 K02: 出入口の横の壁は奥まで明るいコンクリート)
+                b = min(a + 0.5, -78.5)
+                za, zb = min(zt, _under(a)), min(zt, _under(b))
+                mb.face(((a, y, zf), (b, y, zf), (b, y, zb), (a, y, za)), M.get("concrete_light"))
+                a = b
         mb.box(x - 0.05, x, y0, y1, zf, zf + 0.12, M.get("concrete_light"))
     # 部屋の奥と上の暗い壁(真ん中は上まで紺の壁)
     y0, y1, zt = k["rooms"][1]
@@ -331,7 +350,7 @@ def _rooms(c, s):
     wh = M.get("white_paint")
     for (y, kind) in k["picto"]:
         f = lambda q: [(x - 0.008, y + a, b) for a, b in q]
-        mb.face(f([(0.13 * math.cos(math.pi * i / 6), 2.12 + 0.13 * math.sin(math.pi * i / 6)) for i in range(12)]), wh)
+        mb.face(f([(0.15 * math.cos(math.pi * i / 6), 2.12 + 0.15 * math.sin(math.pi * i / 6)) for i in range(12)]), wh)
         body = [(-0.12, 1.95), (0.12, 1.95), (0.3, 0.95), (-0.3, 0.95)] if kind == "w" else [(-0.24, 1.95), (0.24, 1.95), (0.22, 0.95), (-0.22, 0.95)]
         mb.face(f(body), wh)
         for a in (-0.1, 0.1):
@@ -340,22 +359,24 @@ def _rooms(c, s):
     y0, y1, h = k["shop"]
     h -= zf
     mb.box(x - 0.02, x + 0.1, y0, y1, zf, zf + h, M.get("glass_dark"))
-    n = 7
-    for i in range(n + 1):
-        y = y0 + (y1 - y0) * i / n
-        mb.box(x - 0.06, x - 0.02, y - 0.035, y + 0.035, zf, zf + h, M.get("aluminium"))
-    mb.box(x - 0.06, x - 0.02, y0, y1, zf + h - 0.08, zf + h, M.get("aluminium"))
+    for (t, w) in ((0.0, 0.03), (0.46, 0.022), (0.625, 0.03), (0.65, 0.018), (0.81, 0.022), (0.985, 0.03)):   # 縦の枠(写真 K02 の寄り。西の端から)
+        y = y1 + (y0 - y1) * t
+        mb.box(x - 0.05, x - 0.02, y - w, y + w, zf + 0.12, zf + h, M.get("grey_steel"))
+    mb.box(x - 0.05, x - 0.02, y0, y1, zf + h - 0.05, zf + h, M.get("dark_steel"))
+    mb.box(x - 0.05, x - 0.02, y0, y1, zf + 0.12, zf + 0.17, M.get("grey_steel"))
     # 出入口の黒い札の壁と丸い札(GATE S3・S4)
     for (y, zt) in k["panels"]:
         mb.box(x - 0.25, x + 0.1, y - 0.2, y + 0.2, zf, zt, M.get("sign_black"))
     mb.build("end_rooms_" + ("s" if s < 0 else "n"), c)
     if s < 0:
         for (y, _), t in zip(k["panels"], ("S3", "S4")):
-            text_obj("gate_v_" + t, "GATE " + t, 0.24, M.get("text_white"), c, (x - 0.256, y, 2.2), (-1, 0, 0), up=(0, 1, 0), extrude=0.003)
+            text_obj("gate_v_" + t, t, 0.19, M.get("text_white"), c, (x - 0.256, y, 2.12), (-1, 0, 0), up=(0, -1, 0), extrude=0.003, wide=1.45)   # 上から下へ読む向き。上に小さく GATE(写真 K02)
+            text_obj("gate_vg_" + t, "GATE", 0.1, M.get("text_white"), c, (x - 0.256, y, 2.68), (-1, 0, 0), up=(0, -1, 0), extrude=0.003)
             m2 = MB()
-            m2.cyl((x - 0.9, y - 0.45, 3.1), (x - 0.98, y - 0.45, 3.1), 0.26, M.get("sign_black"), n=24, caps=True)
+            m2.cyl((x - 0.42, y - 0.3, 2.84), (x - 0.5, y - 0.3, 2.84), 0.25, M.get("sign_black"), n=24, caps=True)
+            m2.box(x - 0.42, x, y - 0.32, y - 0.28, 2.82, 2.86, M.get("sign_black"))
             m2.build("gate_disc_" + t, c)
-            text_obj("gate_d_" + t, t, 0.2, M.get("text_white"), c, (x - 0.985, y - 0.45, 3.1), (-1, 0, 0), extrude=0.003)
+            text_obj("gate_d_" + t, t, 0.2, M.get("text_white"), c, (x - 0.505, y - 0.3, 2.84), (-1, 0, 0), extrude=0.003)
 
 
 def _gate_stairs(c, s):
@@ -442,15 +463,24 @@ def _south_terrace(c):
     alu = M.get("aluminium")
     e = d1 + run * (n - 1)
     for u in (s0 + 0.12, s1 - 0.12):                                    # 階段の端の手すり(写真 K02: 上で 1 度水平に、下は段の先で折れて下りる)
-        P = [(u, d1 - 0.7, zt + 0.86), (u, d1 + 0.05, zt + 0.88), (u, e + 0.25, zp + 0.86)]
+        P = [(u, 104.90, 0.10), (u, 104.90, 0.17), (u, 104.94, 0.235), (u, 105.00, 0.26), (u, 105.10, 0.245), (u, 106.02, -0.10), (u, 106.09, -0.145), (u, 106.12, -0.21)]
         for p, q in zip(P, P[1:]):
-            mb.cyl(p, q, 0.024, alu, n=8)
-        for p, zb in ((P[0], zt), (P[1], zt), (P[2], zp)):
-            mb.cyl((p[0], p[1], zb - 0.02), p, 0.02, alu, n=8)
+            mb.cyl(p, q, 0.021, alu, n=10)
+        for (dd, za, zb) in ((104.90, 0.10, zt - 0.02), (105.33, 0.16, zt + (zp - zt) / n - 0.02), (106.12, -0.21, zp + (zt - zp) / n - 0.02)):
+            mb.cyl((u, dd, zb), (u, dd, za), 0.019, alu, n=10)
     for (a, b) in layout.subtract(u0, u1, [(s0, s1)]):                  # 前の花壇
-        flower_bed(mb, a, b, b0, b1, zp - 0.02, fz(b0) + 0.24, fl)
+        flower_bed(mb, a, b, b0, b1, zp - 0.02, fz(b0) + 0.27, fl)
     for (a, b) in T["side_beds"]:
-        flower_bed(mb, a, b, T["side_d0"], b0, fz(T["side_d0"]) - 0.02, fz(T["side_d0"]) + 0.32, fl)
+        # 横の花壇: 坂の側は坂の面まで葉が垂れる(写真 K02)
+        from .exterior_parts import plant_poly
+        e0, e2, z2 = T["ramp_d0"], T["ramp_d1"], T["ramp_z"]
+        zr = lambda q: fz(e0) + (z2 - fz(e0)) * max(0.0, q - e0) / (e2 - e0)
+        W = [(-T["side_d0"], a), (-T["side_d0"], b), (-b0 - 0.2, b), (-b0 - 0.2, a)]
+        plant_poly(W, lambda x, y: zr(-x) + 0.02, lambda x, y: fz(-x) + 0.30 - zr(-x))
+        q0, q1 = T["side_d0"] + 0.15, b1 - 0.35
+        for y in (a + 0.18, b - 0.18):
+            mb.face(((y, q0, zr(q0) - 0.1), (y, q1, zr(q1) - 0.1), (y, q1, fz(b0) - 0.05), (y, q0, fz(q0) - 0.02)), M.get("soil_dark"))
+        mb.face(((a + 0.18, q0, fz(q0) - 0.02), (b - 0.18, q0, fz(q0) - 0.02), (b - 0.18, q1, fz(b0) - 0.05), (a + 0.18, q1, fz(b0) - 0.05)), M.get("soil_dark"))
     for (a, b) in T["ramps"]:
         e0, e2, z2 = T["ramp_d0"], T["ramp_d1"], T["ramp_z"]
         for p, q in ((78.0, 86.1), (86.1, 92.0), (92.0, e0)):
@@ -459,6 +489,7 @@ def _south_terrace(c):
         for u in (a, b):
             mb.face(((u, 78.0, -1.9), (u, e2, -1.9), (u, e2, z2), (u, e0, fz(e0)), (u, 78.0, fz(78.0))), kerb)
         mb.face(((a, e2, -1.9), (a, e2, z2), (b, e2, z2), (b, e2, -1.9)), kerb)
+        mb.box(a, b, e2 + 0.005, e2 + 0.085, terrain.gz(-e2 - 0.04, (a + b) / 2) - 0.1, z2 + 0.006, M.get("line_ochre"))   # 坂の先の細い黄色の線(写真 K02)
     mb.build("south_terrace", c)
     _dry_bed(c)
     _sw_fence(c)

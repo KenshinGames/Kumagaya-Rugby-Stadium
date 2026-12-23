@@ -576,6 +576,8 @@ def _trees(S, c):
     from .util import coll as _coll
     rnd = random.Random(1953)
     pts = tree_points(S) + [(x, y, "wood") for (x, y) in GATE_CONIFERS]
+    # 南の広場の西の縁の常緑の木: 写真 K02 では撮った人の後ろにあり、影だけが右下に写る
+    pts = [(-150.5, 37.5, kind) if math.dist((x, y), (-143.6, 35.5)) < 1.0 else (x, y, kind) for (x, y, kind) in pts]
     hs = [rnd.uniform(*TREE_H.get(kind, (7.0, 14.0))) for (_, _, kind) in pts]
     # 南東のドームの手前: 写真 K01 では葉の落ちた低い木立(上の端は Z 12.6〜13 m)。針葉樹は写っていない
     for i, (x, y, kind) in enumerate(pts):

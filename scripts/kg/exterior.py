@@ -47,7 +47,7 @@ def _plaza(c):
     mb = MB()
     # 舗装は黒っぽいアスファルト(写真 Kumagayarugby-02・03。空中写真では明るく写る)
     terrain.drape(mb, [(-112.0, -96.0), (112.0, -96.0), (112.0, 100.0), (-112.0, 100.0)], 0.0095, M.get("asphalt"))   # 公園の面(−0.096〜−0.091)より上、歩道(−0.087)より下、芝より下
-    # 南の広場の続き: 空中写真では X −143 まで舗装が続き、西の角は丸い。その外に幅 6 m の園路(±3 m)
+    # 南の広場の続き: 空中写真では X −143 まで同じ色の舗装が続き、西の角は丸い。その外に幅 6 m の園路(±3 m)
     south = [(-112.0, 100.0), (-112.0, -96.0), (-149.0, -96.0), (-149.0, 40.0), (-147.0, 57.0),
              (-141.0, 71.0), (-130.0, 84.0), (-118.0, 95.0)]
     terrain.drape(mb, south, 0.0095, M.get("asphalt"))
@@ -105,18 +105,7 @@ def _bed_poly(mb, poly, z0, z1, mat, step=0.2, seed=7):
 
 def _monument(c):
     mb = MB()
-    _bed_poly(mb, SW_BED, -0.09, 0.42, M.get("bed_dry"), step=0.15)
-    kerb = M.get("concrete_light")
-    for p, q in zip(SW_BED, SW_BED[1:] + SW_BED[:1]):             # 縁石(高さ 0.12 m、幅 0.15 m)
-        L = math.dist(p, q)
-        ux, uy = (q[0] - p[0]) / L, (q[1] - p[1]) / L
-        nx, ny = uy * 0.15, -ux * 0.15
-        a, b = (p[0] - nx / 2, p[1] - ny / 2), (q[0] - nx / 2, q[1] - ny / 2)
-        quad = [(a[0], a[1]), (b[0], b[1]), (b[0] + nx, b[1] + ny), (a[0] + nx, a[1] + ny)]
-        mb.face([(x, y, 0.12) for (x, y) in quad], kerb)
-        for k in range(4):
-            (xa, ya), (xb, yb) = quad[k], quad[(k + 1) % 4]
-            mb.face(((xa, ya, -0.09), (xb, yb, -0.09), (xb, yb, 0.12), (xa, ya, 0.12)), kerb)
+    # 植え込みは endback._dry_bed(写真では縁石がなく、舗装からじかに枯れ草が立つ)
     mx, my = MONUMENT
     brown = M.get("mon_pole")
     mb.cyl((mx, my, -0.09), (mx, my, 4.05), 0.1, brown, n=12, caps=True)

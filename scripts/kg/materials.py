@@ -737,7 +737,7 @@ _builders = {
     "roof_flat_a": _noisy("roof_flat_a", srgb(150, 150, 148), 0.9, scale=0.3, amount=0.15),
     "roof_flat_b": _noisy("roof_flat_b", srgb(118, 122, 124), 0.9, scale=0.3, amount=0.15),
     "court": _noisy("court", srgb(150, 158, 128), 0.85, scale=0.5, amount=0.08),   # 砂入り人工芝(空中写真のコートの中は (168,174,158)〜(182,174,162) の色みの薄い灰緑・灰ベージュ)
-    "paving_light": _noisy("paving_light", srgb(178, 174, 166), 0.9, scale=0.6, amount=0.10),
+    "paving_light": _noisy("paving_light", srgb(216, 214, 209), 0.9, scale=0.6, amount=0.08),
     "paving_red": _noisy("paving_red", srgb(122, 78, 66), 0.9, scale=0.6, amount=0.10),   # 西の道路ぞいの赤茶の帯(空中写真)
     "brick_wall": _noisy("brick_wall", srgb(150, 86, 66), 0.9, scale=0.8, amount=0.15),
     "ground_far": _noisy("ground_far", srgb(104, 110, 102), 0.95, scale=0.004, amount=0.2),
@@ -785,7 +785,7 @@ define("line_yellow", color=srgb(214, 168, 52), rough=0.8)        # 道路の黄
 define("white_steel", color=srgb(228, 230, 230), rough=0.4, metal=0.0)
 define("grey_steel", color=srgb(140, 144, 148), rough=0.45, metal=0.6)
 define("dark_steel", color=srgb(38, 40, 44), rough=0.5, metal=0.3)
-define("stair_steel", color=srgb(96, 100, 106), rough=0.6, metal=0.2)   # 南の裏の鉄の階段(写真 02 の日陰で 70〜85)
+define("stair_steel", color=srgb(94, 102, 112), rough=0.6, metal=0.2)   # 南の裏の鉄の階段(写真 02 の日陰で 70〜85)
 define("black", color=srgb(16, 16, 18), rough=0.6)
 define("flag_pole", color=srgb(206, 206, 200), rough=0.5)
 define("pad_white", color=srgb(240, 240, 240), rough=0.55)
@@ -891,7 +891,7 @@ _builders.update({
     "coping_brown": _concrete("coping_brown", srgb(186, 174, 156), rough=0.8, patch=0.10, streak=0.05),
     "press_wall": _concrete("press_wall", srgb(161, 156, 149), rough=0.75, bump=0.05, patch=0.04, streak=0.04),
     "glass_rail": _clear_glass("glass_rail", (0.80, 0.90, 0.92, 1.0), base_mix=0.03),
-    "glass_gable": _clear_glass("glass_gable", (0.47, 0.69, 0.75, 1.0), spec_tint=(0.80, 0.96, 0.98, 1), base_mix=0.02, gloss=0.6, veil=(0.17, (0.30, 0.62, 0.79, 1.0))),
+    "glass_gable": _clear_glass("glass_gable", (0.43, 0.64, 0.70, 1.0), spec_tint=(0.80, 0.96, 0.98, 1), base_mix=0.02, gloss=0.6, veil=(0.15, (0.29, 0.59, 0.76, 1.0))),
 })
 define("recess_dark", color=srgb(66, 67, 68), rough=0.95)
 define("paving_mauve", color=srgb(122, 119, 124), rough=0.9)
@@ -934,7 +934,7 @@ define("riser_green", color=srgb(60, 150, 90), rough=0.6)
 define("riser_blue", color=srgb(40, 110, 190), rough=0.6)
 # スタンドの外側(写真 Kumagayarugby-02・03、Facade_01)
 _builders.update({
-    "asphalt": lambda: _noisy("asphalt", srgb(84, 82, 80), 0.95, scale=0.9, amount=0.12)(),             # 南と東の広場の黒いアスファルト(写真 02・03)
+    "asphalt": lambda: _noisy("asphalt", srgb(90, 87, 83), 0.95, scale=0.9, amount=0.12)(),             # 南と東の広場の黒いアスファルト(写真 K02 は 78、K03 は 101 が合う。間を取る)
     "bed_dry": lambda: _noisy("bed_dry", srgb(96, 84, 68), 0.95, scale=40.0, amount=0.8, bump=1.0)(),   # 11 月の枯れた植え込み(記念碑の写真)
     "flowers_red": lambda: _noisy("flowers_red", srgb(58, 14, 18), 0.9, scale=22.0, amount=0.6, bump=1.0)(),   # 写真 02 の日なたで (112, 37, 40)
     "shrub_red": lambda: _noisy("shrub_red", srgb(64, 22, 19), 0.95, scale=16.0, amount=0.55, bump=1.0)(),   # バックスタンドの裏の赤い葉の植え込み(写真 06、冬の暗い赤)   # 植え込みの赤い花(写真 02・03)
@@ -1047,14 +1047,16 @@ def _leaf(name, cols):
 
 
 # 冬のオタフクナンテンの赤い葉(写真 K02・K03: 暗い赤 → 深紅 → 明るい赤、ところどころ橙)
-_builders["leaf_red"] = _leaf("leaf_red", [(0.0, srgb(84, 26, 32)), (0.35, srgb(142, 36, 48)), (0.7, srgb(186, 52, 64)), (0.93, srgb(210, 86, 74)), (1.0, srgb(222, 150, 84))])
+_builders["leaf_red"] = _leaf("leaf_red", [(0.0, srgb(100, 34, 40)), (0.35, srgb(164, 46, 58)), (0.7, srgb(206, 62, 74)), (0.93, srgb(224, 96, 84)), (1.0, srgb(222, 150, 84))])
 
 # 南北の裏(写真 K02・K03)
-define("siding_grey", color=srgb(112, 118, 126), rough=0.6)
+define("siding_grey", color=srgb(118, 127, 141), rough=0.6)
+define("line_ochre", color=srgb(196, 160, 82), rough=0.8)
 define("siding_mid", color=srgb(150, 154, 160), rough=0.6)
 define("siding_light", color=srgb(180, 182, 184), rough=0.6)
-for _i, _c in enumerate(((206, 207, 208), (176, 178, 181), (152, 155, 160), (130, 134, 140), (110, 115, 122))):    # 真ん中の棟の壁(下から上へ濃くなる。写真 K02)
+for _i, _c in enumerate(((210, 213, 216), (168, 174, 181), (142, 149, 158), (101, 111, 118), (85, 101, 118))):    # 真ん中の棟の壁(下から上へ濃くなる。写真 K02)
     define("siding_s%d" % _i, color=srgb(*_c), rough=0.6)
+    define("siding_sj%d" % _i, color=srgb(*(round(q * 0.88) for q in _c)), rough=0.7)
 define("bed_soil", color=srgb(92, 74, 62), rough=1.0)
 define("dry_stem_a", color=srgb(148, 84, 66), rough=0.9)
 define("dry_stem_b", color=srgb(176, 132, 104), rough=0.9)
@@ -1063,10 +1065,10 @@ define("bush_green_b", color=srgb(96, 118, 62), rough=0.8)
 define("fence_frame", color=srgb(62, 66, 72), rough=0.5)
 define("fence_louver", color=srgb(118, 122, 128), rough=0.5)
 define("screen_mesh", color=srgb(24, 25, 28), rough=0.9)
-define("lid_frame", color=srgb(168, 164, 152), rough=0.8)
-define("lid_iron", color=srgb(70, 68, 66), rough=0.5, metal=0.4)
+define("lid_frame", color=srgb(186, 182, 170), rough=0.9)
+define("lid_iron", color=srgb(74, 70, 66), rough=0.85)
 define("lid_patch", color=srgb(118, 112, 104), rough=0.9)
-define("siding_joint", color=srgb(84, 88, 94), rough=0.8)
+define("siding_joint", color=srgb(102, 108, 118), rough=0.8)
 define("door_white", color=srgb(226, 228, 226), rough=0.5)
 define("lamp_navy", color=srgb(40, 46, 56), rough=0.45, metal=0.3)
 define("stair_white", color=srgb(222, 222, 218), rough=0.8)

@@ -20,7 +20,15 @@ KNEE = 0.70                                          # ここから上の明る�
 BLACK = 0.005                                        # 引く黒(線形)。写真の暗部は PBR Neutral の 0.04 よりずっと浅い
 
 
+TOE = 0.15                                           # 暗い所の沈み方(カメラの調子)。compare.py が写真ごとに変える。0.12 より暗い所を最大この割合だけ下げる
+
+
+def toe_of(x):
+    return x * (1 - TOE * math.exp(-x / 0.12))
+
+
 def shoulder_of(x, k=KNEE):
+    x = toe_of(x)
     return x if x < k else 1 - (1 - k) ** 2 / (x + 1 - 2 * k)
 DAY_LOOK = os.environ.get("HZ_LOOK", "None")
 DAY_EXPOSURE = float(os.environ.get("HZ_EXP", 0.0))
@@ -45,7 +53,7 @@ def _look(scene, view, look, exposure, white, levels=None, shoulder=False):
         C.points[0].location, C.points[-1].location = (0, 0), (1, 1)
         if shoulder:                                                     # 横の軸は 0〜4 を 0〜1 に縮めて使う
             cm.black_level, cm.white_level = (BLACK,) * 3, (4 + BLACK,) * 3
-            for x in (0.25, 0.5, 0.65, 0.75, 0.9, 1.1, 1.4, 1.9, 2.7):
+            for x in (0.0157, 0.0314, 0.0628, 0.11, 0.17, 0.25, 0.36, 0.5, 0.65, 0.75, 0.9, 1.1, 1.4, 1.9, 2.7):
                 C.points.new(x / 4, shoulder_of(x))
             C.points[-1].location = (1, shoulder_of(4.0))
         cm.update()
@@ -153,6 +161,9 @@ def _clear_sky(nt, sun):
     g = mth("MINIMUM", dt.outputs["Value"], 0.75)
     lo = mth("MULTIPLY", mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.07)), 0.42)     # 地平線の白み(写真 K01・K04 は式より 1.2〜1.5 倍明るい)
     lo2 = mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.16))                 # 低い空はもう少し青い(写真 K01・K03・K04 を同じ画素で比べた)
+    q3 = mth("DIVIDE", mth("SUBTRACT", z, 0.29), 0.13)
+    mid = mth("EXPONENT", mth("MULTIPLY", mth("MULTIPLY", q3, q3), -1.0))  # 仰角 17° あたりの濃い青(写真 K02・K03・K04・K06 を同じ画素で比べた)
+    lo3 = mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.10))                   # 地平線の近くの白み(写真 K01・K04・K07・K08)
     terms = (None, z, mth("MULTIPLY", z, z), g, mth("MULTIPLY", g, g), mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.06)))
     out = N.new("ShaderNodeCombineColor")
     col = []
@@ -162,6 +173,8 @@ def _clear_sky(nt, sun):
             t = mth("ADD", mth("MULTIPLY", terms[k], CLEAR[k][c]), t)
         t = mth("ADD", t, mth("MULTIPLY", lo, (1.35, 1.1, 0.95)[c]))
         t = mth("ADD", t, mth("MULTIPLY", lo2, (-0.16, 0.05, 0.19)[c]))
+        t = mth("ADD", t, mth("MULTIPLY", mid, (-0.15, 0.08, 0.27)[c]))
+        t = mth("ADD", t, mth("MULTIPLY", lo3, (0.40, 0.20, 0.15)[c]))
         col.append(mth("EXPONENT", t))
     # 写真の空は、いちばん明るい青が頭打ちになっても色みを保つ。そこで、いちばん明るい成分で縮め、描く側の明るい所の線(shoulder_of)を先に打ち消しておく
     k = KNEE
@@ -170,10 +183,15 @@ def _clear_sky(nt, sun):
     hi = mth("GREATER_THAN", mx, 0.76)
     sc = mth("DIVIDE", mth("ADD", mth("MULTIPLY", hi, cp), mth("MULTIPLY", mth("SUBTRACT", 1.0, hi), mx)), mx)
     for c in range(3):
-        v = mth("MINIMUM", mth("MULTIPLY", mth("MULTIPLY", col[c], SKY_EXPO), sc), 0.975)
+        s1 = mth("POWER", sc, (0.35, 0.75, 1.0)[c])                       # 明るく撮れた写真(K07・K08)では、青が頭打ちのまま赤と緑が上がって白っぽくなる
+        v = mth("MINIMUM", mth("MULTIPLY", mth("MULTIPLY", col[c], SKY_EXPO), s1), 0.975)
         x = mth("SUBTRACT", mth("DIVIDE", (1 - k) ** 2, mth("SUBTRACT", 1.0, v)), 1 - 2 * k)
         up = mth("GREATER_THAN", v, k)
         x = mth("ADD", mth("MULTIPLY", up, x), mth("MULTIPLY", mth("SUBTRACT", 1.0, up), v))
+        for _ in range(2):                                               # 暗い所の沈みも先に打ち消す(2 回で十分近い)
+            y = x if _ == 0 else y
+            y = mth("DIVIDE", x, mth("SUBTRACT", 1.0, mth("MULTIPLY", mth("EXPONENT", mth("MULTIPLY", y, -1 / 0.12)), TOE)))
+        x = y
         L.new(mth("DIVIDE", mth("ADD", x, BLACK), SKY_EXPO), out.inputs[c])
     return out.outputs[0]
 
@@ -190,8 +208,8 @@ def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     sep = N.new("ShaderNodeSeparateXYZ")
     L.new(tc.outputs["Generated"], sep.inputs[0])
     mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
-    mx.inputs["A"].default_value = (0.47, 0.52, 0.62, 1)                   # 写真 K01・K04・K08 の日なたと日かげの比から逆算(日かげは青く、日なたの 1/5〜1/8)
-    mx.inputs["B"].default_value = (0.32, 0.385, 0.53, 1)
+    mx.inputs["A"].default_value = (0.36, 0.475, 0.63, 1)                   # 写真 K01・K04・K08 の日なたと日かげの比から逆算(日かげは青く、日なたの 1/5〜1/8)
+    mx.inputs["B"].default_value = (0.245, 0.355, 0.54, 1)
     L.new(sep.outputs["Z"], mx.inputs["Factor"])
     fill = N.new("ShaderNodeBackground")
     fill.inputs["Strength"].default_value = FILL
@@ -400,7 +418,8 @@ def _sun(v):
         coll("day_sun").objects.link(ob)
     ob.data.energy = SUN_E * sun_strength(math.degrees(math.asin(v.z)))
     ob.data.angle = math.radians(0.6)
-    ob.data.color = (1.0, 0.89, 0.80)
+    e = max(0.0, min(1.0, (math.degrees(math.asin(v.z)) - 16.0) / 14.0))    # 日が低いほど暖かい色(1 月 19 日の 13 時台の 3 枚は中性、15 時台の 3 枚は橙がかる)
+    ob.data.color = tuple(p + (q - p) * e for p, q in zip((1.04, 0.885, 0.755), (0.97, 0.90, 0.84)))
     ob.rotation_euler = v.to_track_quat("Z", "Y").to_euler()
 
 

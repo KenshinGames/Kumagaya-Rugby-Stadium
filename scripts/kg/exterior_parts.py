@@ -36,8 +36,11 @@ def plant_poly(poly, gz, h, pitch=0.2, mat="leaf_red"):
             e = edge(px, py)
             if e > 0.06:
                 k = math.sqrt(min(1.0, e / 0.35))
-                top = gz(px, py) + h * (0.55 + 0.45 * k) * rng.uniform(0.8, 1.05)
-                for j in range(3 if e < 0.45 else 2):         # 縁は下まで葉がある
+                hh = h(px, py) if callable(h) else h
+                w = 0.5 + 0.25 * math.sin(px * 7.3 + 1.7 * math.sin(py * 4.1)) + 0.25 * math.sin(py * 8.1 + 1.9 * math.sin(px * 3.7))      # 株ごとのふくらみ(約 0.8 m おき)
+                top = gz(px, py) + hh * (0.55 + 0.45 * k) * rng.uniform(0.86, 1.04) * (0.80 + 0.24 * w)
+                nj = max(2, int((top - gz(px, py) + 0.05) / 0.17)) if e < 0.45 else 2   # 縁は舗装まで葉がある
+                for j in range(nj):
                     _TUFTS.setdefault(mat, []).append((px, py, top - 0.16 - 0.17 * j))
             y += pitch
         x += pitch
@@ -57,12 +60,12 @@ def _plant(c, mat, P):
     nk = 5
     for k in range(nk):
         V, F = [], []
-        for _ in range(46):                                    # 1 枚 = 折れた菱形(長さ 5〜8 cm)
+        for _ in range(46):                                    # 1 枚 = 折れた菱形(長さ 6〜10 cm。写真 K02 の寄り)
             th, up = rng.uniform(0, 2 * math.pi), rng.uniform(-0.25, 1.0)
             r = 0.17 * math.sqrt(rng.random())
             o = (r * math.cos(th), r * math.sin(th), 0.16 * rng.random())
             a = rng.uniform(0, 2 * math.pi)
-            L, w = rng.uniform(0.05, 0.085), rng.uniform(0.012, 0.02)
+            L, w = rng.uniform(0.06, 0.10), rng.uniform(0.016, 0.028)
             d = (math.cos(a) * math.cos(up), math.sin(a) * math.cos(up), math.sin(up))
             s = (-math.sin(a), math.cos(a), rng.uniform(-0.5, 0.5))
             q = lambda u, v, dz=0.0: (o[0] + d[0] * u + s[0] * v, o[1] + d[1] * u + s[1] * v, o[2] + d[2] * u + s[2] * v + dz)
@@ -86,7 +89,7 @@ def _plant(c, mat, P):
 def flower_bed(mb, u0, u1, d0, d1, z0, z1, fl):
     """花壇(mb の局所座標の長方形): 土の色の低い土台の上に葉の房を並べる。z0 = 根元、z1 = 葉の上の高さ。"""
     h = z1 - z0
-    mb.box(u0 + 0.12, u1 - 0.12, d0 + 0.08, d1 - 0.12, z0 - 0.02, z0 + h * 0.45, fl)
+    mb.box(u0 + 0.25, u1 - 0.25, d0 + 0.2, d1 - 0.35, z0 - 0.02, z0 + h * 0.35, fl)
     x = mb.xf
     P = [(u0, d0), (u1, d0), (u1, d1), (u0, d1)]
     if x is not None:
