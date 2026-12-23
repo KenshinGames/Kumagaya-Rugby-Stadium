@@ -102,12 +102,33 @@ def _band(c, s):
         for (o0, z0), (o1, z1) in zip(F, F[1:]):
             sk.face((Q(i, o0, z0), Q(i, o1, z1), Q(i + 1, o1, z1), Q(i + 1, o0, z0)), skin)
         o0, z0 = F[0]
-        mb.face((Q(i, o0, z0), Q(i + 1, o0, z0), Q(i + 1, 0.5, z0), Q(i, 0.5, z0)), cop)
+        # 金属の笠(写真 SSs の寄り): 内へわずかに下がる幅 0.36 m の板と、その内の縁の折り返し。下に暗いすき間があり、内の壁の頭(z 10.90)へ続く
+        mb.face((Q(i, o0, z0), Q(i + 1, o0, z0), Q(i + 1, 0.35, z0 - 0.055), Q(i, 0.35, z0 - 0.055)), M.get("coping_metal"))
+        mb.face((Q(i, 0.35, z0 - 0.055), Q(i + 1, 0.35, z0 - 0.055), Q(i + 1, 0.35, z0 - 0.075), Q(i, 0.35, z0 - 0.075)), M.get("coping_metal"))
+        mb.face((Q(i, 0.32, z0 - 0.07), Q(i + 1, 0.32, z0 - 0.07), Q(i + 1, 0.32, z0 - 0.16), Q(i, 0.32, z0 - 0.16)), M.get("joint_dark"))
         o1, z1 = F[-1]
         mb.face((Q(i, o1, z1), Q(i, o1, z1 + 1.2), Q(i + 1, o1, z1 + 1.2), Q(i + 1, o1, z1)), skin)
     for i in (0, len(P) - 1):                                             # 端のふた
         o1, z1 = F[-1]                                                    # 内の上の角は、席の端の壁の線より下で切る(写真 WS: 手前に出っ張りはない)
         mb.face([Q(i, o, z) for (o, z) in F] + [Q(i, o1, min(z1 + 1.2, F[0][1] - 0.75)), Q(i, 0.5, F[0][1])], skin)
+    # 笠の上の避雷の線(写真 SSs の寄り): 2.45 m おきの、内へ少し倒れた細い棒と、2 本の線
+    rod, wire = M.get("stainless"), M.get("aluminium")
+    pts, acc = [], (P[0][1] + 40.0) % 2.45
+    for i in range(len(P) - 1):
+        L = math.dist(P[i], P[i + 1])
+        while acc < L:
+            t = acc / L
+            pts.append([(P[i][k] + (P[i + 1][k] - P[i][k]) * t, N[i][k] + (N[i + 1][k] - N[i][k]) * t) for k in (0, 1)])
+            acc += 2.45
+        acc -= L
+    R = lambda q, o, z: (q[0][0] + q[0][1] * o, q[1][0] + q[1][1] * o, z)
+    z0 = F[0][1]
+    for q in pts:
+        mb.cyl(R(q, 0.06, z0 - 0.02), R(q, 0.10, z0 + 0.10), 0.006, rod, n=6)
+        mb.cyl(R(q, 0.06, z0 - 0.02), R(q, 0.06, z0 - 0.002), 0.030, rod, n=8, caps=True)
+    for q, r in zip(pts, pts[1:]):
+        for (o, z) in ((0.097, z0 + 0.09), (0.082, z0 + 0.045)):
+            mb.cyl(R(q, o, z), R(r, o, z), 0.0022, wire, n=4)
     # 横の目地と、縦の目地(写真で読んだ位置)
     zj = k["joint_z"]
     oj = [o0 + (o1 - o0) * (z0 - zj) / (z0 - z1) for (o0, z0), (o1, z1) in zip(F, F[1:]) if z1 <= zj <= z0][0]
@@ -132,8 +153,7 @@ def _band(c, s):
         vj((x, P[-1][1]), (0.0, 1.0))
     # 笠木の前の縁の濃い水切り(写真 K03 の拡大)と、帯の下半分の四角い点検口
     for i in range(len(P) - 1):
-        mb.face((Q(i, 0.085, 11.0), Q(i + 1, 0.085, 11.0), Q(i + 1, 0.085, 11.035), Q(i, 0.085, 11.035)), M.get("dark_steel"))
-        mb.face((Q(i, 0.085, 11.035), Q(i + 1, 0.085, 11.035), Q(i + 1, 0.16, 11.035), Q(i, 0.16, 11.035)), M.get("dark_steel"))
+        mb.face((Q(i, -0.004, F[0][1] - 0.035), Q(i + 1, -0.004, F[0][1] - 0.035), Q(i + 1, -0.004, F[0][1] - 0.002), Q(i, -0.004, F[0][1] - 0.002)), M.get("dark_steel"))
     off = lambda z: [o0 + (o1 - o0) * (z0 - z) / (z0 - z1) for (o0, z0), (o1, z1) in zip(F, F[1:]) if z1 <= z <= z0][0]
     for (kind, v, zc) in k["hatch"]:
         if kind == "x":
@@ -153,8 +173,10 @@ def _band(c, s):
         mb.cyl((x, y, 11.38), (x, y, 11.72), 0.16, w, n=10, r1=0.1, caps=True)
         mb.cyl((x - 0.18, y, 11.55), (x + 0.18, y, 11.55), 0.07, w, n=8, caps=True)
     n = M.get("lamp_navy")
-    x, y = -75.0, -63.3
-    mb.cyl((x, y, 10.9), (x, y, 11.35), 0.06, n, n=8)
+    x, y = -74.6, -62.8                                                  # 根もとは最上段の床(写真 EE): 広がった足、太い下の部分、細い上の部分
+    mb.cyl((x, y, 9.47), (x, y, 9.56), 0.17, n, n=14, r1=0.11)
+    mb.cyl((x, y, 9.56), (x, y, 10.55), 0.105, n, n=14, caps=True)
+    mb.cyl((x, y, 10.55), (x, y, 11.35), 0.065, n, n=12)
     pts = [(x, y, 11.35), (x + 0.05, y - 0.02, 11.6), (x + 0.2, y - 0.06, 11.8), (x + 0.42, y - 0.12, 11.9)]
     for p, q in zip(pts, pts[1:]):
         mb.cyl(p, q, 0.035, n, n=6)
@@ -196,7 +218,7 @@ def _columns(c, s):
         if pent:
             e = 0.62 * math.tan(math.pi / 8)
             ring = ((-0.62, e), (0.0, 0.0), (0.62, e), (0.62, d), (-0.62, d))
-        zt = 8.4
+        zt = 8.2
         for (a0, b0), (a1, b1) in zip(ring, ring[1:] + ring[:1]):
             mb.face((P(a0, b0, zb), P(a1, b1, zb), P(a1, b1, zt), P(a0, b0, zt)), conc)
             for z in (6.97, 5.19, 1.9):
@@ -204,7 +226,7 @@ def _columns(c, s):
                 mb.face((q(a0, b0, z - 0.008), q(a1, b1, z - 0.008), q(a1, b1, z + 0.008), q(a0, b0, z + 0.008)), j)
         # 段を受ける斜めの梁(写真 K02 の 5 本で読んだ下の線: 客席の傾きと平行に、柱の z 6.9 から下りる)
         R = [tuple(q) for q in k["raker"]]
-        V = R + [(12.0, 3.2), (6.6, 5.9), (d - 0.05, 9.2)]
+        V = R + [(12.0, 2.2), (6.6, 4.9), (d - 0.05, 8.2)]            # 段の床の下で止める
         for e in (-0.4, 0.4):
             mb.face([P(e, b, z) for (b, z) in V][::(1 if e > 0 else -1)], conc)
         for (b0, z0), (b1, z1) in zip(R, R[1:]):

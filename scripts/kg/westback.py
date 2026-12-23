@@ -92,7 +92,7 @@ def zsoff(y):
     T = [t for t in layout.treads(layout.stand("west")) if t["seg"] >= 4]
     Y0 = layout.stand("west")["wall"]
     a, b = T[0], [t for t in T if t["seg"] == 4][-1]
-    return a["z"] + (b["z"] - a["z"]) * (y - Y0 - a["d0"]) / (b["d0"] - a["d0"]) - 0.2
+    return a["z"] + (b["z"] - a["z"]) * (y - Y0 - a["d0"]) / (b["d0"] - a["d0"]) - 0.50      # 段の後ろの縁でも床から 14 cm 下(−0.2 では、柱の梁が段の床の上へ出ていた)
 
 
 # ---- 帯 ----------------------------------------------------------------
@@ -177,6 +177,7 @@ def _soffit(c):
                 q = lambda u, d, z: (cl(u, d), d, z)
                 mb.face((q(u0, a0, za), q(u0, b0, za), q(u1, b1, za), q(u1, a1, za)), conc)
                 w = 0.2
+                a0, a1 = a0 + 0.03, a1 + 0.03                  # 段の立ち上がりと同じ面に重ねない(重なると黒くなる)
                 if b0 - a0 > w and b1 - a1 > w:
                     mb.face((q(u0, a0 + w, zb), q(u1, a1 + w, zb), q(u1, a1 + w, za), q(u0, a0 + w, za)), conc)
                     mb.face((q(u0, a0, zb), q(u1, a1, zb), q(u1, a1 + w, zb), q(u0, a0 + w, zb))[::-1], conc)
@@ -813,7 +814,7 @@ def _poles(c, s):
     k = K()
     mb = _mb(s)
     alu = M.get("aluminium")
-    for x in k["poles"]:
+    for x in k["poles"] + (k["poles_n"] if s > 0 else []):
         y, z = at(x)
         y = _inner_y(x) - 0.16
         mb.cyl((-x, y, z - 1.6), (-x, y, z + k["pole_h"]), 0.055, alu, n=8, r1=0.04)

@@ -132,6 +132,8 @@ def align(im, L, q, ok, px, ref=None):
                 C = np.array([b[0] for b in best]).reshape(len(g), len(g))
                 c, dx, dy = min(best)
                 rows.append(B[s].mean(0)); tgt.append(off[s].mean(0) + (dx, dy)); wt.append((np.median(C) - c) * (1.0 if kr or ref is None else 0.1))
+        if len(rows) < 2:                                             # 手がかりが足りない: カメラの解のまま
+            return off, 9.9
         A, T, wt = np.array(rows), np.array(tgt), np.array(wt) / max(wt)
         for _ in range(6):                                            # 外れの窓を弱める
             k = np.linalg.solve((A * wt[:, None]).T @ A + np.diag([1e-6, 0.05, 0.05, 0.4, 0.4]), (A * wt[:, None]).T @ T)
@@ -139,6 +141,9 @@ def align(im, L, q, ok, px, ref=None):
             wt = wt / (1 + (e / max(np.median(e), 0.2)) ** 2)
         off = B @ k
     return off, np.median(e)
+
+
+START = {("west_c1", "K25"): (1.5, 3.5), ("west_c1_2", "K25"): (1.5, 3.5)}   # 探し始めの位置(画素)。北の角は、ここから始めないと 1 段下と取り違える(白い席の並びで確かめた)
 
 
 def sample(name, key, ref=None):
@@ -149,6 +154,7 @@ def sample(name, key, ref=None):
         return L, col, px, None
     ok &= px >= MINPX
     im = image(c.file, c.W, c.H)
+    q = q + np.array(START.get((name, key), (0.0, 0.0)))
     off, e = align(im, L, np.where(ok[:, None, None], q, 100), ok, px, ref)
     col[ok] = np.median(_take(im, q[ok] + off[ok][:, None]), 1)
     print("  %-8s %-4s ずれ %s〜%s 画素(窓のばらつき %.2f)、1 席 %.1f 画素" % (name, key, off[ok].min(0).round(1), off[ok].max(0).round(1), e, np.median(px[ok])))
@@ -174,9 +180,9 @@ def grid(L, col, path, s=8, gain=None):
 CLS = "nbsw"
 REF = np.log(np.array([LIN[list(c)] for c in ((64, 82, 130), (80, 107, 155), (103, 148, 189), (205, 205, 203))]))
 USE = {
-    "west": ("K25", "SE1", "SE2", "SSs", "WS"), "north": ("SS1", "SS2", "SE2", "K04", "K08", "SE1", "K25"), "east": ("K01", "K07", "K04", "SS2", "SS1"),
-    "west_c0": ("K25", "SE1", "SE2", "SSs", "SS1"), "west_c0_2": ("K25", "SE1", "SE2", "SSs", "SS1"), "west_c1": ("K25", "SE1", "SE2", "SS1", "WS"), "west_c1_2": ("K25", "SE1", "SE2", "SS1", "WS"),
-    "north_c1": ("SS1", "SS2", "K04", "K08", "K07", "EE"), "south": ("SSs", "K07"), "south_c0": ("K01", "K07", "SSs"),
+    "west": ("K25", "WS", "K08", "SE1", "SE2", "SSs"), "north": ("SS1", "K04", "SS2", "SE2", "SE1", "K08"), "east": ("K01", "K07", "K04", "SS2", "EE"),
+    "west_c0": ("K08", "WS", "SSs", "SE2", "SE1"), "west_c0_2": ("K08", "SSs", "SE1", "SE2"), "west_c1": ("K25", "SE1", "SE2", "SS1"), "west_c1_2": ("K25", "SE1", "SE2", "SS1"),
+    "north_c1": ("SS1", "K04", "SS2", "K08", "K07"), "south_c0": ("K07", "K01"), "south": ("K07", "SSs"),
 }
 
 
@@ -249,7 +255,10 @@ def solve(name, known=None, verbose=True, keys=None):
     S = []                                                            # 写真ごと: 色 y、4 色の写り T、むら G、にじみ w、ばらつき s
     for k, col, px in D:
         y = np.log(np.clip(col, 0, 1) + 0.004)
-        lo, hi = np.nanmedian(y[f < 0.15], 0), np.nanpercentile(y[f > 0.6], 90, axis=0)
+        g = np.isfinite(y[:, 0])
+        a, b = y[g & (f < 0.15)], y[g & (f > 0.6)]
+        lo = np.median(a, 0) if len(a) > 12 else np.percentile(y[g], 4, axis=0)
+        hi = np.percentile(b, 90, axis=0) if len(b) > 12 else np.percentile(y[g], 97, axis=0)
         n0 = 0.7 * REF[0] + 0.3 * REF[1]
         T = lo + (REF - n0) / (REF[3] - n0) * (hi - lo)
         S.append(dict(k=k, y=y, T=T, G=np.zeros((5, 3)), w=np.array([0.8, 0.05, 0.05, 0.05, 0.05]), s=np.full(3, 0.25), px=px))
@@ -315,8 +324,38 @@ def _mix(C, w, N, has):
         m = m + w[j + 1] * np.where(has[:, [j]], C[N[:, j]], C)
     return m
 
+# 写真 K08 の近くの席を目で読んだ所(スタンド → 段/かたまり → 左から)。「.」は写真の解のまま、「-」は水色
+HAND = {
+    "west": {
+        "4/8/0": "-------......",
+        "4/9/0": "-b--------....",
+        "4/10/0": "------b--w---.",
+        "4/11/0": "w--w---w-----w",
+        "4/12/0": "-----w--w---w--",
+        "4/12/1": "-w..........",
+        "4/13/0": "...w---w--ww-w-",
+        "4/13/1": "-w--........",
+        "4/14/0": ".......-----ww-",
+        "4/14/1": "w--w--w.....",
+        "4/15/0": "...........---ww",
+        "4/15/1": "---w--www...",
+        "4/16/0": "..............w-",
+        "4/16/1": "w--ww---w--.",
+        "4/17/1": "www-ww---ww-"
+    },
+    "west_c0": {
+        "4/8/0": "ssbssssbs",
+        "4/8/1": "ssbss",
+        "4/9/0": "ssssbsswss",
+        "4/9/1": "ssbwss",
+        "4/10/1": "swssss",
+        "4/10/0": ".......sbs",
+        "4/11/1": "..sssw"
+    }
+}
 
-def write(name, z):
+
+def write(name, z, keep=False):
     """config/seat_colors.json に書く。読めなかった席と、その段でまず出ない色(手すりや旗のポールの白など)は、近い段の割合から補う(大文字)。"""
     p = os.path.join(ROOT, "config", "seat_colors.json")
     J = json.load(open(p)) if os.path.exists(p) else {}
@@ -337,7 +376,29 @@ def write(name, z):
             s[d] = CLS[rng.choice(4, p=h / h.sum())].upper(); fill += 1
         else:
             s[d] = CLS[k]
-    J[name] = {k: "".join(v) for k, v in T.items()}
+    new = {k: "".join(v) for k, v in T.items()}
+    if keep:                                                         # 席の数が変わったかたまりだけ入れ替える(段ごとに左からの順で合わせる)
+        old, G = J.get(name, {}), {}
+        for k in sorted(old, key=lambda k: [int(v) for v in k.split("/")]):
+            G.setdefault(k.rsplit("/", 1)[0], []).append(k)
+        N = {}
+        for k in sorted(new, key=lambda k: [int(v) for v in k.split("/")]):
+            N.setdefault(k.rsplit("/", 1)[0], []).append(k)
+        for r_, ks in N.items():
+            o = G.get(r_, [])
+            o = o[1:-1] if len(o) == len(ks) + 2 else o              # 端の半端なかたまりがなくなった段
+            for a, b in zip(ks, o) if len(o) == len(ks) else ():
+                if len(new[a]) == len(old[b]):
+                    new[a] = old[b]
+    if name.startswith("west"):                                      # 横通路のすぐ後ろの 4 段(角の面では 8 段)と、下の段の両端には白い席がない(写真 K25・SSs)。白く読めるのは笠木・手すり・段の写り込み
+        for k, v in new.items():
+            a, b, c = map(int, k.split("/"))
+            if (a == 1 and (name != "west" or b < 4 or c == 0)) or (a > 1 and b < (4 if name == "west" else 8)):
+                new[k] = "".join(("n" if a == 1 else "b") if x in "wW" else x for x in v)
+    for k, v in HAND.get(name, {}).items():                           # 目で読んだ段(「.」はそのまま)
+        if len(new.get(k, "")) == len(v):
+            new[k] = "".join(x if y == "." else ("s" if y == "-" else y) for x, y in zip(new[k], v))
+    J[name] = new
     json.dump(J, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
     print(name, "書いた席", len(L), "うち補った席", fill)
 
@@ -364,4 +425,5 @@ if __name__ == "__main__":
             grid(L, X[0], os.path.join(OUT, "x_%s.png" % n)); grid(L, pred[0], os.path.join(OUT, "p_%s.png" % n))
     if sys.argv[1] == "write":
         for n in sys.argv[2:]:
-            write(n, np.load(os.path.join(ROOT, "build", "seatk_%s.npy" % n)))
+            if n != "--keep":
+                write(n, np.load(os.path.join(ROOT, "build", "seatk_%s.npy" % n)), "--keep" in sys.argv)

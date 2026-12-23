@@ -186,6 +186,7 @@ def _make(name):
         st["_poly"] = _clip(poly, lambda q: (y0 + (y1 - y0) * (q[0] - x0) / (x1 - x0)) - q[1])
     st["aisle_us"] = {key: [([sg * v[0], v[1]] if isinstance(v, list) else sg * v) for v in F.get("aisles", {}).get(key, [])]
                       for key in ("lower", "upper")}
+    st["top_row"] = F.get("top_row")
     st["voms"] = [dict(v, us=[sg * u for u in v["us"]], nos=[v["nos"][k]] if v.get("nos") else None) for v in F.get("voms", [])]
     for key in ("deck", "vip"):
         st.pop(key, None)
@@ -277,12 +278,13 @@ def folds(st):
     return (inner, outer) if st["_k"] == 1 else (outer, inner)
 
 
-def fold_gap(st):
-    """折れ目の線から席の端までの空き (u の小さい側, 大きい側)。決めていなければ縦通路の半分ずつ。"""
+def fold_gap(st, seg):
+    """折れ目の線から席の端までの空き (u の小さい側, 大きい側)。seg は断面の区間(下の段と上の段で違う)。決めていなければ縦通路の半分ずつ。"""
     G = st.get("fold_gap")
     h = st.get("aisle_w", 0.93) / 2 + 0.04
     if not G:
         return (h, h)
+    G = G["lower" if seg < cross_seg(st) else "upper"]
     if st["_k"] is None:
         return (G["main"], G["main"])
     inner, outer = G["facets"][st["_i"]]

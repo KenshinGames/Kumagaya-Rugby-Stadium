@@ -182,16 +182,38 @@ def _long(st, side):
 
 
 def _back_wall(name, st, mb, T):
-    """北と南(角の面を含む)の後ろの壁(写真 SSs・SE1・EE: 最上段のすぐ後ろに高さ 1.5〜2 m の平らな壁、上は幅 0.4 m の明るい笠木)。"""
+    """北と南(角の面を含む)の後ろの壁(写真 SSs の寄り): 最後列の背のすぐ後ろに立つ、なめらかな壁(上は z 10.90)。その上は帯の金属の笠まで続く平らなコンクリート。
+    東の両端は写真 EE のとおり、縁のすぐ内に立つ高い壁。"""
     ph = st.get("back_parapet")
     if not ph:
         return
     wall, cop = M.get("concrete_light"), M.get("coping")
     dE = layout.reach(st)
-    zt = T[-1]["z"] + ph
-    a, b = layout.u_range(st, dE - 1e-4)
-    zb = T[-1]["z"] - 0.4
+    inn = st.get("back_in", 0.0)
+    zt = st.get("back_top", T[-1]["z"] + ph)
+    zb = [t for t in T if t["kind"] == "row"][-1]["z"] - 0.05
     j = M.get("joint_dark")
+    if inn:
+        # 写真 SSs の目地 4 本はどれも上ほど外へ倒れる(1 m で 13.5 cm。外の帯と平行)。上の縁は縁から 0.30 m 内
+        dW = lambda z: dE - inn - 0.135 * (zt - z)
+        (a, b), (a0, b0), (a1, b1) = layout.u_range(st, dW(zt)), layout.u_range(st, dW(zb)), layout.u_range(st, dE - 1e-4)
+        P = lambda s, z, e=0.0: (a0 + (b0 - a0) * s + ((a + (b - a) * s) - (a0 + (b0 - a0) * s)) * (z - zb) / (zt - zb), dW(z) - e, z)
+        mb.face((P(0, zb), P(1, zb), P(1, zt), P(0, zt)), wall)
+        mb.face(((a, dW(zt), zt), (b, dW(zt), zt), (b1, dE + 0.08, zt), (a1, dE + 0.08, zt)), wall)
+        k = -1.0 if name == "north" else 1.0                  # 目地の Y(南の写真で読んだ。北は鏡)
+        ys = [k * (-41.5 + 4.13 * i) for i in range(21)] if st["_k"] is None else [4.13 * i for i in range(-6, 7)]
+        w = [0.005] * len(ys)
+        for y, w in zip(ys, w):
+            if min(a, a0) + 0.1 < y < max(b, b0) - 0.1:
+                s = (y - a0) / (b0 - a0)
+                p, q = P(s, zb, 0.003), P(s, zt, 0.003)
+                mb.face(((y - w, p[1], zb), (y + w, p[1], zb), (y + w, q[1], zt), (y - w, q[1], zt)), j)
+        if st["_k"] is None:                                  # 折れ目の近くの太い目地(紫がかった灰の詰め物)
+            y, w = k * -44.19, 0.012
+            p, q = P(0, zb, 0.003), P(0, zt, 0.003)
+            mb.face(((y - w, p[1], zb), (y + w, p[1], zb), (y + w, q[1], zt), (y - w, q[1], zt)), M.get("seal_dark"))
+        return
+
     def run(p, q, n, z0):
         _wall(mb, p, q, zt, zt, z0, 0.05, n, wall, cop)      # 外の皮と笠木は endback.py の帯
         L = math.hypot(q[0] - p[0], q[1] - p[1])
@@ -203,8 +225,9 @@ def _back_wall(name, st, mb, T):
             o = (-n[0] * 0.004, -n[1] * 0.004)
             mb.face(((x - t[0] + o[0], y - t[1] + o[1], z0), (x + t[0] + o[0], y + t[1] + o[1], z0),
                      (x + t[0] + o[0], y + t[1] + o[1], zt), (x - t[0] + o[0], y - t[1] + o[1], zt)), j)
+    a, b = layout.u_range(st, dE - 1e-4)
     for (p, q) in st.get("back_spans", [[a, b]]):
-        run((max(a, p), dE), (min(b, q), dE), (0.0, 1.0), zb)
+        run((max(a, p), dE), (min(b, q), dE), (0.0, 1.0), T[-1]["z"] - 0.4)
 
 
 def _west_rim(c):

@@ -264,7 +264,7 @@ def _west_box(mb, c, xf, st, v):
     # 奥の笠木・壁(両脇の壁の外の面まで通る)
     _metal_cop(mb, um - ho, um + ho, [(dn - 0.01, zb_), (db, zb_)], [("u", um - ho / 3), ("u", um + ho / 3)] if wide else [("u", um)])
     di = dn + 0.02
-    zl = B["lintel"]
+    zl = B["lintel"] if wide else 7.32                                    # 両端の W1・W10 は口の上の縁が低い(写真 K25)
     a, b = um - hw + 0.001, um + hw - 0.001
     zt = zb_ - th + 0.002
     mb.face(((um - hi, di, zl), (um + hi, di, zl), (um + hi, di, zt), (um - hi, di, zt)), wall)
@@ -291,13 +291,14 @@ def _west_box(mb, c, xf, st, v):
     mb.face(((um - hi, di, zl), (um - hi, d2, zl), (um + hi, d2, zl), (um + hi, di, zl)), dk)
     for u, f in ((um - hi, 1), (um + hi, -1)):
         mb.face(((u, db - 0.03, zb), (u, d2, zb), (u, d2, zl), (u, db - 0.03, zl))[::f], dk)
-    _exit_sign(mb, um - 0.2 if wide else um, di, 8.17)
+    _exit_sign(mb, um, di, 8.12 if wide else 7.61)
     if v["no"]:
-        text_obj("gate_no_" + v["no"], v["no"], 0.5, M.get("text_gate"), c,
-                 xf @ Vector((um - (1.53 if wide else 0.62), di - 0.004, 8.40)), (xf.to_3x3() @ Vector((0, -1, 0))).normalized())
+        # 奥の壁の大きな番号(写真 K25、2025 年。W2・W4〜W6 で読んで ±3 cm): 字の高さ 57 cm。広い箱は、北の半分では右、南の半分では左へ 1.4 m 寄る
+        text_obj("gate_no_" + v["no"], v["no"], 0.57, M.get("text_gate"), c,
+                 xf @ Vector((um + (math.copysign(1.4, um) if wide else 0.0), di - 0.004, 8.34)), (xf.to_3x3() @ Vector((0, -1, 0))).normalized(), wide=1.17)
     # 後ろの壁の裏の輪(前の列の席の輪と同じ高さ・間隔)
     rows = [t for t in layout.treads(st) if t["kind"] == "row" and t["d1"] <= v["d1"] + 1e-6]
-    _cups(mb, um - ho, um + ho, db - B["over"], rows[-1]["z"] + 0.598)
+    _cups(mb, um - ho, um + ho, db - B["over"], rows[-1]["z"] + 0.65)
     # 前の排水の格子(写真 K08: 幅 0.2 m、箱の幅いっぱい、細い棒が横通路にそって並ぶ)
     g0, g1 = 17.23, 17.42
     mb.box(um - hi, um + hi, g0, g1, zw - 0.02, zw + 0.003, M.get("black"), bottom=False)
@@ -323,24 +324,41 @@ def _west_mouth(mb, st, v):
 
 
 def _noses(name, c):
-    """段の前の縁の、塗っていない明るい帯(幅 12 cm)と、その後ろの細い溝(写真 K08・SS2)。"""
+    """南北の上段の床の目地(写真 SSs の寄りで読んだ): 段を横切る 6.05 m おきの継ぎ目と、最後列の床だけにある、縁から 15 cm 後ろの溝と 2.4 m おきの細い目地。茶色くよごれている。"""
     from .stands import row_cuts
     st = layout.stand(name)
-    if st["_base"] in ("east", "west"):                                  # 西にはない(写真 K08 の明るい帯は、縁の下の梁の上の面)
+    if st["_base"] in ("east", "west"):
         return
     T = layout.treads(st)
     dmax = layout.reach(st)
-    mb = MB(layout.xf(name))
-    m, j = M.get("concrete_nose"), M.get("joint_dark")
-    for p, t in zip(T, T[1:]):
-        if t["kind"] != "row" or t["z"] - p["z"] < 0.05 or t["d1"] > dmax + 1e-6:
-            continue
-        d = t["d0"]
-        a0, b0 = layout.u_range(st, d + 0.001)
-        a1, b1 = layout.u_range(st, d + 0.128)
-        for u0, u1 in layout.subtract(max(a0, a1), min(b0, b1), [(q - 0.31, r + 0.31) for q, r in row_cuts(st, t)]):
-            mb.face(((u0, d, t["z"] + 0.0015), (u1, d, t["z"] + 0.0015), (u1, d + 0.12, t["z"] + 0.0015), (u0, d + 0.12, t["z"] + 0.0015)), m)
-            mb.face(((u0, d + 0.12, t["z"] + 0.0018), (u1, d + 0.12, t["z"] + 0.0018), (u1, d + 0.127, t["z"] + 0.0018), (u0, d + 0.127, t["z"] + 0.0018)), j)
+    xf = layout.xf(name)
+    mb = MB(xf)
+    j = M.get("joint_brown")
+    r2 = math.sqrt(0.5)
+    def val(u):
+        """継ぎ目を読んだ軸(南の世界座標。北は鏡)。"""
+        p = xf @ Vector((u, 90.0, 0.0))
+        x, y = -abs(p.x), p.y
+        return y if st["_k"] is None else (x - y) * r2
+    v0, k = val(0.0), val(1.0) - val(0.0)
+    org = -38.52 if st["_k"] is None else -17.25
+    rows = [t for t in T if t["kind"] == "row" and t["seg"] > layout.cross_seg(st) and t["d1"] <= dmax + 1e-6]
+    def cross(d0, d1, z, step, o, w):
+        a, b = (max(p) if i == 0 else min(p) for i, p in enumerate(zip(layout.u_range(st, d0 + 0.001), layout.u_range(st, d1 - 0.001))))
+        for n in range(-30, 31):
+            u = (org + o + step * n - v0) / k
+            if a + 0.05 < u < b - 0.05 and not any(q < u < r for q, r in row_cuts(st, t)):
+                mb.face(((u - w, d0, z), (u + w, d0, z), (u + w, d1, z), (u - w, d1, z)), j)
+    for t in rows:
+        z = t["z"] + 0.0016
+        cross(t["d0"] + 0.002, t["d1"], z, 6.05, 0.0, 0.006)
+    t = rows[-1]
+    z = t["z"] + 0.0018
+    d = t["d0"] + 0.15
+    a, b = layout.u_range(st, d)
+    for u0, u1 in layout.subtract(a, b, row_cuts(st, t)):
+        mb.face(((u0, d - 0.007, z), (u1, d - 0.007, z), (u1, d + 0.007, z), (u0, d + 0.007, z)), j)
+    cross(d, t["d1"], z, 2.42, 0.25, 0.005)
     if not mb.empty():
         mb.build("noses_" + name, c)
 
@@ -358,9 +376,9 @@ def _aisles(name, c):
     dmax = layout.reach(st)
     for t, t2 in zip(T, T[1:]):
         ru, d1 = t2["z"] - t["z"], t["d1"]
-        if ru <= 0.05 or d1 > dmax + 1e-6:
+        if ru <= 0.05 or d1 > dmax + 1e-6 or (st.get("back_in") and t2 is T[-1]):      # 南北の最後列の後ろはすぐ壁(写真 SSs)
             continue
-        dB = d1 - 0.33
+        dB = d1 - (0.45 if st["_base"] == "west" else 0.33)              # 段の奥行き(写真 K08・WS では踏み面のちょうど半分)
         a0, b0 = layout.u_range(st, t["d0"] + 1e-4)
         a1, b1 = layout.u_range(st, d1 - 1e-4)
         k = (dB - t["d0"]) / (d1 - t["d0"])
@@ -371,10 +389,11 @@ def _aisles(name, c):
         for u, w in layout.aisles(st, t["seg"]):
             if a1 + 0.2 < u < b1 - 0.2:
                 lanes.append((u - w / 2, u + w / 2, u - w / 2, u + w / 2))
-        g = layout.fold_gap(st) if st.get("fold_gap") else (fw, fw)          # 折れ目の通路(西は片側に寄る)
-        if f[0] and g[0] > 0.4:
+        west = bool(st.get("fold_gap"))
+        g = layout.fold_gap(st, t["seg"]) if west else (fw, fw)              # 折れ目の通路(西は片側に寄る)と、端の壁ぎわの通路
+        if (f[0] or west) and g[0] > 0.4:
             lanes.append((am, am + g[0], a1, a1 + g[0]))
-        if f[1] and g[1] > 0.4:
+        if (f[1] or west) and g[1] > 0.4:
             lanes.append((bm - g[1], bm, b1 - g[1], b1))
         cuts = [(p - 0.31, q + 0.31) for (p, q) in row_cuts(st, t)]
         for (p0, q0, p1, q1) in lanes:
@@ -404,7 +423,8 @@ def _cross_rails(name, c):
     d = t["d0"] + 0.06
     a, b = layout.u_range(st, d)
     cuts = [(u - w / 2, u + w / 2) for u, w in layout.aisles(st, 1)]
-    cuts += [(a - 1, a + (fw if f[0] else 0.1)), (b - (fw if f[1] else 0.1), b + 1)]
+    g = layout.fold_gap(st, 1) if st.get("fold_gap") else tuple(fw if q else 0.1 for q in f)
+    cuts += [(a - 1, a + g[0]), (b - g[1], b + 1)]
     if st.get("deck"):
         w = st["deck"]["wall_y"]
         cuts.append((-w, w))
@@ -423,7 +443,7 @@ def _cross_rails(name, c):
             pass
     if base in ("north", "south"):                              # 横通路の手すりの黒い区画の札(写真 SS2・SE2)
         # 札は手すりの柱の間、上の棒のすぐ下(写真 SE2 の 207、SS2 の 203 で |Y| 20.9〜21.9)
-        nums = {"south": {-21.4: ("207", "201-206", "208-214"), 21.4: ("203", "201-202", "204-214"), -31.0: ("208", "201-207", "209-214"), 31.0: ("202", "201", "203-214")}, "north": {}}[base] if st["_k"] is None else {}
+        nums = {"south": {-21.4: ("207", "201-206", "208-214"), 21.4: ("203", "201-202", "204-214")}, "north": {}}[base] if st["_k"] is None else {}
         R = layout.xf(name).to_3x3()
         for u, n in nums.items():
             n, lo, hi = n

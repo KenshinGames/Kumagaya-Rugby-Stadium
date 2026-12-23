@@ -16,7 +16,7 @@ def build():
 
 def _box(P, c):
     wall, cop, post = M.get("press_wall"), M.get("coping"), M.get("white_paint")
-    glass = M.emissive("press_glass", (1.0, 0.86, 0.66, 1.0), 0.0, 2.0, base=(0.03, 0.045, 0.05, 1.0))
+    glass = M.emissive("press_glass", (1.0, 0.86, 0.66, 1.0), 0.0, 2.0, base=(0.085, 0.105, 0.108, 1.0))
     x0, x1, y0, y1 = P["x0"], P["x1"], P["y0"], P["y1"]
     z0, (w0, w1), zb, zt = P["z0"], P["win"], P["band"], P["top"]
     mb = MB()
@@ -62,7 +62,7 @@ def _box(P, c):
     mb.box(x0 - 0.18, x0, 78.75, 79.0, 17.0, 17.15, M.get("white_paint"))
     # 裏の壁の下へ続く部分と、南の裏の小さな箱
     mb.box(x0, x1, P["low_y"], min(y1, 83.0), 15.0, z0, wall)            # 裏の帯(westback)の内側に収まる。帯より下は見えない(写真 06)
-    mb.box(x0 - 1.7, x0, y1 - 0.4, 83.0, 15.6, 17.45, wall)
+    mb.box(x0 - 0.95, x0, y1 - 0.4, 83.0, 15.6, 17.40, wall)             # 写真 K08・SSs: 箱のすぐ脇の、縁の壁と同じ高さの小さな箱
     # 床の裏の灯
     for x in (-13.5, -6.0, 0.5, 6.0, 13.8):
         mb.box(x - 0.18, x + 0.18, y0 + 0.5, y0 + 0.75, z0 - 0.18, z0, M.emissive("press_lamp", (1.0, 0.96, 0.86, 1.0), 0.2, 6.0, base=(0.8, 0.8, 0.78, 1.0)))
@@ -83,7 +83,7 @@ def _lower(P, c):
     mb.box(x0, x1 - 1.9, yl - 0.05, yl, zf, z0, dark)
     mb.box(x1 - 2.0, x1 - 1.7, yd + 1.8, yl, zf, z0, dark)
     for x in (-14.3, -9.6, -4.8, 0.0, 4.8, 9.6, 14.0):                   # 柱
-        mb.box(x - 0.25, x + 0.25, yl - 1.1, yl - 0.6, zf, z0, wall)
+        mb.box(x - 0.22, x + 0.22, yl - 1.1, yl - 0.66, zf, z0, dark)
     for (a, b, m) in ((-12.6, -11.7, "wall_dark"), (5.4, 6.3, "black"), (13.2, 14.0, "wall_dark"), (-2.0, -1.2, "door_grey")):
         mb.box(a, b, yl - 0.08, yl - 0.05, zf, zf + 2.0, M.get(m))
     # 床と前の低い壁。真ん中は前へ出る
@@ -130,7 +130,7 @@ def _roof(P, c):
     x0, x1 = R["x"]
     zt = lambda y: zf + (zb - zf) * (y - yf) / (yb - yf)
     ye = R["edge_y"]
-    sheet, edge, grey, blk = M.get("roof_sheet"), M.get("coping"), M.get("wall_grey"), M.get("beam_black")
+    sheet, edge, grey, blk = M.get("roof_sheet"), M.get("press_edge"), M.get("wall_grey"), M.get("press_beam")
     alu = M.get("aluminium")
     mb = MB()
     # 波板の上の面(前の縁の波が見える。0.35 m おき、高さ 0.12 m)
@@ -143,7 +143,7 @@ def _roof(P, c):
         if prev:
             (xa, ha) = prev
             mb.face(((xa, yf, zf + ha - 0.12), (x, yf, zf + h - 0.12), (x, yb, zb + h - 0.12), (xa, yb, zb + ha - 0.12)), sheet)
-            mb.face(((x, yf, zf + h - 0.135), (xa, yf, zf + ha - 0.135), (xa, yb, zb + ha - 0.135), (x, yb, zb + h - 0.135)), M.get("roof_black"))
+            mb.face(((x, yf, zf + h - 0.135), (xa, yf, zf + ha - 0.135), (xa, yb, zb + ha - 0.135), (x, yb, zb + h - 0.135)), M.get("press_soffit"))
             mb.face(((x, yf, zf + h - 0.12), (xa, yf, zf + ha - 0.12), (xa, yf, zf + ha - 0.135), (x, yf, zf + h - 0.135)), sheet)
         prev = cur
     # 左右の縁: 上に明るい帯、下に灰色の板
@@ -168,7 +168,7 @@ def _roof(P, c):
     # 箱の上から屋根を支える柱(写真 K08・SE2)
     for x in (-14.5, -7.2, 0.2, 7.5, 14.8):
         for y in (76.6, 81.4):
-            mb.box(x - 0.2, x + 0.2, y - 0.2, y + 0.2, P["top"] - 0.02, zt(y) - 0.3, M.get("press_wall"))
+            mb.box(x - 0.2, x + 0.2, y - 0.2, y + 0.2, P["top"] - 0.02, zt(y) - 0.3, M.get("press_beam"))
     for (x, y) in ((-16.6, 75.1), (-12.0, 75.0), (-4.0, 75.0), (6.8, 75.0)):   # 庇の上の設備
         mb.box(x - 0.45, x + 0.45, y - 0.3, y + 0.35, P["band"], P["band"] + 0.75, M.get("wall_grey"))
     # 後ろの縁の箱の樋
@@ -178,11 +178,11 @@ def _roof(P, c):
     mb.cyl((x0 - 0.06, 79.0, zt(79.0) - 0.9), (x0 - 0.06, 79.0, zt(79.0) + 4.2), 0.035, alu, n=8)
     mb.cyl((x0 - 0.06, 80.7, zt(80.7) - 0.8), (x0 - 0.06, 80.7, zt(80.7) + 1.5), 0.05, alu, n=8)
     cen = (x0 - 0.35, 80.85, zt(80.7) + 0.85)
-    r = 0.5
+    r = 0.36
     ring = [(cen[0] - 0.12, cen[1] + r * math.cos(a) * 0.95, cen[2] + r * math.sin(a)) for a in [2 * math.pi * k / 16 for k in range(16)]]
     for k in range(16):
-        mb.face((cen, ring[k], ring[(k + 1) % 16]), M.get("white_paint"))
-        mb.face((cen, ring[(k + 1) % 16], ring[k]), M.get("white_paint"))
+        mb.face((cen, ring[k], ring[(k + 1) % 16]), M.get("press_edge"))
+        mb.face((cen, ring[(k + 1) % 16], ring[k]), M.get("press_edge"))
     mb.cyl((cen[0], cen[1], cen[2] - 0.3), (cen[0] - 0.7, cen[1] + 0.1, cen[2] - 0.1), 0.012, alu, n=5)
     for i in range(7):
         y = 80.2 + 0.17 * i

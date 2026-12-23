@@ -324,13 +324,13 @@ def _grass():
     L.new(geo.outputs["Position"], fine.inputs["Vector"])
 
     ramp = N.new("ShaderNodeMix"); ramp.data_type = "RGBA"
-    ramp.inputs["A"].default_value = srgb(74, 112, 38)
-    ramp.inputs["B"].default_value = srgb(88, 128, 46)
+    ramp.inputs["A"].default_value = srgb(98, 142, 46)         # 写真 K25(夏): 刈り込みの帯はかすかにしか見えない
+    ramp.inputs["B"].default_value = srgb(105, 150, 50)
     L.new(mix.outputs[0], ramp.inputs["Factor"])
     # 冬の枯れた芝(写真は 12 月・1 月のものが多い)。sky.set_season で切り替える
     winter = _winter_grass(N, L, geo, sep, fine)
     var = N.new("ShaderNodeMix"); var.data_type = "RGBA"; var.blend_type = "MULTIPLY"
-    var.inputs["Factor"].default_value = 0.35
+    var.inputs["Factor"].default_value = 0.16
     L.new(ramp.outputs["Result"], var.inputs["A"])
     L.new(noise.outputs["Fac"], var.inputs["B"])
     cr = N.new("ShaderNodeMix"); cr.data_type = "RGBA"; cr.blend_type = "OVERLAY"
@@ -356,9 +356,13 @@ def _grass():
     # 斜めから見ると葉の先が光り、上から見ると葉の間の影が見える(写真 SS2・K04: 手前ほど暗い)
     dt = N.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"
     L.new(geo.outputs["Incoming"], dt.inputs[0]); dt.inputs[1].default_value = (0, 0, 1)
+    # 夏の芝は、浅い角度では葉の面が空を映して白っぽい(写真 K25: 奥は手前の 2 倍明るい)
+    sh = N.new("ShaderNodeMix"); sh.data_type = "RGBA"
+    L.new(mth("MULTIPLY", mth("MULTIPLY", mth("POWER", mth("SUBTRACT", 1.0, dt.outputs["Value"]), 6.0), 0.42), mth("MAXIMUM", mth("SUBTRACT", 1.0, sv.outputs[0]), 0.0)), sh.inputs["Factor"])
+    L.new(jan.outputs["Result"], sh.inputs["A"]); sh.inputs["B"].default_value = (0.26, 0.52, 0.15, 1)
     q = mth("MULTIPLY", mth("SUBTRACT", mth("MINIMUM", dt.outputs["Value"], 0.45), 0.13), -1.05)
     vm = N.new("ShaderNodeVectorMath"); vm.operation = "SCALE"
-    L.new(jan.outputs["Result"], vm.inputs[0]); L.new(mth("EXPONENT", q, 0.0), vm.inputs["Scale"])
+    L.new(sh.outputs["Result"], vm.inputs[0]); L.new(mth("EXPONENT", q, 0.0), vm.inputs["Scale"])
     L.new(vm.outputs[0], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = 0.9
     b.inputs["Specular IOR Level"].default_value = 0.04
@@ -823,6 +827,7 @@ define("poly_clear", color=srgb(225, 235, 240), rough=0.15, alpha=0.35)
 define("bench_blue", color=srgb(30, 60, 130), rough=0.5)
 define("fence_mesh", color=srgb(96, 112, 104), rough=0.6, metal=0.3, alpha=0.38)   # 網の柵(写真 018・025。目の細かい金網を半透明で)
 define("coping_metal", color=srgb(196, 202, 206), rough=0.22, metal=1.0)      # 西の出入口の笠木(空を映して水色、屋根を映して黒く見える)
+define("galv_w", color=srgb(158, 163, 162), rough=0.6)             # バックスタンドのもの(写真 K08・WS では床と同じくらいの明るさ)
 define("galv", color=srgb(200, 206, 208), rough=0.6)               # 席の下の亜鉛めっきの梁と受け
 define("grating", color=srgb(70, 68, 68), rough=0.8)                            # 横通路の排水の格子
 define("aluminium", color=srgb(190, 192, 194), rough=0.35, metal=0.9)
@@ -843,6 +848,8 @@ define("sign_green", color=srgb(30, 120, 80), rough=0.5)
 define("sign_yellow", color=srgb(240, 200, 40), rough=0.5)
 define("sign_red", color=srgb(200, 40, 40), rough=0.5)
 define("sign_navy", color=srgb(20, 30, 70), rough=0.5)
+define("sign_gold", color=srgb(176, 142, 78), rough=0.5)
+define("sign_pink", color=srgb(222, 60, 130), rough=0.5)
 define("text_dark", color=srgb(20, 22, 30), rough=0.6)
 define("text_white", color=srgb(245, 245, 245), rough=0.6)
 define("text_red", color=srgb(200, 30, 36), rough=0.6)
@@ -877,7 +884,7 @@ _builders.update({
     "concrete_nose": _concrete("concrete_nose", srgb(188, 186, 180), rough=0.85, patch=0.06, streak=0.03),
     "coping": _concrete("coping", srgb(212, 210, 203), rough=0.7, bump=0.05, patch=0.06, streak=0.03),
     "coping_brown": _concrete("coping_brown", srgb(186, 174, 156), rough=0.8, patch=0.10, streak=0.05),
-    "press_wall": _concrete("press_wall", srgb(164, 157, 147), rough=0.75, bump=0.05, patch=0.04, streak=0.04),
+    "press_wall": _concrete("press_wall", srgb(161, 156, 149), rough=0.75, bump=0.05, patch=0.04, streak=0.04),
     "glass_rail": _clear_glass("glass_rail", (0.80, 0.90, 0.92, 1.0), base_mix=0.03),
     "glass_gable": _clear_glass("glass_gable", (0.62, 0.74, 0.76, 1.0), spec_tint=(0.86, 0.98, 0.98, 1), base_mix=0.10, gloss=0.9),
 })
@@ -893,7 +900,7 @@ define("stad_seat", color=srgb(138, 150, 164), rough=0.6)
 define("stad_lamp", color=srgb(66, 78, 82), rough=0.3)
 define("seat_frame", color=srgb(60, 62, 66), rough=0.55, spec=0.35)  # 席の間の黒い板(写真では真っ黒でなく濃い灰)
 define("seat_tag", color=srgb(196, 200, 202), rough=0.5)
-define("seat_no", color=srgb(150, 152, 158), rough=0.5)          # 背の裏の楕円の番号札(写真 SE2 の寄り: 白い席の上でも灰色に見える)
+define("seat_no", color=srgb(124, 133, 146), rough=0.6)          # 背の裏の楕円の番号札(写真 SE2 の寄り: 白い席の上でも灰色に見える)
 define("cup_black", color=srgb(30, 31, 33), rough=0.45)
 define("glass_vip", color=srgb(22, 32, 36), rough=0.04, spec=0.8, coat=0.6)
 define("frame_dark", color=srgb(40, 45, 50), rough=0.45, metal=0.3)
@@ -906,6 +913,9 @@ define("soffit_panel", color=srgb(196, 196, 190), rough=0.7)
 define("turf_seam", color=srgb(156, 128, 84), rough=0.95)
 define("beam_black", color=srgb(44, 45, 48), rough=0.6)
 define("roof_black", color=srgb(64, 63, 62), rough=0.8)
+define("press_soffit", color=srgb(92, 92, 94), rough=0.7)          # 記者席の屋根の裏(写真 K08・SSs: 真っ黒でなく、梁が見える濃い灰)
+define("press_beam", color=srgb(66, 67, 70), rough=0.6)
+define("press_edge", color=srgb(172, 172, 170), rough=0.5, metal=0.2)   # 記者席の屋根の縁(写真 K08: 白ではなく明るい灰)
 define("grating", color=srgb(150, 152, 152), rough=0.6, metal=0.4, alpha=0.5)
 define("spandrel", color=srgb(62, 84, 88), rough=0.5)
 define("door_grey", color=srgb(170, 172, 170), rough=0.6)
@@ -924,6 +934,9 @@ _builders.update({
     "band_white": lambda: _concrete("band_white", srgb(206, 208, 206), rough=0.7, bump=0.05, patch=0.06, streak=0.05)(),  # 北南の上の縁の帯
 })
 define("joint_dark", color=srgb(120, 122, 122), rough=0.8)
+define("seal_dark", color=srgb(74, 72, 84), rough=0.7)              # 太い目地の詰め物(写真 SSs)
+define("coping_metal", color=srgb(206, 210, 214), rough=0.42, metal=0.35)   # 南北の縁の金属の笠
+define("joint_brown", color=srgb(138, 126, 110), rough=0.9)          # 床の目地のよごれ(写真 SSs)
 define("wall_grey", color=srgb(112, 116, 120), rough=0.8)                                   # 通路の奥の壁(写真 02 の暗い灰色)
 define("door_red", color=srgb(204, 34, 44), rough=0.5)
 define("door_green", color=srgb(96, 200, 146), rough=0.5)

@@ -19,7 +19,7 @@ DAY_LOOK = os.environ.get("HZ_LOOK", "None")
 DAY_EXPOSURE = float(os.environ.get("HZ_EXP", 0.0))
 
 
-def _look(scene, view, look, exposure, white):
+def _look(scene, view, look, exposure, white, levels=None):
     """色の出し方。white は白く写す光の色温度(K)。None なら合わせない。"""
     vs = scene.view_settings
     vs.view_transform = view
@@ -28,6 +28,13 @@ def _look(scene, view, look, exposure, white):
     except Exception as e:
         print("[look] 設定できません:", look, e)
     vs.exposure = exposure
+    try:                                                                 # 黒と白の位置(線形)。None なら使わない
+        vs.use_curve_mapping = levels is not None
+        if levels:
+            vs.curve_mapping.black_level, vs.curve_mapping.white_level = levels
+            vs.curve_mapping.update()
+    except Exception as e:
+        print("[look] 明暗の合わせは使えません:", e)
     try:
         vs.use_white_balance = white is not None
         if white is not None:
@@ -103,6 +110,9 @@ FILL = float(os.environ.get("HZ_FILL", 1.0))
 CLEAR = ((-0.5199, -0.5229, -0.5669), (-6.2476, -2.1021, 0.7644), (2.5564, -0.5313, -2.3989), (0.1187, 0.1749, 0.1102), (0.3623, 0.7926, 0.9311), (-0.8638, -0.7334, -0.5628))
 
 
+SKY_EXPO = 1.0                                       # 写真ごとの露出(compare.py が入れる)
+
+
 def _clear_sky(nt, sun):
     N, L = nt.nodes, nt.links
 
@@ -123,14 +133,24 @@ def _clear_sky(nt, sun):
     z = mth("MINIMUM", mth("MAXIMUM", sp.outputs["Z"], 0.0), 0.66)       # 写真にあるのは仰角 37° まで。上は同じ色
     g = mth("MINIMUM", dt.outputs["Value"], 0.75)
     lo = mth("MULTIPLY", mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.07)), 0.42)     # 地平線の白み(写真 K01・K04 は式より 1.2〜1.5 倍明るい)
+    lo2 = mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.16))                 # 低い空はもう少し青い(写真 K01・K03・K04 を同じ画素で比べた)
     terms = (None, z, mth("MULTIPLY", z, z), g, mth("MULTIPLY", g, g), mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.06)))
     out = N.new("ShaderNodeCombineColor")
+    col = []
     for c in range(3):
         t = CLEAR[0][c]
         for k in range(1, 6):
             t = mth("ADD", mth("MULTIPLY", terms[k], CLEAR[k][c]), t)
         t = mth("ADD", t, mth("MULTIPLY", lo, (1.35, 1.1, 0.95)[c]))
-        L.new(mth("EXPONENT", t), out.inputs[c])
+        t = mth("ADD", t, mth("MULTIPLY", lo2, (-0.16, 0.05, 0.19)[c]))
+        col.append(mth("EXPONENT", t))
+    # 見え方の変換(Khronos PBR Neutral)は、いちばん暗い成分から最大 0.04 を引く。引かれる分を先に足しておく(足さないと青空の赤が 1/2 になる)
+    m = mth("MULTIPLY", mth("MINIMUM", mth("MINIMUM", col[0], col[1]), col[2]), SKY_EXPO)
+    off = mth("MINIMUM", mth("SUBTRACT", mth("SQRT", mth("DIVIDE", m, 6.25)), m), 0.04)
+    big = mth("GREATER_THAN", m, 0.04)
+    off = mth("DIVIDE", mth("ADD", mth("MULTIPLY", big, 0.04), mth("MULTIPLY", mth("SUBTRACT", 1.0, big), off)), SKY_EXPO)
+    for c in range(3):
+        L.new(mth("ADD", col[c], off), out.inputs[c])
     return out.outputs[0]
 
 
@@ -212,6 +232,10 @@ def setup_cloudy(scene, az, el):
     for m in bpy.data.materials:                                         # 屋根の奥のすき間: 晴れの日は空が明るく写るが、曇りの写真では暗い
         if m.name.startswith("clere_"):
             m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.12
+        if m.name in ("press_soffit", "press_beam"):
+            q = m.node_tree.nodes["Principled BSDF"].inputs
+            q["Emission Color"].default_value = (0.013, 0.014, 0.015, 1) if m.name == "press_soffit" else (0.006, 0.006, 0.007, 1)
+            q["Emission Strength"].default_value = 1.0
         if m.name in ("soffit_panel", "roof_black"):                     # 写真は暗い所を持ち上げる調子なので、軒の裏だけ少し足す(写真 EE・SS1 の画素で合わせた)
             q = m.node_tree.nodes["Principled BSDF"].inputs
             q["Emission Color"].default_value = (0.095, 0.105, 0.095, 1) if m.name == "soffit_panel" else (0.008, 0.009, 0.009, 1)
@@ -220,6 +244,24 @@ def setup_cloudy(scene, az, el):
         bpy.data.collections["mountains"].hide_render = True
     _look(scene, DAY_VIEW, DAY_LOOK, DAY_EXPOSURE, None)
     _glare(scene, False)
+
+
+DUSK_LEVELS = ((0.045, 0.040, 0.022), (0.72, 0.72, 0.70))
+# 写真 K25 の青い雲(向き、横の軸、縦の軸、横の半分の幅、縦の半分の幅、濃さ)。接線の軸で、角度の tan
+DUSK_CLOUDS = [
+    ((0.1833, 0.9477, 0.2611), (0.983, -0.1783, -0.0428), (-0.006, -0.2646, 0.9643), 0.1453, 0.0107, 1),
+    ((0.1364, 0.9746, 0.1776), (0.9901, -0.1402, 0.0091), (-0.0337, -0.1746, 0.9841), 0.0922, 0.0227, 1),
+    ((0.3253, 0.8901, 0.3192), (0.9373, -0.3481, 0.0155), (-0.1249, -0.2941, 0.9476), 0.0582, 0.0126, 1),
+    ((0.678, 0.6319, 0.3756), (0.7257, -0.6568, -0.2049), (-0.1173, -0.4114, 0.9039), 0.1069, 0.0462, 0.6),
+    ((0.8197, 0.4947, 0.2888), (0.5229, -0.8521, -0.0243), (-0.2341, -0.1709, 0.9571), 0.1514, 0.035, 0.65),
+    ((0.8339, 0.4005, 0.3798), (0.4825, -0.8631, -0.1493), (-0.268, -0.3078, 0.9129), 0.109, 0.04, 0.5),
+    ((0.8886, 0.4398, 0.1301), (0.4493, -0.8918, -0.0542), (-0.0922, -0.1066, 0.99), 0.099, 0.0144, 0.95),
+    ((0.6936, 0.7111, 0.1151), (0.7176, -0.696, -0.0242), (-0.0629, -0.0994, 0.9931), 0.0254, 0.0089, 0.9),
+    ((0.65, 0.7542, 0.0932), (0.7496, -0.6565, 0.0845), (-0.1248, -0.0149, 0.9921), 0.0604, 0.0089, 0.7),
+    ((0.8509, 0.4818, 0.2095), (0.5013, -0.8639, -0.0492), (-0.1572, -0.1468, 0.9766), 0.0553, 0.0103, 0.6),
+    ((0.8667, 0.468, 0.1727), (0.4805, -0.8763, -0.0363), (-0.1344, -0.1144, 0.9843), 0.0387, 0.0058, 0.5),
+    ((0.0863, 0.9166, 0.3904), (0.946, -0.1983, 0.2564), (-0.3124, -0.3472, 0.8842), 0.0543, 0.0164, 0.4)]
+DUSK_WARM = [((0.4967, 0.8463, 0.1927), (0.8622, -0.5065, 0.0021), (-0.0994, -0.1651, 0.9813), 0.155, 0.0128, 0.75), ((0.1409, 0.9807, 0.1357), (0.9897, -0.1432, 0.0074), (-0.0267, -0.1332, 0.9907), 0.1136, 0.0071, 0.8)]   # 日の沈む側の、橙に光る筋
 
 
 def setup_dusk(scene, az=291.0):
@@ -231,9 +273,9 @@ def setup_dusk(scene, az=291.0):
     sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Generated"], sep.inputs[0])
     ramp = N.new("ShaderNodeValToRGB")
     E = ramp.color_ramp.elements
-    E[0].position, E[0].color = 0.0, srgb(238, 218, 224)
+    E[0].position, E[0].color = 0.0, srgb(224, 208, 224)
     E[1].position, E[1].color = 1.0, srgb(120, 170, 226)
-    for p, col in ((0.10, (240, 228, 228)), (0.18, (232, 233, 240)), (0.28, (216, 230, 243)), (0.42, (206, 225, 244)), (0.6, (178, 208, 240))):
+    for p, col in ((0.10, (238, 222, 228)), (0.15, (243, 234, 230)), (0.205, (228, 234, 243)), (0.28, (219, 233, 244)), (0.42, (204, 226, 244)), (0.55, (184, 214, 242))):
         E.new(p).color = srgb(*col)
     L.new(sep.outputs["Z"], ramp.inputs[0])
 
@@ -252,21 +294,33 @@ def setup_dusk(scene, az=291.0):
         m = N.new("ShaderNodeMix"); m.data_type = "RGBA"
         L.new(f, m.inputs["Factor"]); L.new(a, m.inputs["A"]); m.inputs["B"].default_value = srgb(*col)
         return m.outputs["Result"]
-    v = sun_vector(az, 5.5)
+    v = (0.3177, 0.9344, 0.1614)                                         # 写真でいちばん黄色い所
     dt = N.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"
     L.new(tc.outputs["Generated"], dt.inputs[0]); dt.inputs[1].default_value = tuple(v)
-    glow = mth("EXPONENT", mth("MULTIPLY", mth("SUBTRACT", dt.outputs["Value"], 1.0), 55.0))
-    c = mix(mth("MULTIPLY", glow, 0.9), ramp.outputs[0], (255, 244, 205))
-    # 青い雲: 高さ一定の面に映した、横に長いかたまり
-    zc = mth("ADD", mth("MAXIMUM", sep.outputs["Z"], 0.0), 0.10)
-    cv = N.new("ShaderNodeCombineXYZ")
-    L.new(mth("DIVIDE", sep.outputs["X"], zc), cv.inputs[0]); L.new(mth("DIVIDE", sep.outputs["Y"], zc), cv.inputs[1])
-    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 0.62; nz.inputs["Detail"].default_value = 7.0; nz.inputs["Roughness"].default_value = 0.52
-    L.new(cv.outputs[0], nz.inputs["Vector"])
-    mk = N.new("ShaderNodeMapRange"); mk.interpolation_type = "SMOOTHSTEP"
-    mk.inputs["From Min"].default_value = 0.54; mk.inputs["From Max"].default_value = 0.70; mk.inputs["To Max"].default_value = 0.85
-    L.new(nz.outputs["Fac"], mk.inputs["Value"])
-    c = mix(mk.outputs["Result"], c, (142, 178, 222))
+    glow = mth("EXPONENT", mth("MULTIPLY", mth("SUBTRACT", dt.outputs["Value"], 1.0), 95.0))
+    c = mix(mth("MULTIPLY", glow, 0.9), ramp.outputs[0], (255, 242, 196))
+    # 青い雲: 写真 K25 で読んだ向きと大きさの、横に長いかたまり。縁は雑音でちぎれさせる
+    def dot(vec):
+        n = N.new("ShaderNodeVectorMath"); n.operation = "DOT_PRODUCT"
+        L.new(tc.outputs["Generated"], n.inputs[0]); n.inputs[1].default_value = vec
+        return n.outputs["Value"]
+    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (7.0, 7.0, 34.0)
+    L.new(tc.outputs["Generated"], mp.inputs[0])
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.6; nz.inputs["Detail"].default_value = 6.0; nz.inputs["Roughness"].default_value = 0.58
+    L.new(mp.outputs[0], nz.inputs["Vector"])
+    rag = mth("MULTIPLY", mth("SUBTRACT", nz.outputs["Fac"], 0.5), 3.4)
+    for (d, r, u, wa, wb, st), tint in [(q, (255, 232, 206)) for q in DUSK_WARM] + [(q, (138, 178, 226)) for q in DUSK_CLOUDS]:
+        dd = mth("MAXIMUM", dot(d), 0.05)
+        a = mth("DIVIDE", mth("DIVIDE", dot(r), dd), wa)
+        b_ = mth("DIVIDE", mth("DIVIDE", dot(u), dd), wb)
+        e = mth("ADD", mth("ADD", mth("MULTIPLY", a, a), mth("MULTIPLY", b_, b_)), rag)
+        k = N.new("ShaderNodeMapRange"); k.interpolation_type = "SMOOTHSTEP"
+        k.inputs["From Min"].default_value = 1.5; k.inputs["From Max"].default_value = 0.1 if st > 0.8 else -0.9; k.inputs["To Max"].default_value = 0.95 * st
+        L.new(e, k.inputs["Value"])
+        c = mix(k.outputs["Result"], c, tint)
+    lv = N.new("ShaderNodeVectorMath"); lv.operation = "MULTIPLY_ADD"        # 黒と白の合わせを打ち消す(空は写真の色のまま)
+    L.new(c, lv.inputs[0]); lv.inputs[1].default_value = tuple(b - a for a, b in zip(*DUSK_LEVELS)); lv.inputs[2].default_value = DUSK_LEVELS[0]
+    c = lv.outputs[0]
     seen = N.new("ShaderNodeBackground"); L.new(c, seen.inputs["Color"]); seen.inputs["Strength"].default_value = 1.0
     fill = N.new("ShaderNodeBackground"); fill.inputs["Color"].default_value = (0.62, 0.74, 0.92, 1); fill.inputs["Strength"].default_value = 1.55
     lp = N.new("ShaderNodeLightPath")
@@ -279,11 +333,11 @@ def setup_dusk(scene, az=291.0):
     _set_night_collections(False)
     for m in bpy.data.materials:                                         # 照明はついている
         if m.name.startswith("lamp_lens"):
-            m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 30.0
+            m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 5.0
     if "mountains" in bpy.data.collections:
         bpy.data.collections["mountains"].hide_render = True
-    _look(scene, DAY_VIEW, "None", DAY_EXPOSURE, None)
-    _glare(scene, True)
+    _look(scene, "Standard", "None", DAY_EXPOSURE, None, DUSK_LEVELS)     # 携帯電話の写真の、くっきりした鮮やかな調子
+    _glare(scene, True, 2.2, 0.35)
 
 
 CLOUDY_FILL = float(os.environ.get("HZ_CFILL", 1.4))
@@ -441,7 +495,7 @@ def setup_render(scene, samples=64, res=(1600, 900)):
     scene.render.image_settings.file_format = "PNG"
 
 
-def _glare(scene, on):
+def _glare(scene, on, thr=6.0, strength=1.0):
     """夜だけ、投光器のまわりに光のにじみを足す(コンポジター)。使えなければ何もしない。"""
     try:
         if not on:
@@ -461,6 +515,13 @@ def _glare(scene, on):
                     print("[glare] 設定できない項目:", key, e)
             nt.links.new(rl.outputs["Image"], gl.inputs["Image"])
             nt.links.new(gl.outputs["Image"], out.inputs[0])
+        g = [n for n in nt.nodes if n.bl_idname == "CompositorNodeGlare"]
+        if g and not os.environ.get("HZ_GT"):
+            for key, val in (("Threshold", thr), ("Strength", strength)):
+                try:
+                    g[0].inputs[key].default_value = val
+                except Exception:
+                    pass
         scene.compositing_node_group = nt
         scene.render.use_compositing = True
     except Exception as e:
