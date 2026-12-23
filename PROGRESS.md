@@ -4,7 +4,7 @@
 
 ## 今の段階
 
-10 回目の直しの途中(2026-12-23 に区切り)。写真 17 枚のカメラをまとめて解き直し、測り直した所から作り直している。比較の画像(docs/compare/)と docs/remaining.md・docs/reference.md は 9 回目のまま。4K の静止画(out/final/)は 7 回目より前のモデル。一周の動画はまだ。
+10 回目の直しまで完了(2026-12-23)。写真 17 枚のカメラを解き直し、測り直した所から作り直して、全部の写真と並べ直した。残りの違いは docs/remaining.md。4K の静止画(out/final/)は 7 回目より前のモデル。一周の動画はまだ。
 
 ## 終わったこと
 
@@ -50,30 +50,29 @@
     - 南スタンドの裏(比較 08): 部屋の上の壁を暗い色にし、明るい帯と目地の線を足した。
     - 北西の建物: PLATEAU の白いかまぼこ屋根の棟(994ef847)を膜の屋根に、隣の棟(15fe0b30)の屋根を空中写真の青に。まわりは空中写真のとおり駐車場(白線 4 列)。建物と駐車場に木が立たないようにした。確認用のカメラ nw_buildings。
     - カメラ: 縦長の絵でも焦点距離を横幅で測るよう sensor_fit を HORIZONTAL に(fitcam と同じ)。
-  - 10 回目(2026-12-23、途中): 「このモデルでガンガン修正を回して」。写真を測り直して、合わない所を作り直す。
+  - 10 回目(2026-12-23): 「このモデルでガンガン修正を回して」。写真を測り直して、合わない所を作り直す。
     - カメラ: 17 枚を 1 つの式で解く(tools/bundle.py、tools/cams/bundle.json)。画素と座標の行き来は tools/px3d.py。
     - バックスタンドは左右対称ではなかった: 真ん中が南へ約 22 cm、長さが 0.6 % 長い(tools/bundle_frames.py)。この枠(dimensions.json の stands.west.frame)に載せると、前は 70 cm 食い違っていた手前の席と遠くの線が両方合った。
     - 作り直した所: バックスタンドの両端の壁と階段の口、前の帯(黒いガラス・笠木・犬走り)、裏と記者席、南の大階段、メイン裏の軒下と外階段、北東のスロープ、裏の運動場、冬の木、曇りの日の光。
     - 角の上の段の席: 間隔は一定ではなく、通路から折れ目まで均等に割り付け(0.44〜0.54 m)。写真 K08 の席札(259 の 23・26・27 列)の席数と一致。席の色は席数が変わらないように写している(いちばん前の列だけ 1 席増えた)。
     - 測る道具: tools/measure/(photo_zoom.sh=写真の拡大、crop_px.sh=写真の画素の枠で並べて描く、ov3.py=写真に 3D の線を重ねる、pc.py=色の比、tri3.py・ln3.py・yz.py=写真の交わり)。
-    - 10 回目の残り:
-      1. 直したあと見比べていない写真: 01・02・03・05・06・07・08・09・12・14・16・17(バックスタンドが動いたので、まわりの木と縁石が最大 0.6 m ずれているかもしれない)。
-      2. 手前の席(比較 11): 飲み物入れの輪の形(本物は底のない輪で向こうの席が見える)、席の色が青すぎる(写真は水色寄り)、2 つめの角の面が奥行きで約 8 cm ずれ。
-      3. 比較 10: 冬の芝(手前が茶色)、手すりが青すぎる、白線が濃い、右の奥の丸い木。比較 15: 出入口の壁の内側に写真にない「W9」がある、黒い旗。
-      4. 比較 04: 芝・屋根の裏・妻のガラスの色。比較 06: 日なたの道、木もれ日の影。比較 08: アスファルト、梁の側面の明るさ。
-      5. メインの屋根の上の設備(空調の並び)。
-      6. 全部見終えたら: 比較 17 枚を描き直し、docs/remaining.md・docs/reference.md・README を 10 回目に合わせる。スキルに学びを足す。
+    - 後半は、1 枚ずつ直すのをやめて、まとめて回す形にした: 17 枚を 1 回の起動で小さく描く → tools/sheet.py の一覧で見る → tools/patches.py で色の比を一度に測る → 直しを 1 つにまとめて入れる。2 周で終えた。
+    - 直した所: 席の色(赤みを 3 割減らした)、冬の芝(手前ほど暗い、1 月は白っぽい、線は薄い)、人工芝の帯、曇り空(雲の層を平面に投げる形)、晴れの空の色、写真ごとの明るさ、メインの横通路の手すり(縦の格子ではなく棒 2 本)、メインの前の壁の飲み物入れ、S1 の字の大きさ、南東の角の街灯、2018 年の旗、メイン裏の蛍光灯、屋根の上の空調のくぼみ。
 
 ## 流し方
 
 ```
-./run.sh build                                   # build/kumagaya.blend を作り直す(5 秒)
+./run.sh build                                   # build/kumagaya.blend を作り直す(約 20 秒)
 blender -b --factory-startup -P tools/make_stair_graphic.py   # 大階段の絵を描き直す
 OUT=out/check ./run.sh check broadcast,aerial day
 OUT=out/check ./run.sh check exterior_south,exterior_se,exterior_main_close,corner_se,exterior_back,west_stair,p06 day   # 外観の確認
 OUT=out/check ./run.sh check letters,screen_close,screen_left day   # 席の文字と電光掲示板
 OUT=out/check ./run.sh check monument,sw_corner,nw_buildings,aerial_east day   # 南西の記念碑、北西の建物、全体
-blender -b build/kumagaya.blend -P scripts/compare.py -- --blend   # docs/compare/
+blender -b build/kumagaya.blend -P scripts/compare.py -- --width 900 --samples 8 --dir sheet   # 17 枚を小さく(約 4 分)。--only 03,14 で一部だけ
+python3 tools/sheet.py; python3 tools/zoom_sheet.py 15:.38,.4,.14,.1                              # 一覧(out/sheet/s*.jpg)、気になる所の拡大
+/Applications/Blender.app/Contents/Resources/5.3/python/bin/python3.13 tools/patches.py           # 同じ場所の色の比を全部の写真で
+blender -b build/kumagaya.blend -P tools/pick17.py -- 12:.77,.57                                  # その場所の部品と材料の名前
+blender -b build/kumagaya.blend -P scripts/compare.py -- --width 1280 --samples 48                # 仕上げ。docs/compare/ を作り直す
 ./run.sh stills                                  # 4K 昼夜 × 5 角度
 ```
 

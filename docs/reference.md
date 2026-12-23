@@ -32,24 +32,36 @@
 | ポスト | 中心の間隔 5.75 m、高さ 13.6 m、クロスバー 3.0 m | 実測 ±0.1 m(高さ) | 写真 SS1 のカメラで 2 本とも 13.58・13.56 m |
 | 芝の範囲 | X −69.5〜71、Y −43.5〜42.4 | 実測 ±1 m | 空中写真 |
 
-### カメラを解いた写真(tools/fitcam.py、tools/cams/*.json)
+### カメラを解いた写真(tools/bundle.py、tools/cams/bundle.json)
 
-芝のライン(タッチ・ゴール・22 m・10 m・5/15 m の破線)の点と「線の上の点」、ポストの上下から、位置・向き・傾き・焦点距離を最小二乗で解いた。
+10 回目に解き直した。15 枚は 1 つの式でまとめて最小二乗で解き、芝のライン・ゴールポスト・建物の角を写真どうしで共有した。06 は同じ座標の柱・旗竿・屋根の角から、16 は外観の 03・B_03・02 と一緒に、あとから解いた。求めたのは位置・向き・傾き・焦点距離・レンズのゆがみ。前の回の、1 枚ずつ解いた値(tools/fitcam.py)は使っていない。
 
-| 写真(Wikimedia Commons) | 作者・ライセンス | カメラ位置 (X, Y, Z) | 焦点距離 | 誤差 |
-|---|---|---|---|---|
-| KumagayaRugbyStadium - ViewFromSouthStands 1(SS1) | Wakuna99、CC BY-SA 4.0 | (−88.05, 0.20, 10.80) | 24.1 mm | 3.6 画素 |
-| KumagayaRugbyStadium - ViewFromSouthStands 2(SS2) | Wakuna99、CC BY-SA 4.0 | (−90.44, 38.68, 11.23) | 25.4 mm | 1.9 画素 |
-| KumagayaRugbyStadium - ViewFromSouthEastStands 2(SE2) | Wakuna99、CC BY-SA 4.0 | (−91.03, −31.24, 10.75) | 25.6 mm | 2.6 画素 |
-| Kumagayarugby-01(p01) | Waka77、パブリックドメイン | (0.73, 71.16, 12.51) | 29.1 mm | 1.2 画素 |
-| Kumagaya Rugby Stadium 16-Aug-2025(k25) | Kenkinau、CC BY-SA 4.0 | (−44.55, −63.15, 8.18) | 31.8 mm | 28 画素(切り抜かれた写真で、写真の中心がずれている。映像装置の位置の確かめには使わない) |
-| Kumagayarugby-06(p06、バックスタンドの裏) | Waka77、パブリックドメイン | (−67.8, 106.6, 1.5) | 28 mm(Exif、Canon G9 X II の広角端) | 4 画素(4 回目に解き直した。記者席の屋根の角 2 つ(PLATEAU)と柱の根元 4 本、柱は 9.5 m おき。6.33 m おきでは 22 画素。石の柱の横の人の背丈から出る距離 35 m とも合う) |
+| 比較 | 写真(Wikimedia Commons) | 作者・ライセンス | カメラ位置 (X, Y, Z) | 焦点距離 | 誤差 |
+|---|---|---|---|---|---|
+| 01 | KumagayaRugbyStadium_-_ViewFromSouthStands_1(SS1) | Wakuna99、CC BY-SA 4.0 | (−90.54, 0.31, 10.99) | 25.6 mm | 3.7 画素 |
+| 02 | KumagayaRugbyStadium_-_ViewFromSouthStands_2(SS2) | Wakuna99、CC BY-SA 4.0 | (−90.38, 37.94, 11.08) | 25.6 mm | 2.1 画素 |
+| 03 | KumagayaRugbyStadium_-_ViewFromSouthEastStands_2(SE2) | Wakuna99、CC BY-SA 4.0 | (−90.56, −30.75, 10.78) | 25.6 mm | 2.1 画素 |
+| 04 | Kumagayarugby-01(K01) | Waka77、パブリックドメイン | (0.70, 70.10, 12.05) | 28.3 mm | 1.6 画素 |
+| 05 | Kumagaya_Rugby_Stadium_16-Aug-2025(K25) | Kenkinau、CC BY-SA 4.0 | (−42.32, −53.47, 6.57) | 29.7 mm | 2.7 画素 |
+| 06 | Kumagayarugby-06(K06) | Waka77、パブリックドメイン | (−68.06, 103.46, 0.65) | 28.6 mm | 1.2 画素 |
+| 07 | KumagayaRugbyGround-B_03(B03) | Wakuna99、CC BY-SA 4.0 | (−136.73, −139.83, 1.52) | 25.7 mm | 1.0 画素 |
+| 08 | Kumagayarugby-02(K02) | Waka77、パブリックドメイン | (−144.32, 42.39, −0.39) | 28.7 mm | 2.3 画素 |
+| 09 | Kumagayarugby-04(K04) | Waka77、パブリックドメイン | (−87.66, 38.21, 9.83) | 28.3 mm | 2.0 画素 |
+| 10 | Kumagayarugby-07(K07) | Waka77、パブリックドメイン | (−78.94, 67.69, 12.58) | 28.4 mm | 7.4 画素 |
+| 11 | Kumagayarugby-08(K08) | Waka77、パブリックドメイン | (−86.41, 62.07, 12.14) | 28.4 mm | 2.5 画素 |
+| 12 | KumagayaRugbyStadium_EastStands_-_ViewFromSouthEastStands(EE) | Wakuna99、CC BY-SA 4.0 | (−90.57, −45.76, 11.04) | 25.5 mm | 2.7 画素 |
+| 13 | Kumagayarugby-03(K03) | Waka77、パブリックドメイン | (−113.62, −82.64, 0.07) | 28.3 mm | 1.5 画素 |
+| 14 | KumagayaRugbyStadium_-_ViewFromSouthEastStands_1(SE1) | Wakuna99、CC BY-SA 4.0 | (−79.26, −57.31, 11.00) | 25.6 mm | 1.6 画素 |
+| 15 | KumagayaRugbyStadium_WestStands_-_ViewFromSouthStands(WS) | Wakuna99、CC BY-SA 4.0 | (−90.49, 37.88, 11.04) | 25.7 mm | 1.5 画素 |
+| 16 | KumagayaRugbyStadium_Facade_01(F1) | Wakuna99、CC BY-SA 4.0 | (−63.83, −90.98, 1.03) | 25.7 mm | 2.5 画素 |
+| 17 | KumagayaRugbyStadium_SouthStands_-_ViewFromSouthEastStands(SSs) | Wakuna99、CC BY-SA 4.0 | (−90.82, −45.76, 11.00) | 25.8 mm | 2.5 画素 |
 
 ### スタンド
 
 | 項目 | 値 | 印 | 測り方 |
 |---|---|---|---|
 | 前の壁 | 西 Y 42.8、東 Y −44.0、北 X 71.5、南 X −69.5 | 実測 ±0.7 m | 空中写真。公式の「メイン 9 m・バック 8 m」とも合う |
+| バックスタンドの枠 | 左右対称の形を X → −0.22 + 1.0064·X と動かした枠に載せる(真ん中が南へ 22 cm、長さが 0.6 % 長い。dimensions.json の stands.west.frame) | 実測 ±0.03 m | 10 回目。写真をまとめて解くときに、枠のずれも一緒に解いた(tools/bundle_frames.py) |
 | バックスタンドの平面 | 前は X −68〜72、両端は外へ開いて Y 65 で X −93・95.5、最上段の後ろは Y 74.5、裏の外形は Y 78(X ±72)〜84(中央)の弧 | 実測 ±1.5 m | 空中写真(先端は倒れを補正) |
 | バックスタンドの断面 | 前の壁 1.6 m、下段 21 段(蹴上げ 0.30)、横通路 Z 8.0(Y 61.5)、上段 20 段(0.45)、最上段 Z 17.3。後ろの端は帯の内側の弧で切れ、上の段ほど短い(X ±41 より外は 20 段に届かない) | 横通路の高さは実測 ±0.5 m、上段の段数は空中写真(席の縞が帯の内側 Y 約 81.6 まで続く)と比較 01・06 の上端から ±2 段 | 写真 SE2 を解いたカメラで横通路と出入口の箱。p01 のカメラ(Y 71、目の高さ 12.5)とも合う。段数は 10,000 席から逆算 |
 | 出入口 | W1(北)〜W10(南)、X = 88.5 から 19 m おき。縦通路は 6.33 m おき(X −85.67〜91.67)で、出入口の箱は通路と通路の間(ブロックの真ん中) | 実測 ±1 m | 空中写真の箱と、2025-08-16 の写真の W1〜W7 の札。写真を原寸で拡大して、箱の左右の通路までが 3〜4 m ずつ |

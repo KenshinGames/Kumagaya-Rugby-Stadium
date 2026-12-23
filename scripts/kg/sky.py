@@ -140,6 +140,7 @@ FILL = float(os.environ.get("HZ_FILL", 0.9))
 # (z は視線の上向きの成分、g は太陽との角度の cos。写真ごとの空の明るさ SKY_GAIN も一緒に解いた。残り 5〜19 %)
 CLEAR = ((-1.1644, -0.8557, -0.4686), (-5.4768, -0.8618, 1.1999), (3.6263, -1.1896, -2.9788), (0.1473, 0.3697, 0.2487), (0.3502, 0.7046, 0.6554),
          (-0.5077, -1.1158, -1.0526), (1.3038, 1.3067, 0.7034))
+FILL_C = (1.0, 1.0, 1.0)                               # 日かげの光の色の倍率。写真ごと(compare.py が入れる)
 SKY_GAIN = 1.0                                       # 写真ごとの空の明るさ(compare.py が入れる)
 
 
@@ -179,7 +180,7 @@ def _clear_sky(nt, sun):
     out = N.new("ShaderNodeCombineColor")
     col = []
     for c in range(3):
-        t = CLEAR[0][c] + math.log(SKY_GAIN)
+        t = CLEAR[0][c] + math.log(SKY_GAIN[c] if isinstance(SKY_GAIN, tuple) else SKY_GAIN)
         for k in range(1, 7):
             t = mth("ADD", mth("MULTIPLY", terms[k], CLEAR[k][c]), t)
         col.append(mth("EXPONENT", t))
@@ -216,8 +217,8 @@ def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     sep = N.new("ShaderNodeSeparateXYZ")
     L.new(tc.outputs["Generated"], sep.inputs[0])
     mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
-    mx.inputs["A"].default_value = (*(a * b for a, b in zip((0.33, 0.475, 0.66), WB)), 1)                   # 写真 K01・K04・K08 の日なたと日かげの比から逆算(日かげは青く、日なたの 1/5〜1/8)
-    mx.inputs["B"].default_value = (*(a * b for a, b in zip((0.225, 0.355, 0.565), WB)), 1)
+    mx.inputs["A"].default_value = (*(a * b for a, b in zip((0.33, 0.475, 0.66), (p * q for p, q in zip(WB, FILL_C)))), 1)                   # 写真 K01・K04・K08 の日なたと日かげの比から逆算(日かげは青く、日なたの 1/5〜1/8)
+    mx.inputs["B"].default_value = (*(a * b for a, b in zip((0.225, 0.355, 0.565), (p * q for p, q in zip(WB, FILL_C)))), 1)
     L.new(sep.outputs["Z"], mx.inputs["Factor"])
     fill = N.new("ShaderNodeBackground")
     fill.inputs["Strength"].default_value = FILL
@@ -253,22 +254,36 @@ def setup_cloudy(scene, az, el):
     for p, col in ((0.10, (174, 181, 190)), (0.22, (190, 192, 197)), (0.4, (190, 192, 199))):
         e = E.new(p); e.color = srgb(*col)
     L.new(sep.outputs["Z"], ramp.inputs[0])
-    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.2, 1.2, 9.0)
-    L.new(tc.outputs["Generated"], mp.inputs[0])
+    # 雲の底は平らな層なので、向きを高さで割って平面に投げる(地平に近いほど横に縮む)。暗い所は青灰、明るい所はわずかに暖かい白(写真 SS1・SE1・SSs)
+    up = N.new("ShaderNodeMath"); up.operation = "ADD"; up.use_clamp = False
+    mxz = N.new("ShaderNodeMath"); mxz.operation = "MAXIMUM"; L.new(sep.outputs["Z"], mxz.inputs[0]); mxz.inputs[1].default_value = 0.0
+    L.new(mxz.outputs[0], up.inputs[0]); up.inputs[1].default_value = 0.16
+    dv = N.new("ShaderNodeVectorMath"); dv.operation = "DIVIDE"; L.new(tc.outputs["Generated"], dv.inputs[0]); L.new(up.outputs[0], dv.inputs[1])
+    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.8, 0.8, 0.0)
+    L.new(dv.outputs[0], mp.inputs[0])
+    nb = N.new("ShaderNodeTexNoise"); nb.inputs["Scale"].default_value = 0.9; nb.inputs["Detail"].default_value = 4.0; nb.inputs["Roughness"].default_value = 0.45
+    ofs = N.new("ShaderNodeVectorMath"); ofs.operation = "ADD"; ofs.inputs[1].default_value = (7.3, 2.1, 4.0)
+    L.new(mp.outputs[0], ofs.inputs[0]); L.new(ofs.outputs[0], nb.inputs["Vector"])
+    pr = N.new("ShaderNodeMapRange"); pr.interpolation_type = "SMOOTHSTEP"; pr.inputs["From Min"].default_value = 0.36; pr.inputs["From Max"].default_value = 0.64
+    L.new(nb.outputs["Fac"], pr.inputs["Value"])
+    tint = N.new("ShaderNodeMix"); tint.data_type = "RGBA"; tint.inputs["A"].default_value = (0.86, 0.90, 0.97, 1); tint.inputs["B"].default_value = (1.05, 1.0, 1.01, 1)
+    L.new(pr.outputs["Result"], tint.inputs["Factor"])
+    skc = N.new("ShaderNodeMix"); skc.data_type = "RGBA"; skc.blend_type = "MULTIPLY"; skc.inputs["Factor"].default_value = 1.0
+    L.new(ramp.outputs[0], skc.inputs["A"]); L.new(tint.outputs["Result"], skc.inputs["B"])
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.6; nz.inputs["Detail"].default_value = 5.0
     L.new(mp.outputs[0], nz.inputs["Vector"])
     mr = N.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value = 1.36 * SKY_GAIN; mr.inputs["To Max"].default_value = 1.60 * SKY_GAIN
     mr.inputs["From Min"].default_value = 0.3; mr.inputs["From Max"].default_value = 0.7
     L.new(nz.outputs["Fac"], mr.inputs["Value"])
     seen = N.new("ShaderNodeBackground")
-    L.new(ramp.outputs[0], seen.inputs["Color"]); L.new(mr.outputs["Result"], seen.inputs["Strength"])
+    L.new(skc.outputs["Result"], seen.inputs["Color"]); L.new(mr.outputs["Result"], seen.inputs["Strength"])
     fill = N.new("ShaderNodeBackground")
     # 曇り空の明るさは天頂で高く地平で低い(CIE の曇天に近い分布)。水平な面の明るさは一様な空と同じで、鉛直な壁は 0.76 倍になる。
     # 色は写真(白が中性)に合わせて、空の見た目より暖かくする
     fill.inputs["Color"].default_value = (0.73, 0.72, 0.705, 1)
     g1 = N.new("ShaderNodeMath"); g1.operation = "MAXIMUM"; L.new(sep.outputs["Z"], g1.inputs[0]); g1.inputs[1].default_value = 0.0
     g2 = N.new("ShaderNodeMath"); g2.operation = "MULTIPLY_ADD"; L.new(g1.outputs[0], g2.inputs[0])
-    g2.inputs[1].default_value = 0.89 * CLOUDY_FILL; g2.inputs[2].default_value = 0.32 * CLOUDY_FILL
+    g2.inputs[1].default_value = 0.47 * CLOUDY_FILL * GROUND; g2.inputs[2].default_value = 0.60 * CLOUDY_FILL * GROUND     # 水平な面は前と同じ、鉛直な壁は 1.15 倍(写真 EE・WS の壁)
     L.new(g2.outputs[0], fill.inputs["Strength"])
     lp = N.new("ShaderNodeLightPath")
     a = N.new("ShaderNodeMath"); a.operation = "MAXIMUM"
@@ -280,7 +295,7 @@ def setup_cloudy(scene, az, el):
     out = N.new("ShaderNodeOutputWorld"); L.new(ms.outputs[0], out.inputs[0])
     _sun(sun_vector(az, max(el, 25.0)))
     ob = bpy.data.objects["day_sun"]
-    ob.data.energy = 1.0                                                 # 雲ごしの広い日の光。南向きの壁は写真で 1.5 倍明るい(写真 WS の端の壁と床の比)
+    ob.data.energy = GROUND                                              # 雲ごしの広い日の光。南向きの壁は写真で 1.5 倍明るい(写真 WS の端の壁と床の比)
     ob.data.angle = math.radians(70)
     ob.data.color = (1, 1, 1)
     _damp(True)
@@ -399,15 +414,18 @@ def setup_dusk(scene, az=291.0):
     _glare(scene, True, 2.2, 0.35)
 
 
+GROUND = 1.0                                         # 曇りの日の、空に対する地上の明るさ。写真ごと(compare.py が入れる)
 CLOUDY_FILL = float(os.environ.get("HZ_CFILL", 1.26))
 
 
-def set_season(winter):
+def set_season(winter, turf=(1.0, 1.0, 1.0)):
     """芝と落葉樹を冬の枯れた色(True)か、緑(False)にする。0〜1 の途中も可(写真 K07 は枯れ始めの黄緑)。"""
     for m in bpy.data.materials:
         for n in (m.node_tree.nodes if m.use_nodes else []):
             if n.type == "VALUE" and n.label == "winter":
                 n.outputs[0].default_value = float(winter)
+            elif n.type == "RGB" and n.label == "turf_gain":
+                n.outputs[0].default_value = (*turf, 1.0)
     for ob in bpy.data.objects:                                      # 冬だけ・夏だけの物(葉のない木と落ち葉、葉のある木)
         if ob.name.startswith("winter_"):
             ob.hide_render = float(winter) < 0.5

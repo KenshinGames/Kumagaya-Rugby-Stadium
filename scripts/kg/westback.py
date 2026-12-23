@@ -1070,24 +1070,26 @@ def _poles(c, s):
     if s > 0:
         return
     # 風のない日にたれた旗(3 枚。柄は架空: 写真の旗はチームの旗なので色だけ似せた)
-    fb = MB()
-    for (x, cols_) in k["flags"]:
-        y, z = at(x)
-        y = _inner_y(x) - 0.16
-        zt = z + k["pole_h"] - 0.15
-        rng = random.Random(int(abs(x) * 10))
-        nz, nu = 12, 10
-        ph = rng.uniform(0, 6)
-        G = []
-        for i in range(nz + 1):
-            v = i / nz
-            w = 0.16 + 0.38 * math.sin(math.pi * min(1.0, v * 0.75 + 0.12))
-            G.append([(x - w * u / nu, y + 0.09 * math.sin(u * 1.5 + ph + v * 2.2) * (0.4 + u / nu), zt - 2.3 * v - 0.55 * (u / nu) * (1 - v * 0.4)) for u in range(nu + 1)])
-        for i in range(nz):
-            m = M.get(cols_[min(len(cols_) - 1, int(i / nz * len(cols_)))])
-            for u in range(nu):
-                fb.face((G[i][u], G[i + 1][u], G[i + 1][u + 1], G[i][u + 1]), m)
-    merge_by_distance(fb.build("west_flags", c, smooth=True))
+    for nm, flags in (("west_flags", k["flags"]), ("west_flags_2018", k["flags_2018"])):   # 2018 年の写真(曇りの日)は白っぽい別の旗。ふだんは隠し、compare.py が入れ替える
+        fb = MB()
+        for (x, cols_) in flags:
+            y, z = at(x)
+            y = _inner_y(x) - 0.16
+            zt = z + k["pole_h"] - 0.15
+            rng = random.Random(int(abs(x) * 10))
+            nz, nu = 12, 10
+            ph = rng.uniform(0, 6)
+            G = []
+            for i in range(nz + 1):
+                v = i / nz
+                w = 0.16 + 0.38 * math.sin(math.pi * min(1.0, v * 0.75 + 0.12))
+                G.append([(x - w * u / nu, y + 0.09 * math.sin(u * 1.5 + ph + v * 2.2) * (0.4 + u / nu), zt - 2.3 * v - 0.55 * (u / nu) * (1 - v * 0.4)) for u in range(nu + 1)])
+            for i in range(nz):
+                m = M.get(cols_[min(len(cols_) - 1, int(i / nz * len(cols_)))])
+                for u in range(nu):
+                    fb.face((G[i][u], G[i + 1][u], G[i + 1][u + 1], G[i][u + 1]), m)
+        merge_by_distance(fb.build(nm, c, smooth=True))
+    bpy.data.objects["west_flags_2018"].hide_render = True
 
 
 # ---- 石の柱 ------------------------------------------------------------

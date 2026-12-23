@@ -11,7 +11,7 @@ import math
 from mathutils import Vector
 
 from . import config, layout, materials as M
-from .details import rail_u, tube_rail
+from .details import _cups, rail_u, tube_rail
 from .stands import _wall
 from .util import MB, coll, text_obj
 
@@ -215,7 +215,7 @@ def _end(name, c):
     nw = (layout.xf(name).to_3x3() @ Vector((sw * (xb - xa) * m, -(yb - ya) * m, 0))).normalized()
     at = lambda x, z, o=0.006: Vector((sw * (ya + (yb - ya) * (x - xa) / (xb - xa)) + sw * (xb - xa) * m * o, x - w0 - (yb - ya) * m * o, z))
     x, z, h = E["s1"]
-    text_obj("end_no_" + name, "S1" if name == "south" else "N6", h, M.get("text_gate"), c, layout.xf(name) @ at(x, z), nw, wide=1.18)
+    text_obj("end_no_" + name, "S1" if name == "south" else "N6", h, M.get("text_gate"), c, layout.xf(name) @ at(x, z), nw, wide=1.09)
     for x in E["joints"]:
         zz = za + (zb_ - za) * (x - xa) / (xb - xa)
         mb.face([at(x - 0.009, 0.9), at(x + 0.009, 0.9), at(x + 0.009, zz), at(x - 0.009, zz)], jd)
@@ -285,6 +285,7 @@ def _east(c):
         mb.sweep_u(prof[::-1], p, q, beam)
         mb.face(((p, -0.02, zt0 - 0.045), (q, -0.02, zt0 - 0.045), (q, 0.3, zt0 + 0.008), (p, 0.3, zt0 + 0.008)), cop)
         tube_rail(mb, [(p + 0.1, 0.24, zt0), (q - 0.1, 0.24, zt0)], 0.30, post=2.4, r=0.018)
+        _cups(mb, p + 0.3, q - 0.3, 0.28, 1.64)                          # 1 列目の席の前の、飲み物入れの輪(写真 SE1・EE)
         u = math.ceil(p / 4.8) * 4.8
         while u < q:                                                     # 梁の縦の目地(4.8 m おき)
             mb.face(((u - 0.01, -0.004, zb), (u + 0.01, -0.004, zb), (u + 0.01, -0.004, zt0 - 0.05), (u - 0.01, -0.004, zt0 - 0.05)), j)

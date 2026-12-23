@@ -357,7 +357,7 @@ def _grass():
         return n_.outputs[0]
     jan = N.new("ShaderNodeMix"); jan.data_type = "RGBA"; jan.blend_type = "MULTIPLY"; jan.clamp_result = False
     L.new(mth("SUBTRACT", sv.outputs[0], 1.0), jan.inputs["Factor"])
-    L.new(sel.outputs["Result"], jan.inputs["A"]); jan.inputs["B"].default_value = (1.05, 0.98, 1.16, 1)
+    L.new(sel.outputs["Result"], jan.inputs["A"]); jan.inputs["B"].default_value = (1.0, 1.05, 1.52, 1)
     # 斜めから見ると葉の先が光り、上から見ると葉の間の影が見える(写真 SS2・K04: 手前ほど暗い)
     dt = N.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"
     L.new(geo.outputs["Incoming"], dt.inputs[0]); dt.inputs[1].default_value = (0, 0, 1)
@@ -365,10 +365,17 @@ def _grass():
     sh = N.new("ShaderNodeMix"); sh.data_type = "RGBA"
     L.new(mth("MULTIPLY", mth("MULTIPLY", mth("POWER", mth("SUBTRACT", 1.0, dt.outputs["Value"]), 6.0), 0.42), mth("MAXIMUM", mth("SUBTRACT", 1.0, sv.outputs[0]), 0.0)), sh.inputs["Factor"])
     L.new(jan.outputs["Result"], sh.inputs["A"]); sh.inputs["B"].default_value = (0.26, 0.52, 0.15, 1)
-    q = mth("MULTIPLY", mth("SUBTRACT", mth("MINIMUM", dt.outputs["Value"], 0.45), 0.13), -1.05)
+    # 冬は葉が寝ずに隙間が見えるぶん、角度の差が夏より大きい(写真 SS2・SE1・K01・K04 の手前と奥の比)
+    wn = mth("MINIMUM", sv.outputs[0], 1.0)
+    q = mth("MULTIPLY", mth("SUBTRACT", mth("MINIMUM", dt.outputs["Value"], 0.45), mth("ADD", mth("MULTIPLY", wn, 0.07), 0.13)), mth("SUBTRACT", -1.05, mth("MULTIPLY", wn, 1.45)))
+    # 1 月の低い日では、刈り込みの帯がかすかに見える(写真 K01)
+    q = mth("ADD", q, mth("MULTIPLY", mth("SUBTRACT", s_cross, 0.5), mth("MULTIPLY", mth("MAXIMUM", mth("SUBTRACT", sv.outputs[0], 1.0), 0.0), 0.11)))
     vm = N.new("ShaderNodeVectorMath"); vm.operation = "SCALE"
     L.new(sh.outputs["Result"], vm.inputs[0]); L.new(mth("EXPONENT", q, 0.0), vm.inputs["Scale"])
-    L.new(vm.outputs[0], b.inputs["Base Color"])
+    tg = N.new("ShaderNodeRGB"); tg.label = "turf_gain"; tg.outputs[0].default_value = (1, 1, 1, 1)     # 写真ごとの芝の色の差(sky.set_season)
+    tm = N.new("ShaderNodeVectorMath"); tm.operation = "MULTIPLY"
+    L.new(vm.outputs[0], tm.inputs[0]); L.new(tg.outputs[0], tm.inputs[1])
+    L.new(tm.outputs[0], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = 0.9
     b.inputs["Specular IOR Level"].default_value = 0.04
     bump = N.new("ShaderNodeBump")
@@ -394,7 +401,7 @@ def _grass():
     return m
 
 
-BLADE = 0.4                                          # 芝の葉の立ち具合(上の、面の傾きの強さ)
+BLADE = 0.75                                          # 芝の葉の立ち具合(上の、面の傾きの強さ)
 
 
 def _winter_grass(N, L, geo, sep, fine):
@@ -454,7 +461,7 @@ def _line_paint():
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 9.0; nz.inputs["Detail"].default_value = 4.0
     L.new(geo.outputs["Position"], nz.inputs["Vector"])
     f = N.new("ShaderNodeMath"); f.operation = "MULTIPLY_ADD"; f.use_clamp = True
-    L.new(sv.outputs[0], f.inputs[0]); f.inputs[1].default_value = 0.12         # 冬は半分ほど薄れている(写真 SS2・SE2・K08)
+    L.new(sv.outputs[0], f.inputs[0]); f.inputs[1].default_value = 0.26         # 冬は半分ほど薄れている(写真 SS2・SE2・K08)
     g = N.new("ShaderNodeMath"); g.operation = "MULTIPLY"; g.inputs[1].default_value = 0.36
     L.new(nz.outputs["Fac"], g.inputs[0]); L.new(g.outputs[0], f.inputs[2])
     c = N.new("ShaderNodeMix"); c.data_type = "RGBA"                      # 下の芝の色(季節で変わる)
@@ -571,7 +578,7 @@ def _concrete(name, color, rough=0.85, bump=0.15, patch=0.14, streak=0.16):
 def _seat(name, color):
     """座席。1 脚ごとに色を少し変える(日焼けと取り替えの差。Object Info の Random は点に並べた 1 脚ごとに変わる)。"""
     def build():
-        m = _principled(name, color, rough=0.5, spec=0.35)
+        m = _principled(name, color, rough=0.5, spec=0.25)
         nt = m.node_tree
         N, L = nt.nodes, nt.links
         b = N.get("Principled BSDF")
@@ -791,7 +798,7 @@ _builders = {
     "paving_brick": _brick_paving,
     "paving_brick_plain": _noisy("paving_brick", srgb(140, 92, 76), 0.9, scale=0.6, amount=0.12, bump=0.15),
     "paving_grey": _noisy("paving_grey", srgb(170, 168, 162), 0.9, scale=0.6, amount=0.10, bump=0.15),
-    "apron": _noisy("apron", srgb(22, 52, 21), 0.9, scale=2.0, amount=0.10, bump=0.3),
+    "apron": _noisy("apron", srgb(18, 55, 12), 0.9, scale=2.0, amount=0.10, bump=0.3),
     "lawn": _noisy("lawn", srgb(74, 110, 52), 0.95, scale=0.3, amount=0.25, bump=0.3),
     "dirt": _noisy("dirt", srgb(170, 150, 118), 0.95, scale=0.3, amount=0.15),
 }
@@ -910,9 +917,9 @@ define("train_body", color=srgb(220, 222, 224), rough=0.4)
 # ---- 熊谷 ----
 # 座席は 紺・青・水色・白 の 4 色(コトブキの事例)。写真 SE2・SS2 の日なたの青は sRGB で約 (60,120,180)
 _builders.update({
-    "kseat_navy": _seat("kseat_navy", srgb(53, 78, 127)),
-    "kseat_blue": _seat("kseat_blue", srgb(70, 103, 155)),
-    "kseat_sky": _seat("kseat_sky", srgb(93, 139, 182)),
+    "kseat_navy": _seat("kseat_navy", srgb(44, 75, 129)),
+    "kseat_blue": _seat("kseat_blue", srgb(58, 99, 158)),
+    "kseat_sky": _seat("kseat_sky", srgb(78, 134, 185)),
     "kseat_white": _seat("kseat_white", srgb(208, 207, 206)),
 })
 # 10 回目に足した素材(写真の日なた・日かげの色から)
@@ -1016,7 +1023,7 @@ define("riser_blue", color=srgb(40, 110, 190), rough=0.6)
 _builders.update({
     "asphalt": lambda: _noisy("asphalt", srgb(90, 87, 83), 0.95, scale=0.9, amount=0.12)(),             # 南と東の広場の黒いアスファルト(写真 K02 は 78、K03 は 101 が合う。間を取る)
     "bed_dry": lambda: _noisy("bed_dry", srgb(96, 84, 68), 0.95, scale=40.0, amount=0.8, bump=1.0)(),   # 11 月の枯れた植え込み(記念碑の写真)
-    "flowers_red": lambda: _noisy("flowers_red", srgb(58, 14, 18), 0.9, scale=22.0, amount=0.6, bump=1.0)(),   # 写真 02 の日なたで (112, 37, 40)
+    "flowers_red": lambda: _noisy("flowers_red", srgb(76, 27, 30), 0.9, scale=22.0, amount=0.6, bump=1.0)(),   # 写真 02 の日なたで (112, 37, 40)
     "shrub_red": lambda: _noisy("shrub_red", srgb(64, 22, 19), 0.95, scale=16.0, amount=0.55, bump=1.0)(),   # バックスタンドの裏の赤い葉の植え込み(写真 06、冬の暗い赤)   # 植え込みの赤い花(写真 02・03)
     "band_white": lambda: _concrete("band_white", srgb(206, 208, 206), rough=0.7, bump=0.05, patch=0.06, streak=0.05)(),  # 北南の上の縁の帯
 })
@@ -1232,6 +1239,9 @@ define("stair_line", color=srgb(112, 100, 92), rough=0.9)
 define("flag_green", color=srgb(18, 104, 62), rough=0.8)
 define("flag_white", color=srgb(226, 226, 222), rough=0.8)
 define("flag_orange", color=srgb(222, 104, 40), rough=0.8)
+# 2018 年の旗: 薄い布で、空の光が透ける(写真 WS の拡大)
+for _n, _c in (("white", (226, 226, 230)), ("pink", (226, 176, 196)), ("lilac", (196, 200, 226)), ("orange", (230, 140, 96)), ("black", (70, 72, 80))):
+    _builders["flag18_" + _n] = lambda n=_n, c=_c: emissive("flag18_" + n, srgb(*c), 0.55, 0.0, base=srgb(*c))
 define("flag_black", color=srgb(26, 27, 32), rough=0.8)
 _builders["stair_stone"] = lambda: _noisy("stair_stone", srgb(152, 145, 138), 0.85, scale=1.6, amount=0.12)()
 _builders["gravel"] = lambda: _noisy("gravel", srgb(184, 170, 154), 0.95, scale=14.0, amount=0.25, bump=0.4)()
@@ -1341,7 +1351,7 @@ def _paver(name, a, b_, mortar, size=(0.2, 0.1)):
 
 _builders["bg_turf"] = _grass_ground("bg_turf", srgb(84, 106, 56), (srgb(164, 131, 72), srgb(154, 123, 70), srgb(141, 108, 59)), 0.11)
 _builders["lawn"] = _season_noisy("lawn", srgb(74, 110, 52), srgb(112, 104, 62), srgb(98, 104, 56), scale=0.3, amount=0.25, spot_scale=0.15)
-_builders["bg_lawn"] = _grass_ground("bg_lawn", srgb(74, 110, 52), (srgb(57, 68, 23), srgb(72, 66, 31), srgb(91, 71, 45)), 0.55, at=(0.44, 0.64), near=0.72, span=(0.35, 0.10), fine=0.38)
+_builders["bg_lawn"] = _grass_ground("bg_lawn", srgb(74, 110, 52), (srgb(47, 63, 16), srgb(62, 61, 22), srgb(82, 65, 34)), 0.55, at=(0.44, 0.64), near=0.72, span=(0.35, 0.10), fine=0.38)
 _builders["bg_lawn_dry"] = _grass_ground("bg_lawn_dry", srgb(78, 108, 54), (srgb(96, 85, 55), srgb(88, 77, 53), srgb(77, 72, 47)), 0.2, near=0.8)
 _builders["bg_brick"] = _paver("bg_brick", srgb(118, 84, 78), srgb(108, 78, 74), srgb(84, 66, 62))
 _builders["bg_slab"] = _noisy("bg_slab", srgb(76, 75, 65), 0.95, scale=1.6, amount=0.25, bump=0.4)

@@ -59,7 +59,7 @@ def _roof(c, b):
     j = M.get("joint_dark")
     mb = MB()
     # 上の面と、前の縁(上が前へ出た斜めの面)
-    mb.face(((x, yf, zf), (-x, yf, zf), (-x, yb, zb), (x, yb, zb))[::-1], sheet)
+    _top(mb, b, x, yf, zf, yb, zb, sheet)
     ys, zs = R["soffit"]
     yl = yf - 0.22                                                      # 前の縁の下の角
     zl = zs - 0.28
@@ -77,9 +77,11 @@ def _roof(c, b):
         xx = -x + 2 * x * i / n
         mb.face(((xx - 0.01, ys, zs - 0.004), (xx - 0.01, yp, zsoffit(b, yp) - 0.004), (xx + 0.01, yp, zsoffit(b, yp) - 0.004), (xx + 0.01, ys, zs - 0.004)), j)
     # その後ろは黒い鋼の裏(波板と母屋)
-    mb.face(((-x, yp, zsoffit(b, yp) - 0.05), (-x, yb, zsoffit(b, yb) - 0.05), (x, yb, zsoffit(b, yb) - 0.05), (x, yp, zsoffit(b, yp) - 0.05)), steel)
+    pit = R["pit"]                                                      # 空調のくぼみの所は、くぼみの底が下の面になる
+    for (xa, xb, ya, y_) in ((-x, x, yp, pit["y"][0]), (-x, pit["x"][0], pit["y"][0], yb), (pit["x"][1], x, pit["y"][0], yb), (pit["x"][0], pit["x"][1], pit["y"][1], yb)):
+        mb.face(((xa, ya, zsoffit(b, ya) - 0.05), (xa, y_, zsoffit(b, y_) - 0.05), (xb, y_, zsoffit(b, y_) - 0.05), (xb, ya, zsoffit(b, ya) - 0.05)), steel)
     y = yp - 1.2
-    while y > -74.0:
+    while y > pit["y"][0]:
         z = zsoffit(b, y)
         mb.box(-x + 0.8, x - 0.8, y - 0.06, y + 0.06, z - 0.22, z - 0.05, blk)
         y -= 1.6
@@ -110,6 +112,36 @@ def _roof(c, b):
     for k in range(65):
         stud(-x + 0.12 + (2 * x - 0.24) * k / 64, yb + 0.15, zb + 0.01)
     mb.build("main_roof", c)
+
+
+def _top(mb, b, x, yf, zf, yb, zb, sheet):
+    """屋根の板の上の面。後ろ寄りに、空調の室外機と配管が並ぶ細長いくぼみがある(国土地理院の空中写真。位置は屋根の倒れを直して ±0.5 m、深さと機器の高さは推定)。"""
+    K = b["roof"]["pit"]
+    z = lambda y, o=0.0: zf + (zb - zf) * (y - yf) / (yb - yf) + o
+    q = lambda xa, xb, ya, y_, m, o=0.0: mb.face(((xa, y_, z(y_, o)), (xb, y_, z(y_, o)), (xb, ya, z(ya, o)), (xa, ya, z(ya, o))), m)
+    (px0, px1), (py0, py1), dep = K["x"], K["y"], K["depth"]                       # py0 が前(+Y の側)
+    q(-x, x, yf, py0, sheet)
+    q(-x, x, py1, yb, sheet)
+    q(-x, px0, py0, py1, sheet)
+    q(px1, x, py0, py1, sheet)
+    wall, floor, unit, dark, pipe = M.get("wall_grey"), M.get("concrete"), M.get("lamp_grey"), M.get("recess_dark"), M.get("grey_steel")
+    zfl = z(py1) - dep
+    mb.face(((px0, py1, zfl), (px1, py1, zfl), (px1, py0, zfl), (px0, py0, zfl)), floor)
+    for (p, r) in (((px0, py0), (px1, py0)), ((px1, py0), (px1, py1)), ((px1, py1), (px0, py1)), ((px0, py1), (px0, py0))):
+        mb.face(((p[0], p[1], zfl), (r[0], r[1], zfl), (r[0], r[1], z(r[1])), (p[0], p[1], z(p[1]))), wall)
+    mb.box(px0, px1, K["mid"] - 0.08, K["mid"] + 0.08, zfl, z(K["mid"]) - 0.25, wall)             # 前後の列を分ける低い壁
+    def ac(cx, cy, w, d, h):
+        mb.box(cx - w / 2, cx + w / 2, cy - d / 2, cy + d / 2, zfl + 0.12, zfl + h, unit)
+        for sg in (-1, 1):                                                                         # 上の吹き出し口 2 つ
+            mb.cyl((cx + sg * w / 4, cy, zfl + h), (cx + sg * w / 4, cy, zfl + h + 0.02), min(w / 4, d / 2) - 0.08, dark, n=14, caps=True)
+    for (cy, d, runs) in K["rows"]:
+        for (a, e, step) in runs:
+            u = a + step / 2
+            while u < e:
+                ac(u, cy, step * 0.62, d, dep - 0.35)
+                mb.cyl((u + step * 0.36, cy - d / 2, zfl + 0.5), (u + step * 0.36, cy + d / 2 + 0.3, zfl + 0.5), 0.07, pipe, n=8)
+                u += step
+        mb.cyl((runs[0][0], cy + d / 2 + 0.25, zfl + 0.45), (runs[-1][1], cy + d / 2 + 0.25, zfl + 0.45), 0.08, pipe, n=8)
 
 
 def _catwalk(c, b):

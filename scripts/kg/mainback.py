@@ -154,9 +154,9 @@ def _room(mb, x0, x1, y0, y1, z0, z1, wall, ceil, floor, lights=None):
         n = max(1, int((x1 - x0) / 2.4))
         for i in range(n):
             x = x0 + (x1 - x0) * (i + 0.5) / n
-            for k, y in enumerate((y0 + 1.0, y0 + 2.3, y0 + 3.6)):
+            for k, y in enumerate((y0 + 1.3, y0 + 3.3)):
                 xx = x + (0.6 if k % 2 else 0.0)
-                mb.box(xx - 0.75, xx + 0.75, y - 0.014, y + 0.014, z1 - 0.20, z1 - 0.175, lights)
+                mb.box(xx - 0.75, xx + 0.75, y - 0.012, y + 0.012, z1 - 0.20, z1 - 0.182, lights)
 
 
 def _wall(c, b, K):
@@ -251,7 +251,7 @@ def _wall(c, b, K):
         mb.box(x - 0.04, x + 0.04, ym + 0.4, ym + 0.5, zg, 1.9, M.get("frame_dark"))
     mb.box(x0, x1, ym + 0.42, ym + 0.46, zg + 0.1, 1.7, M.get("glass_dark"))
     mb.box(x0, x1, ym, ym + 0.4, L["dark_top"], L["sill_mid"], conc)
-    _room(mb, x0, x1, ym + 0.4, -65.5, L["floor2"], L["head_mid"] + 0.12, M.get("room_wall"), M.get("room_ceiling"), M.get("concrete_floor"), M.emissive("room_lamp", (1.0, 0.95, 0.85, 1.0), 0.5, 9.0, base=(0.8, 0.8, 0.78, 1.0)))
+    _room(mb, x0, x1, ym + 0.4, -65.5, L["floor2"], L["head_mid"] + 0.12, M.get("room_wall"), M.get("room_ceiling"), M.get("concrete_floor"), M.emissive("room_lamp", (1.0, 0.95, 0.85, 1.0), 0.33, 9.0, base=(0.8, 0.8, 0.78, 1.0)))
     mb.box(x0, x1, ym, ym + 0.4, L["head_mid"], L["glass0"], conc)
     k = -12
     while -24.5 + 2.4 * k < x1:                                         # 板の継ぎ目(写真 Facade_01 で X −24.6・−22.1)

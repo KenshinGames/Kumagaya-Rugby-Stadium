@@ -56,20 +56,6 @@ def _loop_rail(mb, u0, u1, d, z, h, mat, step=0.845, r1=0.024):
         mb.cyl((u, d, z), (u, d, z + 0.008), 0.05, mat, n=12, caps=True)
 
 
-def _baluster_rail(mb, u0, u1, d, z, h, mat):
-    """縦の細い格子の手すり(メインの横通路の前。写真 EE・K04)。"""
-    if u1 - u0 < 0.5:
-        return
-    for zz, r in ((h, 0.026), (0.12, 0.016)):
-        mb.cyl((u0, d, z + zz), (u1, d, z + zz), r, mat, n=6)
-    n = max(1, int(round((u1 - u0) / 0.13)))
-    for i in range(n + 1):
-        u = u0 + (u1 - u0) * i / n
-        big = i % 12 == 0
-        w = 0.02 if big else 0.007
-        mb.box(u - w, u + w, d - w, d + w, z + (0.0 if big else 0.12), z + h, mat, bottom=False)
-
-
 # 出入口の寸法(写真の交わり): 前の壁の高さ、後ろの壁の上、口の上の端、床の下がり(奥の床の高さ)
 GATE = {
     ("east", 2): dict(front=5.88, top=8.11, lintel=7.2, zback=4.735, text=0.78),
@@ -82,7 +68,7 @@ GATE = {
 
 
 def _exit_sign(mb, u, d, z):
-    mb.box(u - 0.17, u + 0.17, d - 0.07, d, z - 0.17, z + 0.17, M.emissive("exit_green", (0.02, 0.42, 0.16, 1.0), 0.25, 2.0, base=(0.02, 0.24, 0.10, 1.0)))
+    mb.box(u - 0.17, u + 0.17, d - 0.07, d, z - 0.17, z + 0.17, M.emissive("exit_green", (0.02, 0.42, 0.16, 1.0), 0.10, 2.0, base=(0.02, 0.24, 0.10, 1.0)))
     mb.box(u - 0.07, u + 0.05, d - 0.075, d - 0.07, z - 0.1, z + 0.1, M.emissive("exit_white", (0.9, 1.0, 0.92, 1.0), 0.3, 2.5), bottom=False)
 
 
@@ -294,7 +280,7 @@ def _west_box(mb, c, xf, st, v):
     _exit_sign(mb, um, di, 8.12 if wide else 7.61)
     if v["no"]:
         # 奥の壁の大きな番号(写真 K25、2025 年。W2・W4〜W6 で読んで ±3 cm): 字の高さ 57 cm。広い箱は、北の半分では右、南の半分では左へ 1.4 m 寄る
-        text_obj("gate_no_" + v["no"], v["no"], 0.57, M.get("text_gate"), c,
+        text_obj("gate_back_" + v["no"], v["no"], 0.57, M.get("text_gate"), c,
                  xf @ Vector((um + (math.copysign(1.4, um) if wide else 0.0), di - 0.004, 8.34)), (xf.to_3x3() @ Vector((0, -1, 0))).normalized(), wide=1.17)
     # 後ろの壁の裏の輪(前の列の席の輪と同じ高さ・間隔)
     rows = [t for t in layout.treads(st) if t["kind"] == "row" and t["d1"] <= v["d1"] + 1e-6]
@@ -431,8 +417,8 @@ def _cross_rails(name, c):
     for (p, q) in layout.subtract(a, b, cuts):
         if base == "west":
             _loop_rail(mb, p + 0.13, q - 0.13, t["d0"] + 0.14, t["z"], 0.775, M.get("stainless"), *((0.845, 0.024) if st["_k"] is None else (1.02, 0.028)))     # 角の面は柱 1.02 m おき(写真 K07)
-        elif base == "east":
-            _baluster_rail(mb, p + 0.04, q - 0.04, d, t["z"], 1.0, alu)
+        elif base == "east":                                   # 棒 2 本の手すり(写真 SE1・EE の拡大。縦の細い格子ではなかった)
+            tube_rail(mb, [(p + 0.05, d, t["z"]), (q - 0.05, d, t["z"])], 0.98, alu, 0.95, mid=0.52)
         else:
             tube_rail(mb, [(p + 0.05, d, t["z"]), (q - 0.05, d, t["z"])], 0.81, alu, 0.99, mid=0.47)
     if base == "north" and name.startswith("north"):           # 列の前の低い手すり(写真 SS1)
