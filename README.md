@@ -23,7 +23,7 @@ caffeinate -i ./run.sh video         # 空から一周する動画 30 秒(out/ku
 ```
 
 寸法は [config/dimensions.json](config/dimensions.json) にまとめてあり、形はすべてそこから計算する。
-公式の寸法はほとんど出ていないため、参考写真 17 枚のカメラを芝のライン・ゴールポスト・建物の角から解き(15 枚はまとめて。[tools/bundle.py](tools/bundle.py))、各部の高さを写真から測った。
+公式の寸法はほとんど出ていないため、参考写真 21 枚のカメラを芝のライン・ゴールポスト・建物の角から解き(15 枚はまとめて。[tools/bundle.py](tools/bundle.py))、各部の高さを写真から測った。
 
 周りのデータの出どころ:
 

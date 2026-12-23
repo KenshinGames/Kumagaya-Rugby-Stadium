@@ -1,4 +1,6 @@
 """マテリアル。名前で取り出す。色はリニア RGB。"""
+import math
+
 import bpy
 
 _defs = {}
@@ -866,6 +868,12 @@ define("gate_bronze", color=srgb(92, 84, 72), rough=0.6, metal=0.3)  # 門の梁
 define("gate_letters", color=srgb(176, 168, 150), rough=0.5, metal=0.4)
 define("nat_seats", color=srgb(112, 118, 96), rough=0.7)        # 国立競技場の客席(白・黄緑・深緑・茶のまだら。遠目の平均)
 define("wood_louver", color=srgb(146, 108, 72), rough=0.8)      # 国立競技場の外の軒(木のルーバー)
+define("ath_deck", color=srgb(100, 99, 94), rough=0.9)          # 公園の灰色の舗装・屋上
+define("ath_apron", color=srgb(58, 122, 96), rough=0.9)          # 陸上競技場の緑の床
+define("ath_steel", color=srgb(150, 160, 170), rough=0.5)
+define("ath_seat_blue", color=srgb(104, 122, 146), rough=0.7)
+define("ath_seat_beige", color=srgb(150, 138, 118), rough=0.8)
+define("ath_seat_green", color=srgb(88, 108, 98), rough=0.8)
 define("track_red", color=srgb(168, 74, 56), rough=0.85)        # 陸上のトラック
 define("water", color=srgb(48, 88, 112), rough=0.08, spec=0.6)
 define("seat_grey", color=srgb(150, 152, 156), rough=0.42)
@@ -948,7 +956,36 @@ define("text_gate", color=srgb(52, 54, 56), rough=0.7)
 define("gable_frame", color=srgb(92, 98, 101), rough=0.42, metal=0.5, spec=0.5)      # 日なたで白く光り、かげで暗い金属(写真 K03 と EE)
 define("gable_tube", color=srgb(176, 172, 162), rough=0.6)
 define("gable_board", color=srgb(172, 174, 172), rough=0.7)
-define("dome_metal", color=srgb(128, 142, 148), rough=0.35, metal=0.3)
+def _dome_skin():
+    """熊谷ドームの屋根。場所(park.MEMB の楕円の内か外か)で、白い膜と灰色がかった白の金属を塗り分ける(写真 B06・K01)。"""
+    from . import park
+    m = _principled("dome_skin", srgb(186, 184, 174), rough=0.5)
+    N, L = m.node_tree.nodes, m.node_tree.links
+    geo, sep = N.new("ShaderNodeNewGeometry"), N.new("ShaderNodeSeparateXYZ")
+    L.new(geo.outputs["Position"], sep.inputs[0])
+
+    def mt(op, a, b):
+        n = N.new("ShaderNodeMath"); n.operation = op
+        for i, v in enumerate((a, b)):
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                L.new(v, n.inputs[i])
+        return n.outputs[0]
+    (cx, cy), a, b = park.MEMB["c"], park.MEMB["a"], park.MEMB["b"]
+    import math
+    dx, dy, r = mt("SUBTRACT", sep.outputs[0], cx), mt("SUBTRACT", sep.outputs[1], cy), math.radians(park.MEMB["rot"])
+    u = mt("DIVIDE", mt("ADD", mt("MULTIPLY", dx, math.cos(r)), mt("MULTIPLY", dy, math.sin(r))), a)
+    v = mt("DIVIDE", mt("SUBTRACT", mt("MULTIPLY", dy, math.cos(r)), mt("MULTIPLY", dx, math.sin(r))), b)
+    f = mt("LESS_THAN", mt("ADD", mt("MULTIPLY", u, u), mt("MULTIPLY", v, v)), 1.0)
+    mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
+    L.new(f, mx.inputs["Factor"])
+    mx.inputs["A"].default_value, mx.inputs["B"].default_value = srgb(186, 184, 174), srgb(236, 238, 240)
+    L.new(mx.outputs["Result"], N.get("Principled BSDF").inputs["Base Color"])
+    return m
+
+
+_builders["dome_skin"] = _dome_skin
 define("dome_white", color=srgb(236, 238, 240), rough=0.5)
 define("stad_seat", color=srgb(138, 150, 164), rough=0.6)
 define("stad_lamp", color=srgb(66, 78, 82), rough=0.3)
@@ -1257,6 +1294,8 @@ _builders["leaf_hedge"] = _leaf("leaf_hedge", [(0.0, srgb(42, 24, 21)), (0.4, sr
 _builders["leaf_hedge_green"] = _leaf("leaf_hedge_green", [(0.0, srgb(42, 37, 27)), (0.5, srgb(65, 58, 37)), (0.9, srgb(88, 75, 47)), (1.0, srgb(111, 83, 52))], spec=0.08)
 define("sign_char", color=srgb(54, 58, 66), rough=0.5)
 _builders["stone_kerb"] = lambda: _noisy("stone_kerb", srgb(126, 125, 122), 0.9, scale=9.0, amount=0.4, bump=0.8)()
+_builders["leaf_hedge_near"] = _leaf("leaf_hedge_near", [(0.0, srgb(24, 32, 16)), (0.5, srgb(44, 58, 28)), (0.9, srgb(70, 86, 42)), (1.0, srgb(104, 92, 54))], spec=0.08)      # B グラウンドの西の生け垣の北の端(写真 B_06 の手前)
+_builders["leaf_hedge_lawn"] = _leaf("leaf_hedge_lawn", [(0.0, srgb(56, 62, 24)), (0.45, srgb(82, 84, 38)), (0.75, srgb(112, 100, 58)), (1.0, srgb(148, 126, 86))], spec=0.05)      # 南の柵の外の芝の葉
 _builders["leaf_dark"] = _leaf("leaf_dark", [(0.0, srgb(56, 66, 58)), (0.5, srgb(84, 96, 78)), (1.0, srgb(124, 120, 98))])
 define("stone_ball", color=srgb(129, 132, 123), rough=0.65)
 
@@ -1288,10 +1327,10 @@ def _season_noisy(name, summer, winter, spots=None, scale=0.12, amount=0.22, spo
     return build
 
 
-def _grass_ground(name, summer, W, patch, at=(0.42, 0.62), near=0.58, span=(0.13, 0.05), fine=0.30):
+def _grass_ground(name, summer, W, patch, at=(0.42, 0.62), near=0.58, span=(0.13, 0.05), fine=0.30, S=None, spec=0.5, soil=None):
     """近くで見る枯れた芝。W: 冬の色 3 つ(むらの低い所・中・高い所)。細かい葉のざらつきと、浅い角度ほど葉だけが見えて明るくなる差(near = 見下ろしたときの比)を入れる。"""
     def build():
-        m = _principled(name, summer, rough=0.95)
+        m = _principled(name, summer, rough=0.95, spec=spec)
         N, L = m.node_tree.nodes, m.node_tree.links
         b = N.get("Principled BSDF")
         geo = N.new("ShaderNodeNewGeometry")
@@ -1321,11 +1360,28 @@ def _grass_ground(name, summer, W, patch, at=(0.42, 0.62), near=0.58, span=(0.13
         for el, (p, c) in zip(e, ((at[0], W[0]), ((at[0] + at[1]) / 2, W[1]), (at[1], W[2]))):
             el.position, el.color = p, c
         L.new(noise(patch, 6.0), r.inputs[0])
+        win = r.outputs[0]
+        if soil:                                                     # (X の始め, 終わり, 色): 木の下の土。境目はまだら(写真 B_01・B_02 の手前)
+            px = N.new("ShaderNodeSeparateXYZ"); L.new(geo.outputs["Position"], px.inputs[0])
+            ma = N.new("ShaderNodeMath"); ma.operation = "MULTIPLY_ADD"
+            L.new(noise(0.9, 6.0, 0.7), ma.inputs[0]); ma.inputs[1].default_value = 7.0; L.new(px.outputs[0], ma.inputs[2])
+            sm = N.new("ShaderNodeMix"); sm.data_type = "RGBA"
+            L.new(rng(ma.outputs[0], soil[0] + 3.5, soil[1] + 3.5, 1.0, 0.0, True), sm.inputs["Factor"])
+            L.new(win, sm.inputs["A"]); sm.inputs["B"].default_value = soil[2]
+            win = sm.outputs["Result"]
         sel = N.new("ShaderNodeMix"); sel.data_type = "RGBA"
         sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
         L.new(sv.outputs[0], sel.inputs["Factor"])
         sel.inputs["A"].default_value = summer
-        L.new(r.outputs[0], sel.inputs["B"])
+        L.new(win, sel.inputs["B"])
+        if S:                                                        # 夏も、乾いた所と緑の所のまだら(色 3 つ)
+            r2 = N.new("ShaderNodeValToRGB")
+            e = r2.color_ramp.elements
+            e.new(0.5)
+            for el, (p, c) in zip(e, ((at[0], S[0]), ((at[0] + at[1]) / 2, S[1]), (at[1], S[2]))):
+                el.position, el.color = p, c
+            L.new(noise(patch, 6.0), r2.inputs[0])
+            L.new(r2.outputs[0], sel.inputs["A"])
         n1, n2 = noise(26.0), noise(90.0, 2.0)
         g = mul(rng(n1, 0.3, 0.7, 1 - fine, 1 + fine), rng(n2, 0.3, 0.7, 1 - fine * 0.7, 1 + fine * 0.7))
         sp = N.new("ShaderNodeSeparateXYZ"); L.new(geo.outputs["Incoming"], sp.inputs[0])
@@ -1357,9 +1413,11 @@ def _paver(name, a, b_, mortar, size=(0.2, 0.1)):
     return build
 
 
-_builders["bg_turf"] = _grass_ground("bg_turf", srgb(84, 106, 56), (srgb(164, 131, 72), srgb(154, 123, 70), srgb(141, 108, 59)), 0.11)
-_builders["lawn"] = _season_noisy("lawn", srgb(74, 110, 52), srgb(112, 104, 62), srgb(98, 104, 56), scale=0.3, amount=0.25, spot_scale=0.15)
-_builders["bg_lawn"] = _grass_ground("bg_lawn", srgb(74, 110, 52), (srgb(47, 63, 16), srgb(62, 61, 22), srgb(82, 65, 34)), 0.55, at=(0.44, 0.64), near=0.72, span=(0.35, 0.10), fine=0.38)
+_builders["bg_turf"] = _grass_ground("bg_turf", srgb(114, 142, 74), (srgb(163, 131, 72), srgb(154, 123, 69), srgb(142, 111, 58)), 0.11, at=(0.36, 0.70))
+_builders["park_field"] = _season_noisy("park_field", srgb(108, 122, 68), srgb(168, 148, 112), srgb(156, 138, 104), scale=0.25, amount=0.2, spot_scale=0.08)     # 公園の広場の芝(冬は枯れて薄茶)
+_builders["park_floor"] = _season_noisy("park_floor", srgb(96, 104, 62), srgb(128, 112, 88), srgb(112, 98, 78), scale=0.4, amount=0.3, spot_scale=0.15)        # 林の下
+_builders["lawn"] = _season_noisy("lawn", srgb(92, 108, 58), srgb(112, 104, 62), srgb(98, 104, 56), scale=0.3, amount=0.25, spot_scale=0.15)
+_builders["bg_lawn"] = _grass_ground("bg_lawn", srgb(88, 106, 56), (srgb(70, 74, 24), srgb(80, 76, 32), srgb(92, 76, 42)), 0.9, at=(0.40, 0.66), near=0.78, span=(0.35, 0.10), fine=0.55, spec=0.12, soil=(-135.6, -133.2, srgb(72, 57, 42)))
 _builders["bg_lawn_dry"] = _grass_ground("bg_lawn_dry", srgb(78, 108, 54), (srgb(96, 85, 55), srgb(88, 77, 53), srgb(77, 72, 47)), 0.2, near=0.8)
 _builders["bg_brick"] = _paver("bg_brick", srgb(118, 84, 78), srgb(108, 78, 74), srgb(84, 66, 62))
 _builders["bg_slab"] = _noisy("bg_slab", srgb(76, 75, 65), 0.95, scale=1.6, amount=0.25, bump=0.4)
@@ -1400,7 +1458,7 @@ define("bg_bench", color=srgb(66, 122, 172), rough=0.5)
 define("bg_pad", color=srgb(20, 84, 62), rough=0.6)
 define("bg_white", color=srgb(226, 226, 222), rough=0.5)
 define("bg_hedge_core", color=srgb(48, 54, 44), rough=0.95)
-_builders["bg_fallen"] = _leaf("bg_fallen", [(0.0, srgb(70, 44, 36)), (0.3, srgb(112, 66, 48)), (0.6, srgb(140, 92, 66)), (0.85, srgb(168, 126, 92)), (1.0, srgb(188, 156, 120))])
+_builders["bg_fallen"] = _leaf("bg_fallen", [(0.0, srgb(58, 38, 30)), (0.35, srgb(92, 58, 42)), (0.65, srgb(118, 80, 56)), (0.9, srgb(142, 106, 78)), (1.0, srgb(168, 136, 104))])
 _builders["ramp_deck"] = _noisy("ramp_deck", srgb(196, 195, 190), 0.9, scale=0.6, amount=0.10)
 
 # ------------------------------------------------------------------ メインスタンドの裏(写真 Facade_01 の画素から)
@@ -1413,3 +1471,172 @@ _builders["blind_back"] = lambda: emissive("blind_back", srgb(168, 184, 186), 0.
 define("rail_white", color=srgb(228, 230, 230), rough=0.35, metal=0.2)
 define("glass_end", color=srgb(116, 128, 136), rough=0.4, metal=0.1, spec=0.8)      # 縦の格子の奥のガラス
 define("ticket_glass", color=srgb(92, 94, 90), rough=0.08, metal=0.1, spec=0.9)
+
+# ------------------------------------------------------------------ 周りのグラウンドと、さくらオーバルフォートの建物(grounds.py・ovalfort.py)
+def _sport_turf(name, a, b_, winter, ang=0.0, period=0.0, wear=None, amount=0.14):
+    """縞のある芝。a・b_ は縞の 2 色、ang は縞の並ぶ向き(度)、period は 2 本で 1 組の幅(m、0 なら縞なし)。
+    wear: [(x, y, 半径 x, 半径 y, 色, 濃さ)] すり切れた所。winter は冬の色。"""
+    def build():
+        m = _principled(name, a, rough=0.95)
+        N, L = m.node_tree.nodes, m.node_tree.links
+        geo = N.new("ShaderNodeNewGeometry")
+        sep = N.new("ShaderNodeSeparateXYZ"); L.new(geo.outputs["Position"], sep.inputs[0])
+
+        def mt(op, x, y=None):
+            n = N.new("ShaderNodeMath"); n.operation = op
+            for i, v in enumerate((x, y)):
+                if v is None:
+                    continue
+                if isinstance(v, (int, float)):
+                    n.inputs[i].default_value = v
+                else:
+                    L.new(v, n.inputs[i])
+            return n.outputs[0]
+
+        def noise(scale, detail=4.0):
+            n = N.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = scale, detail
+            L.new(geo.outputs["Position"], n.inputs["Vector"])
+            return n.outputs["Fac"]
+
+        def rng(v, p, q, r, s):
+            n = N.new("ShaderNodeMapRange"); n.interpolation_type = "SMOOTHSTEP"
+            for k, x in zip(("From Min", "From Max", "To Min", "To Max"), (p, q, r, s)):
+                n.inputs[k].default_value = x
+            L.new(v, n.inputs["Value"])
+            return n.outputs["Result"]
+
+        def mix(f, x, y, mode="MIX"):
+            n = N.new("ShaderNodeMix"); n.data_type = "RGBA"; n.blend_type = mode
+            for k, v in (("Factor", f), ("A", x), ("B", y)):
+                if hasattr(v, "links"):
+                    L.new(v, n.inputs[k])
+                else:
+                    n.inputs[k].default_value = v
+            return n.outputs["Result"]
+        col = a
+        if period:
+            d = mt("ADD", mt("MULTIPLY", sep.outputs[0], math.cos(math.radians(ang))), mt("MULTIPLY", sep.outputs[1], math.sin(math.radians(ang))))
+            col = mix(rng(mt("SINE", mt("MULTIPLY", d, 2 * math.pi / period)), -0.25, 0.25, 0.0, 1.0), a, b_)
+        for (cx, cy, rx, ry, cw, k) in (wear or []):
+            dx, dy = mt("DIVIDE", mt("SUBTRACT", sep.outputs[0], cx), rx), mt("DIVIDE", mt("SUBTRACT", sep.outputs[1], cy), ry)
+            rr = mt("ADD", mt("SQRT", mt("ADD", mt("MULTIPLY", dx, dx), mt("MULTIPLY", dy, dy))), mt("MULTIPLY", mt("SUBTRACT", noise(0.12, 6.0), 0.5), 1.3))
+            col = mix(rng(rr, 0.35, 1.05, k, 0.0), col, cw)
+        sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
+        col = mix(sv.outputs[0], col, winter)
+        for sc, am in ((0.09, amount), (1.7, amount * 0.7), (22.0, amount * 0.9)):
+            col = mix(1.0, col, rng(noise(sc), 0.3, 0.7, 1 - am, 1 + am), "MULTIPLY")
+        L.new(col, N.get("Principled BSDF").inputs["Base Color"])
+        return m
+    return build
+
+
+def _bars(name, color, pitch, w, rough=0.5):
+    """縦格子の面: 線の所だけ不透明。面の向き(法線)から横の位置を出すので、どの向きの柵にも使える。"""
+    def build():
+        m = _principled(name, color, rough=rough)
+        N, L = m.node_tree.nodes, m.node_tree.links
+        geo = N.new("ShaderNodeNewGeometry")
+        c = N.new("ShaderNodeVectorMath"); c.operation = "CROSS_PRODUCT"
+        L.new(geo.outputs["True Normal"], c.inputs[0]); c.inputs[1].default_value = (0.0, 0.0, 1.0)
+        d = N.new("ShaderNodeVectorMath"); d.operation = "DOT_PRODUCT"
+        L.new(c.outputs[0], d.inputs[0]); L.new(geo.outputs["Position"], d.inputs[1])
+        t = N.new("ShaderNodeMath"); t.operation = "MULTIPLY"; L.new(d.outputs["Value"], t.inputs[0]); t.inputs[1].default_value = 1.0 / pitch
+        n = N.new("ShaderNodeMath"); n.operation = "FRACT"; L.new(t.outputs[0], n.inputs[0])
+        k = N.new("ShaderNodeMath"); k.operation = "LESS_THAN"; L.new(n.outputs[0], k.inputs[0]); k.inputs[1].default_value = w
+        L.new(k.outputs[0], N.get("Principled BSDF").inputs["Alpha"])
+        return m
+    return build
+
+
+def _veil(name, color, alpha):
+    """遠くから見る細い網: うすい一様な幕。"""
+    def build():
+        m = _principled(name, color, rough=0.8)
+        m.node_tree.nodes.get("Principled BSDF").inputs["Alpha"].default_value = alpha
+        return m
+    return build
+
+
+def _ribbed(name, color, pitch, depth=0.35, rough=0.5, metal=0.2):
+    """縦の波板: 横の位置で明るさを波打たせる。"""
+    def build():
+        m = _principled(name, color, rough=rough, metal=metal)
+        N, L = m.node_tree.nodes, m.node_tree.links
+        geo = N.new("ShaderNodeNewGeometry"); sep = N.new("ShaderNodeSeparateXYZ")
+        L.new(geo.outputs["Position"], sep.inputs[0])
+        a = N.new("ShaderNodeMath"); a.operation = "ADD"; L.new(sep.outputs[0], a.inputs[0]); L.new(sep.outputs[1], a.inputs[1])
+        s = N.new("ShaderNodeMath"); s.operation = "MULTIPLY"; L.new(a.outputs[0], s.inputs[0]); s.inputs[1].default_value = 2 * math.pi / pitch
+        w = N.new("ShaderNodeMath"); w.operation = "SINE"; L.new(s.outputs[0], w.inputs[0])
+        r = N.new("ShaderNodeMapRange")
+        for k, x in zip(("From Min", "From Max", "To Min", "To Max"), (-1.0, 1.0, 1 - depth, 1 + depth * 0.3)):
+            r.inputs[k].default_value = x
+        L.new(w.outputs[0], r.inputs["Value"])
+        mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs["Factor"].default_value = 1.0
+        mx.inputs["A"].default_value = color; L.new(r.outputs["Result"], mx.inputs["B"])
+        L.new(mx.outputs["Result"], N.get("Principled BSDF").inputs["Base Color"])
+        return m
+    return build
+
+
+_WORN = srgb(128, 120, 84)
+_builders["gd_turf_d"] = _sport_turf("gd_turf_d", srgb(88, 122, 56), srgb(80, 113, 52), srgb(168, 146, 100), ang=0.0, period=5.0,
+                                     wear=[(144.0, 180.0, 24.0, 42.0, _WORN, 0.45), (144.0, 229.0, 6.0, 5.0, _WORN, 0.4), (144.0, 130.0, 6.0, 5.0, _WORN, 0.4)])
+_builders["gd_turf_c"] = _sport_turf("gd_turf_c", srgb(88, 101, 49), srgb(75, 89, 42), srgb(206, 186, 150), ang=241.9, period=4.4, amount=0.10)
+_builders["gd_turf_w"] = _sport_turf("gd_turf_w", srgb(92, 118, 60), srgb(86, 112, 56), srgb(190, 168, 126), amount=0.16)
+_builders["gd_sb_grass"] = _sport_turf("gd_sb_grass", srgb(92, 118, 60), srgb(84, 111, 55), srgb(200, 182, 146), ang=45.0, period=8.0, amount=0.10)
+_builders["gd_clay"] = _noisy("gd_clay", srgb(146, 134, 112), 0.95, scale=0.35, amount=0.12)
+_builders["gd_track"] = _noisy("gd_track", srgb(118, 100, 82), 0.95, scale=0.6, amount=0.2)
+_builders["gd_green_floor"] = _noisy("gd_green_floor", srgb(84, 128, 104), 0.9, scale=0.8, amount=0.12)
+_builders["gd_path_red"] = _noisy("gd_path_red", srgb(172, 92, 72), 0.9, scale=0.7, amount=0.14)
+_builders["gd_deck"] = _noisy("gd_deck", srgb(70, 72, 74), 0.9, scale=1.2, amount=0.15)
+_builders["gd_step"] = _concrete("gd_step", srgb(176, 174, 168), rough=0.9, patch=0.12, streak=0.18)
+_builders["bg_stand"] = _concrete("bg_stand", srgb(150, 147, 134), rough=0.92, patch=0.30, streak=0.55)      # 写真 B06: 黒い雨だれの多い古いコンクリート
+_builders["gd_picket"] = _bars("gd_picket", srgb(58, 128, 100), 0.13, 0.26)
+_builders["gd_rail"] = _bars("gd_rail", srgb(190, 192, 194), 0.13, 0.22)
+_builders["gd_net"] = _veil("gd_net", srgb(40, 56, 50), 0.13)
+_builders["bg_backnet"] = _bars("bg_backnet", srgb(64, 52, 46), 0.06, 0.42)
+_builders["club_blue_mesh"] = _bars("club_blue_mesh", srgb(36, 92, 186), 0.09, 0.62)
+define("gd_green_post", color=srgb(62, 126, 102), rough=0.5)
+define("gd_net_pole", color=srgb(120, 126, 130), rough=0.45, metal=0.4)
+define("gd_pad_navy", color=srgb(28, 42, 104), rough=0.55)
+define("gd_white_wall", color=srgb(214, 213, 208), rough=0.7)
+define("gd_cream", color=srgb(196, 190, 170), rough=0.7)
+define("gd_window", color=srgb(38, 44, 50), rough=0.1, spec=0.8)
+_builders["gd_roof_grey"] = _noisy("gd_roof_grey", srgb(150, 164, 176), 0.6, scale=0.2, amount=0.06)
+define("gd_roof_red", color=srgb(112, 74, 66), rough=0.6)
+define("gd_roof_brown", color=srgb(122, 112, 96), rough=0.7)
+define("gd_dug_blue", color=srgb(52, 108, 190), rough=0.35)
+define("gd_bench_wood", color=srgb(120, 104, 90), rough=0.8)
+define("gd_box_brown", color=srgb(92, 80, 70), rough=0.6)
+define("gd_board", color=srgb(34, 58, 52), rough=0.6)
+define("gd_board_line", color=srgb(120, 140, 134), rough=0.6)
+define("bg_clock_blue", color=srgb(48, 112, 190), rough=0.45)
+define("bg_bench_teal", color=srgb(78, 140, 134), rough=0.5)
+define("bg_panel_cream", color=srgb(196, 186, 156), rough=0.7)
+define("bg_board_green", color=srgb(24, 66, 58), rough=0.5)
+define("bg_num_green", color=srgb(38, 128, 66), rough=0.5)
+_builders["bg_shingle"] = _noisy("bg_shingle", srgb(104, 116, 126), 0.85, scale=2.5, amount=0.22)
+_builders["oval_band"] = _ribbed("oval_band", srgb(158, 160, 158), 0.26)
+define("oval_wall", color=srgb(150, 144, 148), rough=0.75)
+define("oval_wall_light", color=srgb(206, 202, 194), rough=0.75)
+define("oval_soffit", color=srgb(96, 96, 98), rough=0.8)
+define("oval_column", color=srgb(92, 93, 96), rough=0.7)
+define("oval_fin", color=srgb(206, 200, 200), rough=0.7)
+define("oval_glass", color=srgb(40, 46, 52), rough=0.08, spec=0.9)
+define("oval_curtain", color=srgb(196, 194, 188), rough=0.5)
+_builders["oval_roof_white"] = _noisy("oval_roof_white", srgb(222, 222, 220), 0.7, scale=0.3, amount=0.05)
+_builders["oval_roof_green"] = _noisy("oval_roof_green", srgb(198, 206, 180), 0.8, scale=0.3, amount=0.06)
+define("oval_solar", color=srgb(34, 40, 58), rough=0.2, spec=0.8)
+_builders["club_metal"] = _ribbed("club_metal", srgb(196, 198, 198), 0.45, depth=0.07, rough=0.45)
+define("club_frame", color=srgb(30, 31, 34), rough=0.5)
+define("club_blue", color=srgb(32, 86, 178), rough=0.45)
+define("screen_back", color=srgb(92, 94, 106), rough=0.5)                # 南の映像装置の裏の板(写真 C)
+define("shutter_grey", color=srgb(204, 206, 204), rough=0.5)
+_builders["gd_bank"] = _grass_ground("gd_bank", srgb(120, 112, 72), (srgb(120, 108, 74), srgb(108, 94, 66), srgb(96, 84, 58)), 0.45, near=0.85, fine=0.4, S=(srgb(92, 98, 50), srgb(126, 114, 74), srgb(148, 126, 90)), spec=0.12)      # C グラウンドの南西の土手(写真: 枯れ草と緑のまだら)
+_builders["gd_rock"] = _noisy("gd_rock", srgb(120, 114, 106), 0.9, scale=3.0, amount=0.35, bump=0.5)
+define("gd_rod", color=srgb(196, 178, 150), rough=0.6)
+_builders["bg_line"] = _season_noisy("bg_line", srgb(206, 210, 196), srgb(186, 166, 124), srgb(170, 146, 100), scale=0.8, amount=0.12, spot_scale=0.6)      # 消えかけた線(写真 B06)
+_builders["gd_conc"] = _noisy("gd_conc", srgb(176, 172, 160), 0.9, scale=0.5, amount=0.07)               # D グラウンドのまわりの明るいコンクリート(空中写真)
+_builders["gd_path_grey"] = _noisy("gd_path_grey", srgb(162, 156, 146), 0.92, scale=0.6, amount=0.10)
+_builders["bg_roof_green"] = _noisy("bg_roof_green", srgb(138, 158, 140), 0.7, scale=0.8, amount=0.12)      # B の観客席の屋根(空中写真で薄い緑)
+_builders["park_hut"] = _noisy("park_hut", srgb(188, 180, 162), 0.85, scale=0.8, amount=0.08)               # 公園の便所・倉庫など

@@ -148,3 +148,74 @@ def build():
     for (x, y) in S["legs"]:
         mb.cyl((x, y, 0.0), (x, y, zb + 0.05), S["leg_r"], M.get("screen_leg"), n=20, caps=True)
     mb.build("screen_legs", c)
+    _sub(coll("since_2019"))
+
+
+def _sub(c):
+    """南サイドのサブの映像装置(2019 年 8 月)。南東の角の柱の手前に立つ。裏の形は写真「Kumagaya Rugby Ground C - Aug 8, 2026」:
+    濃い紫がかった灰色の板 10 列 × 3 段、丸い脚 2 本、脚をつなぐ梁と斜めの支え、右の脚のはしご、下の縁の器具、コンクリートの台。
+    前の面(グラウンドの側)は写真がないので、施設名と架空の点だけを出す。"""
+    S = config.load()["screen_sub"]
+    a, b = Vector((*S["a"], 0)), Vector((*S["b"], 0))
+    t = (b - a).normalized()
+    n = Vector((-t.y, t.x, 0))                                         # グラウンドの向き
+    if n.dot(-(a + b) / 2) < 0:
+        n = -n
+    zb, zt, D = S["z_bottom"], S["z_top"], S["depth"]
+    w, h = (b - a).length, zt - zb
+    mid = (a + b) / 2 + n * D
+    org = Vector((mid.x, mid.y, (zb + zt) / 2))
+    xf = frame_xf(org, n)                                              # 前から見て x = 右
+    back, dk, gs = M.get("screen_back"), M.get("screen_frame"), M.get("grey_steel")
+    mb = MB(xf)
+    mb.box(-w / 2, w / 2, -h / 2, h / 2, -D, 0.0, back)
+    mb.box(-w / 2 - 0.05, w / 2 + 0.05, h / 2, h / 2 + 0.06, -D - 0.05, 0.05, gs)
+    for i in range(1, 10):                                             # 裏の板の目地
+        x = -w / 2 + w * i / 10
+        mb.box(x - 0.012, x + 0.012, -h / 2, h / 2, -D - 0.004, -D, dk, bottom=False)
+        mb.box(x - 0.012, x + 0.012, -h / 2, h / 2, -D - 0.004, -D - 0.003, dk)
+    for i in (1, 2):
+        y = -h / 2 + h * i / 3
+        mb.box(-w / 2, w / 2, y - 0.012, y + 0.012, -D - 0.004, -D - 0.003, dk)
+    vid = M.emissive("screen_video", (0.012, 0.012, 0.016, 1.0), 1.0, 1.2)
+    mb.face(((-w / 2 + 0.2, -h / 2 + 0.2, 0.01), (w / 2 - 0.2, -h / 2 + 0.2, 0.01), (w / 2 - 0.2, h / 2 - 0.2, 0.01), (-w / 2 + 0.2, h / 2 - 0.2, 0.01)), vid)
+    red, green = M.emissive("screen_red", (0.75, 0.012, 0.02, 1.0), 0.9, 1.2), M.emissive("screen_green", (0.02, 0.42, 0.06, 1.0), 0.9, 1.2)
+    for s, m in ((-1, red), (1, green)):
+        x0, x1 = sorted((s * 0.6, s * (w / 2 - 0.5)))
+        mb.face(((x0, 0.35, 0.02), (x1, 0.35, 0.02), (x1, 1.25, 0.02), (x0, 1.25, 0.02)), m)
+    mb.build("screen_sub_box", c)
+    lit = M.emissive("screen_white", (0.95, 0.95, 0.95, 1.0), 1.0, 3.0)
+    T = lambda nm, body, size, x, y, jp=True: text_obj("sub_" + nm, body, size, lit, c, xf @ Vector((x, y, 0.05)), n, jp=jp, max_width=w * 0.42 if nm != "title" else w * 0.85)
+    T("title", "KUMAGAYA RUGBY STADIUM", 0.5, 0.0, 2.1, False)
+    T("home", "サクラギ ホークス", 0.42, -w / 4 - 0.05, 0.8); T("away", "アラカワ ブルーズ", 0.42, w / 4 + 0.05, 0.8)
+    T("sh", "22", 1.5, -w / 4 - 0.05, -1.1, False); T("sa", "17", 1.5, w / 4 + 0.05, -1.1, False); T("time", "62:15", 0.6, 0.0, -2.35, False)
+    # 脚・梁・はしご・台
+    mb = MB()
+    leg, conc = M.get("screen_back"), M.get("concrete_light")
+    L = [Vector((*p, 0)) + n * (D * 0.5) for p in S["legs"]]
+    zg = -0.42
+    for p in L:
+        mb.cyl((p.x, p.y, zg - 0.2), (p.x, p.y, zb + 0.05), S["leg_r"], leg, n=20)
+        q = [p + t * i + n * j for i, j in ((-1.1, -0.9), (1.1, -0.9), (1.1, 0.9), (-1.1, 0.9))]
+        q = [(v.x, v.y) for v in q]
+        A = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1])
+        mb.prism(q if A > 0 else q[::-1], zg - 0.3, 0.05, conc)
+    B = S["beam_z"]
+    e0, e1 = L[0] - t * 0.95, L[1]
+    mb.bar((e0.x, e0.y, B), (e1.x, e1.y, B), 0.34, 0.42, leg)
+    k = L[1] - t * 1.6
+    mb.bar((k.x, k.y, B - 0.1), (L[1].x, L[1].y, B - 1.3), 0.22, 0.24, leg)
+    for s in (-0.2, 0.2):                                              # はしご(右の脚の内側)
+        p = L[1] - t * 0.75 + n * s
+        mb.cyl((p.x, p.y, B), (p.x, p.y, zb), 0.03, gs, n=6)
+    for i in range(10):
+        z = B + 0.3 + i * 0.32
+        p, q = L[1] - t * 0.75 - n * 0.2, L[1] - t * 0.75 + n * 0.2
+        mb.cyl((p.x, p.y, z), (q.x, q.y, z), 0.016, gs, n=5)
+    m0 = (a + b) / 2 + n * 0.5                                         # 下の縁の点検の足場
+    for i in (-0.55, 0.55):
+        p = m0 + t * i
+        mb.box(p.x - 0.03, p.x + 0.03, p.y - 0.03, p.y + 0.03, zb - 0.65, zb, gs)
+    p, q = m0 - t * 0.55, m0 + t * 0.55
+    mb.bar((p.x, p.y, zb - 0.65), (q.x, q.y, zb - 0.65), 0.5, 0.05, gs)
+    mb.build("screen_sub_legs", c)

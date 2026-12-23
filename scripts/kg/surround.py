@@ -188,10 +188,10 @@ def _ground(c):
 
 
 def _areas(S, c):
-    from . import bground
+    from . import bground, grounds
     mb = MB()
     for a in S["areas"]:
-        if bground.is_ground(a):          # 東の練習グラウンドは bground.py
+        if bground.is_ground(a) or a["id"] in grounds.SKIP_AREAS:          # 東の練習グラウンドは bground.py、C とソフトボール場は grounds.py
             continue
         name, z = AREA_MAT[a["kind"]]
         terrain.drape(mb, a["poly"], z, M.get(name))
@@ -200,7 +200,10 @@ def _areas(S, c):
 
 def _roads(S, c):
     car, walk = MB(), MB()
+    from . import grounds
     for r in S["roads"]:
+        if r.get("id") in grounds.SKIP_ROADS:
+            continue
         k, w = r["kind"], r["w"]
         z = ROAD_Z[k]
         mb = walk if k in WALK else car
@@ -329,6 +332,7 @@ def _wall_for(h, key, usage=""):
 def _plateau_buildings(S, B, c):
     """周りの建物を PLATEAU(実測の高さと屋根の形の LOD2)で作る。壁と屋根は面の向きで分ける。
     スタジアムの多角形の中のものは除く(国立競技場は _bowl)。戻り値は建物の外接矩形の一覧(OSM で補う所を決める)。"""
+    from . import grounds
     stad = [st["outer"] for st in S.get("stadiums", [])]
     roofs = [M.get("roof_flat_a"), M.get("roof_flat_b"), M.get("concrete_dark")]
     mb = MB()
@@ -350,6 +354,9 @@ def _plateau_buildings(S, B, c):
         zg = min(terrain.gz(cx, cy), min(terrain.gz(x, y) for x in (min(xs), max(xs)) for y in (min(ys), max(ys))))
         P = [(p[0], p[1], p[2] + zg) for p in P]
         key = b["id"] or "%.1f_%.1f" % (cx, cy)
+        if key.endswith(grounds.REPLACED):
+            boxes.append((min(xs) - 1, max(xs) + 1, min(ys) - 1, max(ys) + 1))
+            continue                       # grounds.py・ovalfort.py・bground.py で手で作る
         if key.endswith("d6ecd4be"):
             wall = M.get("office_d")           # 比較 05 の写真の中央の暗い茶色の格子の窓のビル(PLATEAU 95 m、伊藤忠商事東京本社ビル)
         elif key.endswith("be230be0"):
@@ -359,6 +366,8 @@ def _plateau_buildings(S, B, c):
         else:
             wall = _wall_for(h, key, b.get("usage") or "")
         roof = roofs[int(_h01(key) * 7) % 3]
+        if math.hypot(cx, cy) < 420 and h < 6.5 and (max(xs) - min(xs)) * (max(ys) - min(ys)) < 320:
+            wall = M.get("park_hut")           # 公園の中の便所・倉庫(窓の並ぶ壁にしない)
         if key.endswith(KG_VAULT):
             # 熊谷: 北西の白い膜のかまぼこ屋根の建物(国土地理院の空中写真。PLATEAU は箱、高さ 10.1 m は PLATEAU の値)
             gpts = _hull([(p[0], p[1]) for p in P])
@@ -373,6 +382,8 @@ def _plateau_buildings(S, B, c):
         tgt = MB() if key.endswith(KG_BLUE_ROOF) else mb
         for f in b["f"]:
             pts = [P[i] for i in f]
+            if grounds.gone(sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)):
+                continue
             nx = ny = nz = 0.0
             for i in range(len(pts)):
                 a, q = pts[i], pts[(i + 1) % len(pts)]
@@ -499,7 +510,7 @@ def _inside(pt, poly):
     return cin
 
 
-def tree_points(S):
+def tree_points(S, old_forest=False):
     """木の位置と大きさの種類 [(x, y, kind)]: OSM の木、並木(8 m ごと)、林と公園の中(面積に応じて乱数で)、
     大きな道の両側(12 m ごと)、空中写真の濃い緑(trees_aerial)。kind で高さを変える(TREE_H)。"""
     rnd = random.Random(1947)
@@ -544,7 +555,8 @@ def tree_points(S):
             cx_ = sum(p[0] for p in hull) / len(hull)
             cy_ = sum(p[1] for p in hull) / len(hull)
             big.append([(cx_ + (p[0] - cx_) * 1.15, cy_ + (p[1] - cy_) * 1.15) for p in hull])   # 枝が壁に刺さらないよう少し広く
-    big.append(KG_NW_PARKING)
+    from . import grounds
+    big += [KG_NW_PARKING] + (grounds.KEEP_OUT if not old_forest else grounds.KEEP_OUT[1:])
     boxes = [(min(p[0] for p in q), max(p[0] for p in q), min(p[1] for p in q), max(p[1] for p in q)) for q in big]
     out = []
     for p in pts:
@@ -578,10 +590,11 @@ def _trees(S, c):
     from . import trees
     from .util import coll as _coll
     rnd = random.Random(1953)
-    pts = tree_points(S) + [(x, y, "wood") for (x, y) in GATE_CONIFERS]
+    from . import grounds
+    pts = tree_points(S, True) + [(x, y, "wood") for (x, y) in GATE_CONIFERS]
     # 南の広場の西の縁の常緑の木: 写真 K02 では撮った人の後ろにあり、影だけが右下に写る
-    pts = [(-150.5, 37.5, kind) if math.dist((x, y), (-143.6, 35.5)) < 1.0 else (x, y, kind) for (x, y, kind) in pts]
-    hs = [rnd.uniform(*TREE_H.get(kind, (7.0, 14.0))) for (_, _, kind) in pts]
+    pts = [(-150.5, 37.5, "=broad") if math.dist((x, y), (-143.6, 35.5)) < 1.0 else (x, y, kind) for (x, y, kind) in pts]
+    hs = [8.5 if kind[0] == "=" else rnd.uniform(*TREE_H.get(kind, (7.0, 14.0))) for (_, _, kind) in pts]
     # 南東のドームの手前: 写真 K01 では葉の落ちた低い木立(上の端は Z 12.6〜13 m)。針葉樹は写っていない
     for i, (x, y, kind) in enumerate(pts):
         if -330 < x < -90 and -560 < y < -150:
@@ -589,4 +602,12 @@ def _trees(S, c):
     from . import around
     p2, h2 = around.far_trees()
     pts, hs = pts + p2, hs + h2
-    trees.build_trees(pts, hs, _coll("trees", c))
+    # D グラウンドの所の林は 2021 年より前の物。別の入れ物に分け、2018・2019 年の写真との比較でだけ見せる
+    old = [_inside((x, y), grounds.D_AREA) for (x, y, _) in pts]
+    trees.build_trees([p for p, o in zip(pts, old) if not o], [h for h, o in zip(hs, old) if not o], _coll("trees", c))
+    from . import park_ground
+    p3, h3 = park_ground.trees()
+    trees.build_trees(p3, h3, _coll("trees", c), extra=False)
+    b = _coll("before_2021", c)
+    trees.build_trees([p for p, o in zip(pts, old) if o], [h for h, o in zip(hs, old) if o], b, extra=False)
+    b.hide_render = True

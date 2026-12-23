@@ -25,3 +25,7 @@ CC BY-SA の写真を含む比較画像は、同じ CC BY-SA 4.0 で公開する
 | [15_press_box_far.jpg](15_press_box_far.jpg) | [File:KumagayaRugbyStadium_WestStands_-_ViewFromSouthStands.jpg](https://commons.wikimedia.org/wiki/File:KumagayaRugbyStadium_WestStands_-_ViewFromSouthStands.jpg) | Wakuna99 | CC BY-SA 4.0 |
 | [16_main_back_close.jpg](16_main_back_close.jpg) | [File:KumagayaRugbyStadium_Facade_01.jpg](https://commons.wikimedia.org/wiki/File:KumagayaRugbyStadium_Facade_01.jpg) | Wakuna99 | CC BY-SA 4.0 |
 | [17_south_from_corner.jpg](17_south_from_corner.jpg) | [File:KumagayaRugbyStadium_SouthStands_-_ViewFromSouthEastStands.jpg](https://commons.wikimedia.org/wiki/File:KumagayaRugbyStadium_SouthStands_-_ViewFromSouthEastStands.jpg) | Wakuna99 | CC BY-SA 4.0 |
+| [18_b_ground_east.jpg](18_b_ground_east.jpg) | [File:KumagayaRugbyGround-B_06.jpg](https://commons.wikimedia.org/wiki/File:KumagayaRugbyGround-B_06.jpg) | Wakuna99 | CC BY-SA 4.0 |
+| [19_b_ground_south.jpg](19_b_ground_south.jpg) | [File:KumagayaRugbyGround-B_02.jpg](https://commons.wikimedia.org/wiki/File:KumagayaRugbyGround-B_02.jpg) | Wakuna99 | CC BY-SA 4.0 |
+| [20_b_ground_goal.jpg](20_b_ground_goal.jpg) | [File:KumagayaRugbyGround-B_01.jpg](https://commons.wikimedia.org/wiki/File:KumagayaRugbyGround-B_01.jpg) | Wakuna99 | CC BY-SA 4.0 |
+| [21_c_ground.jpg](21_c_ground.jpg) | [File:Kumagaya_Rugby_Ground_C_-_Aug_8__2026.jpg](https://commons.wikimedia.org/wiki/File:Kumagaya_Rugby_Ground_C_-_Aug_8__2026.jpg) | Nori Norisa | CC BY 4.0 |

@@ -184,6 +184,7 @@ def _clear_sky(nt, sun):
         for k in range(1, 7):
             t = mth("ADD", mth("MULTIPLY", terms[k], CLEAR[k][c]), t)
         col.append(mth("EXPONENT", t))
+    col[1] = mth("MINIMUM", col[1], mth("MAXIMUM", col[0], col[2]))         # 日の側の地平線で、式が緑に寄りすぎるのを止める(空の緑が赤と青の両方を超えることはない)
     # 写真の空は、いちばん明るい青が頭打ちになっても色みを保つ。そこで、いちばん明るい成分で縮め、描く側の明るい所の線(shoulder_of)を先に打ち消しておく
     k = KNEE
     mx = mth("MULTIPLY", mth("MAXIMUM", mth("MAXIMUM", col[0], col[1]), col[2]), SKY_EXPO)

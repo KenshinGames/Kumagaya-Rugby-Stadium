@@ -93,7 +93,7 @@ def _hip(mb, P, z0, z1, ridge, wall, roof):
 
 
 def city(c):
-    from . import park, surround
+    from . import grounds, park, surround
     D, A = _load("city.json"), _load("around.json")
     if not D or not A:
         return []
@@ -109,7 +109,7 @@ def city(c):
             P = P[::-1]
         ar = abs(ar)
         cx, cy = sum(p[0] for p in P) / len(P), sum(p[1] for p in P) / len(P)
-        if park.skip(cx, cy, ar):
+        if park.skip(cx, cy, ar) or grounds.gone(cx, cy):
             continue
         d = math.hypot(cx, cy)
         mb = near if d < 700 else far

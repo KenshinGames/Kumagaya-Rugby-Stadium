@@ -36,8 +36,9 @@ def build():
     around.build()
     endback.build()
     westback.build()
-    from . import bground, exterior_parts
+    from . import bground, exterior_parts, grounds
     bground.build()
+    grounds.build()
     exterior_parts.plant_all(c)
     surround._trees(S, c)
 

@@ -39,21 +39,27 @@ ITEMS = [
     ("15_press_box_far", "KumagayaRugbyStadium_WestStands_-_ViewFromSouthStands.jpg", WAKUNA, "WS", (4, 3)),
     ("16_main_back_close", "KumagayaRugbyStadium_Facade_01.jpg", WAKUNA, "F1", (4, 3)),
     ("17_south_from_corner", "KumagayaRugbyStadium_SouthStands_-_ViewFromSouthEastStands.jpg", WAKUNA, "SSs", (4, 3)),
+    ("18_b_ground_east", "KumagayaRugbyGround-B_06.jpg", WAKUNA, "B06", (4, 3)),
+    ("19_b_ground_south", "KumagayaRugbyGround-B_02.jpg", WAKUNA, "B02", (4, 3)),
+    ("20_b_ground_goal", "KumagayaRugbyGround-B_01.jpg", WAKUNA, "B01", (4, 3)),
+    ("21_c_ground", "Kumagaya_Rugby_Ground_C_-_Aug_8__2026.jpg", ("Nori Norisa", "CC BY 4.0"), "C1", (4, 3)),
 ]
 # 撮った日時(写真の Exif、Commons の記録。月, 日, 時, 分)。太陽をこの向きにして描く。Waka77 さんの 1 月 19 日の写真は、06 の石の柱の影と 08 の柱の影が時計の時刻そのままで合った。05 は影から、10 は前後の写真から推定
-WHEN = {"01": (12, 23, 12, 26), "02": (12, 23, 12, 26), "03": (12, 23, 12, 25), "04": (1, 19, 15, 15), "05": (8, 16, 16, 30), "06": (1, 19, 15, 8), "07": (12, 23, 11, 47), "08": (1, 19, 13, 37), "09": (1, 19, 14, 52), "10": (1, 19, 15, 10), "11": (1, 19, 15, 19), "12": (12, 23, 12, 25), "13": (1, 19, 13, 39), "14": (12, 23, 12, 25), "15": (12, 23, 12, 26), "16": (12, 23, 11, 58), "17": (12, 23, 12, 25)}
+WHEN = {"18": (12, 23, 14, 1), "19": (12, 23, 11, 46), "20": (12, 23, 11, 46), "21": (8, 8, 11, 30),
+        "01": (12, 23, 12, 26), "02": (12, 23, 12, 26), "03": (12, 23, 12, 25), "04": (1, 19, 15, 15), "05": (8, 16, 16, 30), "06": (1, 19, 15, 8), "07": (12, 23, 11, 47), "08": (1, 19, 13, 37), "09": (1, 19, 14, 52), "10": (1, 19, 15, 10), "11": (1, 19, 15, 19), "12": (12, 23, 12, 25), "13": (1, 19, 13, 39), "14": (12, 23, 12, 25), "15": (12, 23, 12, 26), "16": (12, 23, 11, 58), "17": (12, 23, 12, 25)}
 # 曇りの日の写真(2018-12-23)。冬の枯れた芝は 05(8 月)のほか全部
-CLOUDY = {"01", "02", "03", "07", "12", "14", "15", "16", "17"}
-EXPO = {"07": 0.80, "04": 1.02, "06": 0.95, "08": 0.78, "10": 0.88, "09": 0.65, "11": 1.5, "13": 1.0, "16": 1.2}     # 写真ごとの露出の違い(空と、同じ素材の明るさから解いた)
+CLOUDY = {"18", "19", "20", "01", "02", "03", "07", "12", "14", "15", "16", "17"}
+EXPO = {"18": 0.52, "19": 0.95, "20": 0.95, "21": 0.80, "07": 0.80, "04": 1.02, "06": 0.95, "08": 0.78, "10": 0.88, "09": 0.65, "11": 1.5, "13": 1.0, "16": 1.2}     # 写真ごとの露出の違い(空と、同じ素材の明るさから解いた)
 TOE_W = {"08": 0.2}
 TOE = {"08": 0.70, "10": 0.5, "06": 0.35, "13": 0.1, "11": 0.0, "04": 0.2, "09": 0.3}     # 晴れの写真ごとの、暗い所の沈み方(日かげの同じ場所の明るさから。カメラの自動の明暗補正の差)
 WB = {"06": (1.08, 1.17, 1.24)}                     # 晴れの写真ごとの白の合わせ方(日なたの同じコンクリートの色から)
-GROUND = {"02": 0.85, "03": 0.75, "14": 0.65, "17": 0.72}     # 曇りの写真ごとの、空に対する地上の明るさ(カメラの自動の明暗補正の差)
+GROUND = {"18": 2.1, "19": 1.35, "20": 1.35, "02": 0.85, "03": 0.75, "14": 0.65, "17": 0.72}     # 曇りの写真ごとの、空に対する地上の明るさ(カメラの自動の明暗補正の差)
 SKY_GAIN = {"04": (0.98, 0.98, 1.02), "06": (0.8, 1.25, 1.42), "08": (0.9, 0.9, 1.0), "09": (1.0, 1.12, 1.6), "10": (1.02, 1.03, 1.10), "11": (1.0, 0.92, 0.88), "13": 0.95, "16": 0.86}                     # 晴れの写真ごとの空の明るさ(空の式と一緒に解いた)
 FILL_C = {"06": (0.95, 0.80, 0.65), "11": (1.7, 1.4, 1.2)}   # 写真ごとの日かげの色(カメラの自動の色合わせの差)
 TURF = {"05": (1.0, 1.0, 0.45), "10": (1.35, 1.40, 2.0)}                             # 写真ごとの芝の色の倍率(07 の芝は季節の途中で、ほかの写真にない明るい黄緑)
 DUSK = {"05"}                                                # 日没ごろ、照明がついた直後
-GREEN = {"05", "10"}                                         # 写真の芝が緑の季節のもの
+SINCE = {"05", "21"}                                               # 2021 年より後の写真
+GREEN = {"05", "10", "21"}                                         # 写真の芝が緑の季節のもの
 
 
 if os.environ.get("HZ_WHEN"):                              # 試しに時刻を変える: HZ_WHEN=08:1,19,13,37
@@ -63,7 +69,10 @@ if os.environ.get("HZ_WHEN"):                              # 試しに時刻を�
 
 def camera_of(name, key):
     """(位置, 見る先, 焦点距離, roll 度)"""
-    c = json.load(open(os.path.join(config.ROOT, "tools", "cams", "bundle.json"), encoding="utf-8"))["solved"]["cams"][key]
+    cams = json.load(open(os.path.join(config.ROOT, "tools", "cams", "bundle.json"), encoding="utf-8"))["solved"]["cams"]
+    if key not in cams:                                         # 周りのグラウンドの写真は別に解いた
+        cams = json.load(open(os.path.join(config.ROOT, "tools", "cams", "grounds.json"), encoding="utf-8"))["cams"]
+    c = cams[key]
     return c["loc"], c["target"], c["lens"], c["roll"], c["k1"]
 
 
@@ -146,7 +155,7 @@ def main():
             sky.setup_dusk(scene)
         else:
             (sky.setup_cloudy if name[:2] in CLOUDY else sky.setup_day)(scene, az, el)
-        sky.set_season({"05": 0.0, "10": 0.5}.get(name[:2], 1.0 if name[:2] in CLOUDY else 2.0), TURF.get(name[:2], (1.0, 1.0, 1.0)))     # 2 は 1 月の白っぽい枯れ芝
+        sky.set_season({"05": 0.0, "21": 0.0, "10": 0.5}.get(name[:2], 1.0 if name[:2] in CLOUDY else 2.0), TURF.get(name[:2], (1.0, 1.0, 1.0)))     # 2 は 1 月の白っぽい枯れ芝
         scene.view_settings.exposure += math.log2(EXPO.get(name[:2], 1.0))
         ev = bpy.data.collections.get("event_signs")            # 試合の日の看板は写真 05 だけ
         if ev:
@@ -156,7 +165,11 @@ def main():
                 ob.hide_render = (ob.name == "west_flags_2018") != (name[:2] in CLOUDY)
             elif ob.name.startswith("gate_back_"):
                 ob.hide_render = name[:2] != "05"
-        for n in ("kg_vault", "kg_new_building"):            # 北西の白いかまぼこ屋根と青い屋根の建物は 2021 年から。2018・2019 年の写真にはまだない
+        for n, new in (("since_2019", True), ("since_2021", True), ("before_2021", False)):    # 南の映像装置(2019 年 8 月)、D グラウンドと宿泊棟(2021 年)と、その前にあった林
+            v = bpy.data.collections.get(n)
+            if v:
+                v.hide_render = (name[:2] in SINCE) != new
+        for n in ("kg_vault",):                              # 北西の白いかまぼこ屋根も 2021 年から。2018・2019 年の写真にはまだない
             v = bpy.data.objects.get(n)
             if v:
                 v.hide_render = name[:2] not in GREEN

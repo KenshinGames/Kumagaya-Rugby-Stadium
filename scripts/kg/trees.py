@@ -263,8 +263,9 @@ def _skeleton(seed, step=0.26):
     return P, np.array(par)
 
 
-def _bare(seed, bark, tip=0.0045, twigs=3, leaves=900, leaf=0.032):
-    """葉の落ちたケヤキ。tip: 枝先の太さ(半径 m)、twigs: 枝先ごとに足す小枝の数、leaves: 残った赤茶の葉の数。"""
+def _bare(seed, bark, tip=0.0045, twigs=3, leaves=900, leaf=0.032, bloom=None):
+    """葉の落ちたケヤキ。tip: 枝先の太さ(半径 m)、twigs: 枝先ごとに足す小枝の数、leaves: 残った赤茶の葉の数。
+    bloom: (葉, 花) の材料。葉のある夏の木にし、外と上の枝先に花の房をつける(サルスベリ)。"""
     rs = np.random.RandomState(seed + 1000)
     P, par = _skeleton(seed)
     n = len(P)
@@ -308,23 +309,40 @@ def _bare(seed, bark, tip=0.0045, twigs=3, leaves=900, leaf=0.032):
             Vs.append(v); Fs.append(f + n0); n0 += len(v)
     nb = sum(len(f) for f in Fs)
     T = np.array(tips)
+    nf = 0
+    if bloom:
+        rad = np.hypot(T[:, 0], T[:, 1]) / (0.57 * H0)
+        out = np.clip((np.maximum(rad, (T[:, 2] / H0 - 0.45) / 0.5) - 0.72) / 0.2, 0, 1)
+        K = T[rs.rand(len(T)) < out * min(1.0, 330 / max(1.0, out.sum()))]                    # 花の房
+        q = np.repeat(K, 60, axis=0)
+        q = q + rs.normal(size=q.shape) * np.array((0.085, 0.085, 0.13)) + np.array((0, 0, 0.12))
+        nf = len(q)
+        sel = T[rs.rand(len(T)) < 0.80]
+        L_ = np.repeat(sel, 17, axis=0)
+        L_ = L_ + rs.normal(size=L_.shape) * np.array((0.24, 0.24, 0.19))
+        TT, leaves, leaf = np.concatenate((L_, q)), 0, None
     pw = np.clip((T[:, 2] / H0 - 0.55) / 0.4, 0.05, 1.0)           # 赤茶の葉は上の方に残る(写真 B03)
     patch = 0.5 + 0.5 * np.sin(T[:, 0] * 0.9 + rs.uniform(0, 6)) * np.sin(T[:, 1] * 0.8 + rs.uniform(0, 6))
     T = T[rs.rand(len(T)) < np.minimum(1.0, pw * patch * leaves / max(1.0, (pw * patch).sum()))]
+    if bloom:
+        T = TT
+        leaf = np.where(np.arange(len(T)) < len(T) - nf, 0.062, 0.036)[:, None]
     n = len(T)
-    o = T + rs.normal(size=(n, 3)) * 0.06
+    o = T + rs.normal(size=(n, 3)) * (0.0 if bloom else 0.06)
     a = rs.normal(size=(n, 3)); a *= leaf / np.linalg.norm(a, axis=1, keepdims=True)
     b = np.cross(a, rs.normal(size=(n, 3))); b *= leaf * 0.5 / np.linalg.norm(b, axis=1, keepdims=True)
     Vs.append(np.stack((o - a, o + b, o + a, o - b), axis=1).reshape(-1, 3))
     Fs.append(n0 + np.arange(4 * n).reshape(-1, 4))
     V, F = np.concatenate(Vs), np.concatenate(Fs)
     V *= H0 / np.percentile(V[:, 2], 99.8)
-    me = bpy.data.meshes.new("tree_bare_%d" % seed)
+    me = bpy.data.meshes.new("tree_%s_%d" % ("bloom" if bloom else "bare", seed))
     me.vertices.add(len(V)); me.vertices.foreach_set("co", V.astype(np.float32).ravel())
     me.loops.add(F.size); me.loops.foreach_set("vertex_index", F.astype(np.int32).ravel())
     me.polygons.add(len(F)); me.polygons.foreach_set("loop_start", np.arange(0, F.size, 4, dtype=np.int32))
-    me.materials.append(M._cache["leaf_left"]); me.materials.append(bark)
-    me.polygons.foreach_set("material_index", np.concatenate((np.ones(nb, dtype=np.int32), np.zeros(n, dtype=np.int32))))
+    me.materials.append(bloom[0] if bloom else M._cache["leaf_left"]); me.materials.append(bark)
+    if bloom:
+        me.materials.append(bloom[1])
+    me.polygons.foreach_set("material_index", np.concatenate((np.ones(nb, dtype=np.int32), np.zeros(n - nf, dtype=np.int32), np.full(nf, 2, dtype=np.int32))))
     me.update(calc_edges=True)
     print("[trees] 葉のない木 %d 面(節 %d、枝先 %d、幅 %.1f m、幹の半径 %.2f)" % (len(F), len(P), len(ends), V[:, 0].max() - V[:, 0].min(), r[2]))
     return me
@@ -383,6 +401,13 @@ CLEAR = [(44.0, 74.0, -178.0, -88.0), (-146.0, -126.0, -185.0, -100.0), (-50.0, 
 
 
 LOW = [(74.0, 135.0, -125.0, -50.0)]                 # 北東の道ぞい: 写真 B03 では土手の上に空が見えるので、低い落葉樹だけ
+MID = [(-95.0, 170.0, -480.0, -125.0), (-330.0, -95.0, -480.0, -290.0), (-330.0, -181.0, -290.0, -205.0)]                 # B グラウンドの東とソフトボール場の先: 写真 B02・B06 では葉の落ちた低い木立(上の端は地面から 9 m ほど)
+# その中で葉のある木と大きなケヤキ(写真 B02 と B06 の向きの交わる所、±3 m)
+EAST_TREES = [(4.0, -198.5, 13.0, 0.95, "keyaki"), (-5.0, -204.0, 10.2, 1.0, "broad"), (-69.4, -214.5, 9.6, 0.95, "broad"), (-78.0, -212.0, 10.0, 0.75, "conifer"),
+              # C グラウンドの北東の石垣のまわり(空中写真の位置。写真 C1 では夏の葉の濃い林が石垣の上に続く)
+              (-161.0, -108.5, 11.5, 0.95, "broad"), (-160.5, -116.0, 12.0, 0.9, "broad"), (-163.5, -121.0, 10.5, 0.8, "broad"), (-183.0, -147.0, 11.5, 0.9, "broad"), (-181.0, -152.0, 11.0, 0.9, "broad"),
+              (-160.0, -128.0, 11.5, 0.9, "keyaki"), (-163.0, -134.5, 12.0, 0.9, "keyaki"), (-158.0, -139.0, 12.5, 0.9, "keyaki"), (-168.0, -141.5, 12.0, 0.9, "keyaki"), (-172.0, -133.0, 11.0, 0.9, "keyaki"), (-173.0, -146.0, 11.5, 0.9, "keyaki"),
+              (-150.0, -100.0, 11.0, 0.8, "keyaki"), (-152.0, -92.0, 10.5, 0.8, "keyaki")]
 
 
 def _materials():
@@ -395,7 +420,13 @@ def _materials():
         M._cache["foliage_camphor"] = _foliage("foliage_camphor", [(0.0, s(71, 71, 44)), (0.4, s(103, 100, 62)), (0.8, s(138, 129, 85)), (1.0, s(175, 159, 110))], s(140, 136, 67))
         M._cache["foliage_olive"] = _foliage("foliage_olive", [(0.0, s(50, 54, 42)), (0.4, s(74, 74, 54)), (0.8, s(98, 94, 68)), (1.0, s(124, 114, 82))], s(100, 104, 60))
         M._cache["foliage_core"] = M._principled("foliage_core", s(24, 34, 18), rough=0.95)
-        M._cache["foliage_core4"] = M._principled("foliage_core4", s(88, 64, 56), rough=0.95)     # 冬に葉の色が変わる木の芯
+        m = M._cache["foliage_core4"] = M._principled("foliage_core4", s(88, 64, 56), rough=0.95)     # 冬に葉の色が変わる木の芯: 夏は濃い緑、冬は枝の茶
+        N, L = m.node_tree.nodes, m.node_tree.links
+        w = N.new("ShaderNodeMix"); w.data_type = "RGBA"
+        sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
+        L.new(sv.outputs[0], w.inputs["Factor"])
+        w.inputs["A"].default_value, w.inputs["B"].default_value = s(36, 46, 22), s(88, 64, 56)
+        L.new(w.outputs["Result"], N.get("Principled BSDF").inputs["Base Color"])
         M._cache["leaf_left"] = M._principled("leaf_left", s(128, 74, 58), rough=0.8)
         M._cache["bark_far"] = M._principled("bark_far", s(66, 54, 52), rough=0.9)
         M._cache["bark"] = M._principled("bark", s(74, 64, 56), rough=0.9)
@@ -475,7 +506,7 @@ def _camphor(seed, leaf, bark):
     return me
 
 
-def build_trees(pts, heights, c):
+def build_trees(pts, heights, c, extra=True):
     """pts: [(x, y, kind)]、heights: 各木の高さ。"""
     _materials()
     leaf = {"broad": "foliage", "keyaki": "foliage2", "conifer": "foliage3", "meta": "foliage4"}
@@ -483,10 +514,13 @@ def build_trees(pts, heights, c):
     rnd = random.Random(2718)
     items = [(x, y, kind, h, 1.0) for (x, y, kind), h in zip(pts, heights) if not any(a <= x <= b and p <= y <= q for (a, b, p, q) in CLEAR)]
     items = [((x, y, "bare", min(h, 5.0), 0.9) if any(a <= x <= b and p <= y <= q for (a, b, p, q) in LOW) else (x, y, k, h, w)) for (x, y, k, h, w) in items]
-    items += [(x, y, "photo", h, w) for (x, y, h, w) in PHOTO_TREES]
-    items += [(x, y, "=" + kind, h, w) for (x, y, h, w, kind) in SW_TREES]
-    from . import bground
-    items += [(x, y, "=" + kind, h, w) for (x, y, h, w, kind) in bground.SHRUBS]
+    items = [((x, y, "bare", min(h * 0.85, 9.5), 1.0) if any(a <= x <= b and p <= y <= q for (a, b, p, q) in MID) else (x, y, k, h, w)) for (x, y, k, h, w) in items]
+    if extra:
+        items += [(x, y, "=" + kind, h, w) for (x, y, h, w, kind) in EAST_TREES]
+        items += [(x, y, "photo", h, w) for (x, y, h, w) in PHOTO_TREES]
+        items += [(x, y, "=" + kind, h, w) for (x, y, h, w, kind) in SW_TREES]
+        from . import bground
+        items += [(x, y, "=" + kind, h, w) for (x, y, h, w, kind) in bground.SHRUBS]
     for idx, (x, y, kind, h, w) in enumerate(items):
         mix = MIX.get(kind.lstrip("="), MIX["osm"])
         r, acc, sel = rnd.random(), 0.0, next(iter(mix))
@@ -517,8 +551,11 @@ def build_trees(pts, heights, c):
         ob.location = (x, y, terrain.gz(x, y) - 0.05)
         c.objects.link(ob)
     me = _camphor(5, M._cache["foliage_camphor"], M._cache["bark"])
-    for i, (x, y, k, a) in enumerate(CAMPHORS):
+    for i, (x, y, k, a) in enumerate(CAMPHORS if extra else []):
         ob = bpy.data.objects.new("tree_camphor_%d" % i, me)
         ob.scale = (k, k, k); ob.rotation_euler = (0, 0, a); ob.location = (x, y, terrain.gz(x, y) - 0.05)
         c.objects.link(ob)
+    from . import park                                               # 乱数の順を変えないよう、舗装の上の木は最後に外す
+    for ob in [o for o in c.objects if o.name.split("_")[0] in ("tree", "winter", "summer") and math.hypot(o.location.x, o.location.y) > 400 and park.paved(o.location.x, o.location.y)]:
+        bpy.data.objects.remove(ob)
     print("[trees] 木 %d 本(原型 %d、原型の面 計 %d)" % (len(items), sum(len(v) for v in protos.values()), sum(len(m.polygons) for v in protos.values() for m in v)))
