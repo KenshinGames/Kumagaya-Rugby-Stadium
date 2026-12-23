@@ -784,6 +784,7 @@ _builders = {
     "concrete_dark": _concrete("concrete_dark", srgb(72, 72, 74), rough=0.9),
     "concrete_band": _concrete("concrete_band", srgb(194, 193, 192), rough=0.75, bump=0.04, patch=0.04, streak=0.02),
     "concrete_light": _concrete("concrete_light", srgb(186, 185, 183), rough=0.8, patch=0.05, streak=0.03),
+    "stair_wall": _concrete("stair_wall", srgb(174, 179, 180), rough=0.8, patch=0.05, streak=0.03),                  # 大階段の両脇の壁。少し青みの灰色(写真 K03・B_03)
     "seat_blue": _seat("seat_blue", srgb(70, 150, 212)),
     "seat_yellow": _seat("seat_yellow", srgb(206, 186, 104)),
     "asphalt": _noisy("asphalt", srgb(92, 92, 94), 0.95, scale=0.5, amount=0.15, bump=0.2),
@@ -943,14 +944,41 @@ define("cup_black", color=srgb(30, 31, 33), rough=0.45)
 define("glass_vip", color=srgb(22, 32, 36), rough=0.04, spec=0.8, coat=0.6)
 define("frame_dark", color=srgb(40, 45, 50), rough=0.45, metal=0.3)
 define("fin_teal", color=srgb(150, 188, 182), rough=0.3)
-define("fin_side", color=srgb(112, 122, 128), rough=0.45, metal=0.35)
-define("panel_end", color=srgb(112, 114, 116), rough=0.7)
+define("fin_side", color=srgb(112, 120, 124), rough=0.6, metal=0.05)
+define("panel_end", color=srgb(76, 80, 88), rough=0.7)
+define("concrete_deep", color=srgb(120, 124, 126), rough=0.9)
+define("lamp_head", color=srgb(66, 76, 84), rough=0.4, metal=0.3)
+define("lamp_lens", color=srgb(206, 210, 208), rough=0.4)
 define("shutter_black", color=srgb(54, 54, 59), rough=0.6)
-_builders["slot_end"] = lambda: emissive("slot_end", srgb(176, 192, 200), 0.42, 0.03, base=srgb(60, 70, 76))
+
+
+def _slot_end():
+    """縦の格子の奥の、素通しの窓。斜めから見ると建物の角を抜けて空が見え(写真 B_03 は明るい)、正面からは暗い部屋が見える(写真 K03)。"""
+    m = emissive("slot_end", srgb(176, 192, 200), 0.42, 0.03, base=srgb(92, 106, 110))
+    nt = m.node_tree
+    N, L = nt.nodes, nt.links
+    geo = N.new("ShaderNodeNewGeometry")
+    dot = N.new("ShaderNodeVectorMath"); dot.operation = "DOT_PRODUCT"
+    L.new(geo.outputs["Incoming"], dot.inputs[0]); L.new(geo.outputs["Normal"], dot.inputs[1])
+    ab = N.new("ShaderNodeMath"); ab.operation = "ABSOLUTE"
+    L.new(dot.outputs["Value"], ab.inputs[0])
+    mr = N.new("ShaderNodeMapRange")
+    for k, v in (("From Min", 0.68), ("From Max", 0.84), ("To Min", 1.0), ("To Max", 0.18)):
+        mr.inputs[k].default_value = v
+    L.new(ab.outputs[0], mr.inputs["Value"])
+    mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"
+    mix.inputs["A"].default_value = (0, 0, 0, 1)
+    mix.inputs["B"].default_value = srgb(176, 192, 200)
+    L.new(mr.outputs["Result"], mix.inputs["Factor"])
+    L.new(mix.outputs["Result"], N.get("Principled BSDF").inputs["Emission Color"])
+    return m
+
+
+_builders["slot_end"] = _slot_end
 _builders["soffit_end"] = lambda: emissive("soffit_end", srgb(160, 168, 172), 0.17, 0.04)
 _builders["concrete_eave"] = lambda: emissive("concrete_eave", srgb(150, 160, 160), 0.018, 0.03, base=srgb(170, 171, 166))
-_builders["ceiling_light"] = lambda: emissive("ceiling_light", srgb(200, 196, 184), 0.022, 0.05, base=srgb(120, 120, 116))
-define("fin_light", color=srgb(208, 210, 206), rough=0.5, metal=0.2)
+_builders["ceiling_light"] = lambda: emissive("ceiling_light", srgb(200, 196, 184), 0.010, 0.05, base=srgb(96, 97, 94))
+define("fin_light", color=srgb(172, 175, 175), rough=0.45, metal=0.2)
 define("lounge_grey", color=srgb(120, 122, 120), rough=0.8)
 define("wood_light", color=srgb(196, 150, 92), rough=0.6)
 define("roof_white", color=srgb(224, 227, 228), rough=0.45, metal=0.1)
@@ -1002,7 +1030,7 @@ define("roof_blue", color=srgb(48, 70, 100), rough=0.95, spec=0.1)   # 北西の
 define("text_navy", color=srgb(24, 34, 62), rough=0.5)       # 帯の施設名の文字(写真 06 の濃い紺)
 
 
-def _stair_graphic(name, y_left=-63.1, width=9.6, height=5.64, z0=-1.23):
+def _stair_graphic(name, y_left=-62.0, width=13.2, height=5.632, z0=-1.222):
     """南の大階段の蹴上げの絵(assets/stair_graphic.png、tools/make_stair_graphic.py)。絵の左(西)の端が Y = y_left、
     下の端が Z = z0、幅 width・高さ height(階段の上り切る高さ)。世界の位置から絵の座標を計算するので、段ごとに絵の続きが貼られる。"""
     def build():
@@ -1044,12 +1072,16 @@ define("lamp_body", color=srgb(120, 122, 122), rough=0.5, metal=0.5)
 define("rim_joint", color=srgb(196, 194, 190), rough=0.6)
 define("rib_shade", color=srgb(150, 150, 146), rough=0.7)
 define("panel_dark", color=srgb(74, 80, 88), rough=0.7)                      # 1 階の青みの濃い灰色の壁
-define("panel_side", color=srgb(132, 135, 138), rough=0.7)                   # 縦じまの張り出しの側面
+define("panel_tri", color=srgb(50, 53, 57), rough=0.75)                      # 東の壁の三角の濃い板(写真 K03・B_03)
+define("panel_mid", color=srgb(83, 89, 98), rough=0.6)
+define("pipe_white", color=srgb(226, 230, 232), rough=0.5)
+define("joint_soft", color=srgb(158, 160, 160), rough=0.8)
+define("panel_side", color=srgb(143, 147, 152), rough=0.7)                   # 縦じまの張り出しの側面
 define("glass_back", color=srgb(120, 140, 146), rough=0.05, metal=0.55, spec=1.0, coat=1.0)
 define("mullion_navy", color=srgb(40, 48, 66), rough=0.5, metal=0.3)
 define("siding_dark", color=srgb(38, 39, 41), rough=0.65)
-define("stripe_white", color=srgb(234, 234, 229), rough=0.6)
-define("stripe_grey", color=srgb(188, 188, 189), rough=0.6)
+define("stripe_white", color=srgb(230, 233, 236), rough=0.6)
+define("stripe_grey", color=srgb(185, 188, 194), rough=0.6)
 define("stripe_mid", color=srgb(156, 157, 158), rough=0.6)
 define("stripe_dark", color=srgb(94, 96, 98), rough=0.6)
 define("stripe_rib", color=srgb(106, 108, 111), rough=0.6)
@@ -1139,7 +1171,7 @@ def _leaf(name, cols):
 
 
 # 冬のオタフクナンテンの赤い葉(写真 K02・K03: 暗い赤 → 深紅 → 明るい赤、ところどころ橙)
-_builders["leaf_red"] = _leaf("leaf_red", [(0.0, srgb(100, 34, 40)), (0.35, srgb(164, 46, 58)), (0.7, srgb(206, 62, 74)), (0.93, srgb(224, 96, 84)), (1.0, srgb(222, 150, 84))])
+_builders["leaf_red"] = _leaf("leaf_red", [(0.0, srgb(112, 40, 44)), (0.35, srgb(176, 56, 62)), (0.7, srgb(214, 74, 80)), (0.93, srgb(228, 108, 92)), (1.0, srgb(222, 150, 84))])
 
 # 南北の裏(写真 K02・K03)
 define("siding_grey", color=srgb(118, 127, 141), rough=0.6)
@@ -1186,7 +1218,7 @@ _builders["gravel"] = lambda: _noisy("gravel", srgb(178, 172, 160), 0.95, scale=
 _builders["leaf_hedge"] = _leaf("leaf_hedge", [(0.0, srgb(28, 15, 13)), (0.4, srgb(48, 22, 19)), (0.75, srgb(68, 30, 25)), (0.95, srgb(90, 44, 33)), (1.0, srgb(78, 62, 36))])
 define("sign_char", color=srgb(54, 58, 66), rough=0.5)
 _builders["stone_kerb"] = lambda: _noisy("stone_kerb", srgb(132, 128, 122), 0.9, scale=6.0, amount=0.3, bump=0.5)()
-_builders["leaf_dark"] = _leaf("leaf_dark", [(0.0, srgb(63, 70, 75)), (0.5, srgb(96, 104, 98)), (1.0, srgb(148, 138, 126))])
+_builders["leaf_dark"] = _leaf("leaf_dark", [(0.0, srgb(56, 66, 58)), (0.5, srgb(84, 96, 78)), (1.0, srgb(124, 120, 98))])
 define("stone_ball", color=srgb(112, 116, 108), rough=0.65)
 
 
@@ -1335,10 +1367,10 @@ _builders["ramp_deck"] = _noisy("ramp_deck", srgb(196, 195, 190), 0.9, scale=0.6
 # ------------------------------------------------------------------ メインスタンドの裏(写真 Facade_01 の画素から)
 _builders["soffit_back"] = lambda: emissive("soffit_back", srgb(128, 134, 122), 0.09, 0.04)
 define("lintel_white", color=srgb(214, 216, 216), rough=0.5)
-define("room_wall", color=srgb(84, 84, 80), rough=0.9)
+define("room_wall", color=srgb(60, 63, 64), rough=0.9)
 _builders["room_ceiling"] = lambda: emissive("room_ceiling", srgb(200, 196, 184), 0.004, 0.05, base=srgb(56, 57, 53))      # 部屋の天井。明るさは写真の画素(44 前後)から、足りない照り返しを足す
 define("stair_under", color=srgb(46, 48, 50), rough=0.8)
-_builders["blind_back"] = lambda: emissive("blind_back", srgb(168, 184, 186), 0.42, 0.5, base=srgb(170, 180, 180))
+_builders["blind_back"] = lambda: emissive("blind_back", srgb(168, 184, 186), 0.28, 0.5, base=srgb(170, 180, 180))
 define("rail_white", color=srgb(228, 230, 230), rough=0.35, metal=0.2)
-define("glass_end", color=srgb(150, 166, 170), rough=0.12, metal=0.35, spec=0.8)      # 縦の格子の奥のガラス
+define("glass_end", color=srgb(116, 128, 136), rough=0.4, metal=0.1, spec=0.8)      # 縦の格子の奥のガラス
 define("ticket_glass", color=srgb(92, 94, 90), rough=0.08, metal=0.1, spec=0.9)

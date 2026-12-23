@@ -27,6 +27,13 @@ def _t():
                     y = d["min"] + d["step"] * j
                     if -40.0 < y < 41.0:
                         row[j] = min(row[j], -114 - max(0.0, -106.0 - x) * 1.7 if x < -103.0 else -130)
+            # 南の大階段の足もと: 段の数と高さ(写真 K03・正面の参考写真)から舗装は −1.22。壁の先の外は 6 m でもとの高さへ戻す
+            if -109.0 < x < -88.0:
+                for j in range(len(row)):
+                    y = d["min"] + d["step"] * j
+                    w = max(0.0, min(1.0, (x + 109.0) / 6.0)) * max(0.0, min(1.0, (y + 80.0) / 3.0))
+                    w *= max(0.0, min(1.0, (-56.0 - y) / 5.0)) if x < -100.6 else float(y < -61.6)
+                    row[j] += (min(row[j], -124 if x > -98.0 else -124 - (-98.0 - x) * 1.0) - row[j]) * w
         _T.update(z=d["z"], a=d["min"], s=d["step"], o=d["outer_cm"] / 100.0, n=len(d["z"]))
     return _T
 

@@ -391,7 +391,7 @@ def _materials():
         M._cache["foliage_core"] = M._principled("foliage_core", s(24, 34, 18), rough=0.95)
         M._cache["foliage_core4"] = M._principled("foliage_core4", s(88, 64, 56), rough=0.95)     # 冬に葉の色が変わる木の芯
         M._cache["leaf_left"] = M._principled("leaf_left", s(128, 74, 58), rough=0.8)
-        M._cache["bark_far"] = M._principled("bark_far", s(92, 78, 76), rough=0.9)
+        M._cache["bark_far"] = M._principled("bark_far", s(66, 54, 52), rough=0.9)
         M._cache["bark"] = M._principled("bark", s(74, 64, 56), rough=0.9)
 
 

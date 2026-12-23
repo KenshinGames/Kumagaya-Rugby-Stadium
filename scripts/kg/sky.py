@@ -23,8 +23,11 @@ BLACK = 0.005                                        # 引く黒(線形)。写�
 TOE = 0.15                                           # 暗い所の沈み方(カメラの調子)。compare.py が写真ごとに変える。0.12 より暗い所を最大この割合だけ下げる
 
 
+TOE_W = 0.12                                         # 沈みが届く明るさの幅(線形)
+
+
 def toe_of(x):
-    return x * (1 - TOE * math.exp(-x / 0.12))
+    return x * (1 - TOE * math.exp(-x / TOE_W))
 
 
 def shoulder_of(x, k=KNEE):
@@ -191,9 +194,9 @@ def _clear_sky(nt, sun):
         x = mth("SUBTRACT", mth("DIVIDE", (1 - k) ** 2, mth("SUBTRACT", 1.0, v)), 1 - 2 * k)
         up = mth("GREATER_THAN", v, k)
         x = mth("ADD", mth("MULTIPLY", up, x), mth("MULTIPLY", mth("SUBTRACT", 1.0, up), v))
-        for _ in range(2):                                               # 暗い所の沈みも先に打ち消す(2 回で十分近い)
+        for _ in range(4):                                               # 暗い所の沈みも先に打ち消す(4 回で十分近い)
             y = x if _ == 0 else y
-            y = mth("DIVIDE", x, mth("SUBTRACT", 1.0, mth("MULTIPLY", mth("EXPONENT", mth("MULTIPLY", y, -1 / 0.12)), TOE)))
+            y = mth("DIVIDE", x, mth("SUBTRACT", 1.0, mth("MULTIPLY", mth("EXPONENT", mth("MULTIPLY", y, -1 / TOE_W)), TOE)))
         x = y
         L.new(mth("DIVIDE", mth("ADD", x, BLACK), SKY_EXPO), out.inputs[c])
     return out.outputs[0]
@@ -212,8 +215,8 @@ def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     sep = N.new("ShaderNodeSeparateXYZ")
     L.new(tc.outputs["Generated"], sep.inputs[0])
     mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
-    mx.inputs["A"].default_value = (0.36, 0.475, 0.63, 1)                   # 写真 K01・K04・K08 の日なたと日かげの比から逆算(日かげは青く、日なたの 1/5〜1/8)
-    mx.inputs["B"].default_value = (0.245, 0.355, 0.54, 1)
+    mx.inputs["A"].default_value = (0.33, 0.475, 0.66, 1)                   # 写真 K01・K04・K08 の日なたと日かげの比から逆算(日かげは青く、日なたの 1/5〜1/8)
+    mx.inputs["B"].default_value = (0.225, 0.355, 0.565, 1)
     L.new(sep.outputs["Z"], mx.inputs["Factor"])
     fill = N.new("ShaderNodeBackground")
     fill.inputs["Strength"].default_value = FILL

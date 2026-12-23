@@ -182,7 +182,7 @@ def _wall(c, b, K):
     for s in (-1, 1):
         cx = [(s * p) for p in (62.4, 52.40)]
         a, e = sorted((s * 62.84, s * 61.54))
-        yc = yw - 0.22                                                   # 角の柱は壁より 0.22 m 前
+        yc = yw - 0.225                                                  # 角の柱は壁より 0.22 m 前
         mb.box(a, e, yc, -70.9, zg, 13.9, conc)                          # 角の柱
         for z in (9.34, 7.84, 4.29):
             mb.box(a, e, yc - 0.004, yc, z - 0.008, z + 0.008, j, bottom=False)
@@ -251,7 +251,7 @@ def _wall(c, b, K):
         mb.box(x - 0.04, x + 0.04, ym + 0.4, ym + 0.5, zg, 1.9, M.get("frame_dark"))
     mb.box(x0, x1, ym + 0.42, ym + 0.46, zg + 0.1, 1.7, M.get("glass_dark"))
     mb.box(x0, x1, ym, ym + 0.4, L["dark_top"], L["sill_mid"], conc)
-    _room(mb, x0, x1, ym + 0.4, -65.5, L["floor2"], L["head_mid"] + 0.12, M.get("room_wall"), M.get("room_ceiling"), M.get("concrete_floor"), lamp)
+    _room(mb, x0, x1, ym + 0.4, -65.5, L["floor2"], L["head_mid"] + 0.12, M.get("room_wall"), M.get("room_ceiling"), M.get("concrete_floor"), M.emissive("room_lamp", (1.0, 0.95, 0.85, 1.0), 0.5, 9.0, base=(0.8, 0.8, 0.78, 1.0)))
     mb.box(x0, x1, ym, ym + 0.4, L["head_mid"], L["glass0"], conc)
     k = -12
     while -24.5 + 2.4 * k < x1:                                         # 板の継ぎ目(写真 Facade_01 で X −24.6・−22.1)

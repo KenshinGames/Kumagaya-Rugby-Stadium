@@ -77,6 +77,16 @@ def _mass(name, c):
                 B = A
             for (pa, qa), (pb, qb) in zip(A, B):
                 mb.face(((pa, da, z), (qa, da, z), (qb, db, z), (pb, db, z)), conc)
+        if t["seg"] >= 4 and st["_base"] in ("north", "south"):          # 段の裏(写真 K03 の拡大: 踏み面の 0.26 m 下、蹴上げの厚さ 0.12 m)
+            da, db = d0 + (0.0 if t["row"] == 0 and t["seg"] == 4 else 0.12), min(d1 + 0.12, dmax)
+            A, B = _pieces(st, da + 1e-5, cuts), _pieces(st, db - 1e-5, cuts)
+            if len(A) != len(B):
+                A = B = min(A, B, key=len)
+            zu = z - 0.26
+            for (pa, qa), (pb, qb) in zip(A, B):
+                mb.face(((pa, da, zu), (pb, db, zu), (qb, db, zu), (qa, da, zu)), conc)
+                if d1 < dmax - 0.01:
+                    mb.face(((pb, db, zu), (pb, db, zu + t["riser"]), (qb, db, zu + t["riser"]), (qb, db, zu)), conc)
         zprev = z
     _end_walls(name, st, mb)
     _back_wall(name, st, mb, T)
