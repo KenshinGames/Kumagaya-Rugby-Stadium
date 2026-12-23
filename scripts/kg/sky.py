@@ -275,6 +275,7 @@ def setup_cloudy(scene, az, el):
     ob.data.energy = 0.35
     ob.data.angle = math.radians(50)
     ob.data.color = (1, 1, 1)
+    _sun_nodes(0.0, 0.0)                                                 # 曇りでは向きによる差がない
     _set_night_collections(False)
     for m in bpy.data.materials:                                         # 屋根の奥のすき間: 晴れの日は空が明るく写るが、曇りの写真では暗い
         if m.name.startswith("clere_"):
@@ -313,6 +314,7 @@ DUSK_WARM = [((0.4967, 0.8463, 0.1927), (0.8622, -0.5065, 0.0021), (-0.0994, -0.
 
 def setup_dusk(scene, az=291.0):
     """夏の日没ごろ、照明がついた直後(写真 K25、2025-08-16 の試合開始)。影はなく、空は上が水色、低い所が桃色、日の沈む所が黄色。青い雲が浮かぶ。"""
+    _sun_nodes(0.0, 0.0)
     w, nt = _world(scene)
     N, L = nt.nodes, nt.links
     from .materials import srgb
@@ -421,9 +423,19 @@ def _sun(v):
     e = max(0.0, min(1.0, (math.degrees(math.asin(v.z)) - 16.0) / 14.0))    # 日が低いほど暖かい色(1 月 19 日の 13 時台の 3 枚は中性、15 時台の 3 枚は橙がかる)
     ob.data.color = tuple(p + (q - p) * e for p, q in zip((1.04, 0.885, 0.755), (0.97, 0.90, 0.84)))
     ob.rotation_euler = v.to_track_quat("Z", "Y").to_euler()
+    _sun_nodes(v.x, v.y)
+
+
+def _sun_nodes(x, y):
+    """芝のマテリアルに日の水平の向きを教える(0, 0 なら効かない)。"""
+    for m in bpy.data.materials:
+        for n in (m.node_tree.nodes if m.use_nodes else []):
+            if n.type == "VALUE" and n.label in ("sun_x", "sun_y"):
+                n.outputs[0].default_value = x if n.label == "sun_x" else y
 
 
 def setup_night(scene):
+    _sun_nodes(0.0, 0.0)
     w, nt = _world(scene)
     # 日が落ちたあとの濃い青。地平線は街の明かりで少し明るく暖かい
     N, L = nt.nodes, nt.links

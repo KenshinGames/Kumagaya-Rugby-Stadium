@@ -357,7 +357,7 @@ def _grass():
         return n_.outputs[0]
     jan = N.new("ShaderNodeMix"); jan.data_type = "RGBA"; jan.blend_type = "MULTIPLY"; jan.clamp_result = False
     L.new(mth("SUBTRACT", sv.outputs[0], 1.0), jan.inputs["Factor"])
-    L.new(sel.outputs["Result"], jan.inputs["A"]); jan.inputs["B"].default_value = (1.30, 1.27, 1.55, 1)
+    L.new(sel.outputs["Result"], jan.inputs["A"]); jan.inputs["B"].default_value = (1.05, 0.98, 1.16, 1)
     # 斜めから見ると葉の先が光り、上から見ると葉の間の影が見える(写真 SS2・K04: 手前ほど暗い)
     dt = N.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"
     L.new(geo.outputs["Incoming"], dt.inputs[0]); dt.inputs[1].default_value = (0, 0, 1)
@@ -375,8 +375,26 @@ def _grass():
     bump.inputs["Strength"].default_value = 0.25
     bump.inputs["Distance"].default_value = 0.03
     L.new(fine.outputs["Fac"], bump.inputs["Height"])
+    # 立った葉は、日を背にして見ると正面から日を受けて明るい(低い日の写真 K07 で芝だけが 3 倍明るい)。面の向きを見る側へ傾けて表す。日の向きは sky._sun が入れる
+    sn = N.new("ShaderNodeCombineXYZ")
+    for i_, lab in enumerate(("sun_x", "sun_y")):
+        v_ = N.new("ShaderNodeValue"); v_.label = lab; v_.outputs[0].default_value = 0.0
+        L.new(v_.outputs[0], sn.inputs[i_])
+    flat = N.new("ShaderNodeVectorMath"); flat.operation = "MULTIPLY"
+    L.new(geo.outputs["Incoming"], flat.inputs[0]); flat.inputs[1].default_value = (1, 1, 0)
+    ds = N.new("ShaderNodeVectorMath"); ds.operation = "DOT_PRODUCT"
+    L.new(flat.outputs[0], ds.inputs[0]); L.new(sn.outputs[0], ds.inputs[1])
+    tl = N.new("ShaderNodeVectorMath"); tl.operation = "SCALE"
+    L.new(flat.outputs[0], tl.inputs[0]); L.new(mth("MULTIPLY", mth("MAXIMUM", ds.outputs["Value"], 0.0), BLADE), tl.inputs["Scale"])
+    ad = N.new("ShaderNodeVectorMath"); ad.operation = "ADD"
+    L.new(tl.outputs[0], ad.inputs[0]); ad.inputs[1].default_value = (0, 0, 1)
+    nm = N.new("ShaderNodeVectorMath"); nm.operation = "NORMALIZE"; L.new(ad.outputs[0], nm.inputs[0])
+    L.new(nm.outputs[0], bump.inputs["Normal"])
     L.new(bump.outputs["Normal"], b.inputs["Normal"])
     return m
+
+
+BLADE = 0.4                                          # 芝の葉の立ち具合(上の、面の傾きの強さ)
 
 
 def _winter_grass(N, L, geo, sep, fine):
@@ -1008,7 +1026,7 @@ define("panel_dark", color=srgb(74, 80, 88), rough=0.7)                      # 1
 define("panel_side", color=srgb(132, 135, 138), rough=0.7)                   # 縦じまの張り出しの側面
 define("glass_back", color=srgb(120, 140, 146), rough=0.05, metal=0.55, spec=1.0, coat=1.0)
 define("mullion_navy", color=srgb(40, 48, 66), rough=0.5, metal=0.3)
-define("siding_dark", color=srgb(46, 47, 49), rough=0.6)
+define("siding_dark", color=srgb(38, 39, 41), rough=0.65)
 define("stripe_white", color=srgb(234, 234, 229), rough=0.6)
 define("stripe_grey", color=srgb(188, 188, 189), rough=0.6)
 define("stripe_mid", color=srgb(156, 157, 158), rough=0.6)
@@ -1016,7 +1034,7 @@ define("stripe_dark", color=srgb(94, 96, 98), rough=0.6)
 define("stripe_rib", color=srgb(106, 108, 111), rough=0.6)
 define("stripe_line", color=srgb(146, 148, 151), rough=0.5)
 define("stripe_joint", color=srgb(60, 62, 66), rough=0.8)
-define("stair_black", color=srgb(52, 58, 64), rough=0.5, metal=0.3)
+define("stair_black", color=srgb(48, 52, 56), rough=0.6, metal=0.1)
 
 def _leaf(name, cols):
     """小さな葉。房ごとの乱数で色を選び、裏からの光を少し通す。"""
@@ -1179,4 +1197,4 @@ define("stair_under", color=srgb(46, 48, 50), rough=0.8)
 _builders["blind_back"] = lambda: emissive("blind_back", srgb(168, 184, 186), 0.42, 0.5, base=srgb(170, 180, 180))
 define("rail_white", color=srgb(228, 230, 230), rough=0.35, metal=0.2)
 define("glass_end", color=srgb(150, 166, 170), rough=0.12, metal=0.35, spec=0.8)      # 縦の格子の奥のガラス
-define("ticket_glass", color=srgb(112, 118, 116), rough=0.08, metal=0.2, spec=0.9)
+define("ticket_glass", color=srgb(92, 94, 90), rough=0.08, metal=0.1, spec=0.9)

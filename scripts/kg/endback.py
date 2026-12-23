@@ -72,7 +72,7 @@ def path(s=-1):
     A, B = inter(L[0], L[1]), inter(L[1], L[2])
     P0 = (L[0][0][0], K()["west_end_y"])
     P3 = (K()["east_end_x"], L[2][0][1])
-    P = [P0] + _corner(A, P0, B, 1.1) + _corner(B, A, P3, 0.7) + [P3]
+    P = [P0] + _corner(A, P0, B, 0.5) + _corner(B, A, P3, 0.4) + [P3]
     return P, A, B
 
 
@@ -155,9 +155,11 @@ def _band(c, s):
             mb.face((a(o0, z0, -1), a(o0, z0, 1), a(o1, z1, 1), a(o1, z1, -1)), j)
     x0 = P[0][0]
     y = k["joint_y0"]
-    while y > A[1] + 1.5:
+    while y > -38.0:
         vj((x0, y), (1.0, 0.0))
         y -= k["joint_dy"]
+    for y in k["joint_west"]:                                            # 角の手前は割りつけが変わる(写真 K03)
+        vj((x0, y), (1.0, 0.0))
     L = math.dist(A, B)
     r2 = math.sqrt(0.5)
     for d in k["joint_corner"]:
@@ -176,17 +178,16 @@ def _band(c, s):
         w = 0.42
         q = lambda a, z, e: (o[0] + t[0] * a + n[0] * (off(z) - e), o[1] + t[1] * a + n[1] * (off(z) - e), z)
         za, zb = zc - 0.24, zc + 0.24
-        mb.face((q(-w, za, 0.012), q(w, za, 0.012), q(w, zb, 0.012), q(-w, zb, 0.012)), cop)
+        mb.face((q(-w, za, 0.012), q(w, za, 0.012), q(w, zb, 0.012), q(-w, zb, 0.012)), skin)      # 帯と同じ色の板(写真 K03)
         for (a0, a1, z0, z1) in ((-w - 0.015, -w, za, zb), (w, w + 0.015, za, zb), (-w - 0.015, w + 0.015, zb, zb + 0.015), (-w - 0.015, w + 0.015, za - 0.015, za)):
             mb.face((q(a0, z0, 0.013), q(a1, z0, 0.013), q(a1, z1, 0.013), q(a0, z1, 0.013)), j)
     # 上の縁の小さなカメラ(白い丸い頭、写真 K02・K03)と、南東の角の濃い街灯
     w = M.get("white_paint")
     for (x, y) in ((x0 + 0.2, 24.5), (-86.4, -51.9)):
         mb.cyl((x, y, 10.93), (x, y, 11.36), 0.045, w, n=10)              # 太い支柱、斜めに見下ろす筒の頭 2 つ(写真 K02 の寄り)
-        for (dx, dy, r, l) in ((-0.16, 0.06, 0.085, 0.30), (0.10, -0.24, 0.075, 0.24)):
-            mb.cyl((x, y, 11.30), (x + dx * 0.5, y + dy * 0.5, 11.42), 0.03, w, n=8)
-            p = (x + dx * 0.4, y + dy * 0.4, 11.40)
-            mb.cyl((p[0] - dx * l, p[1] - dy * l, p[2] - 0.06), (p[0] + dx * 1.1, p[1] + dy * 1.1, p[2] + 0.17), r, w, n=14, caps=True)
+        for (dx, dy, r) in ((-0.10, 0.03, 0.085), (0.05, -0.17, 0.075)):
+            mb.cyl((x, y, 11.30), (x + dx, y + dy, 11.42), 0.03, w, n=8)
+            mb.cyl((x + dx * 0.9, y + dy * 0.9, 11.36), (x + dx * 1.6, y + dy * 1.6, 11.56), r, w, n=16, caps=True)
     n = M.get("lamp_navy")
     x, y = -74.6, -62.8                                                  # 根もとは最上段の床(写真 EE): 広がった足、太い下の部分、細い上の部分
     mb.cyl((x, y, 9.47), (x, y, 9.56), 0.17, n, n=14, r1=0.11)
@@ -230,8 +231,10 @@ def _columns(c, s):
         P = lambda a, b, z: (p[0] + t[0] * a + n[0] * b, p[1] + t[1] * a + n[1] * b, z)
         ring = ((-w, 0.0), (w, 0.0), (w, d), (-w, d))
         if pent:
-            e = 0.62 * math.tan(math.pi / 8)
-            ring = ((-0.62, e), (0.0, 0.0), (0.62, e), (0.62, d), (-0.62, d))
+            q, D = 0.8, 0.8                                              # 幅 0.8 m の 2 つの面が南の面と斜めの面にそれぞれ平行。側面は各面に直角(写真 K03 の拡大)
+            u, v = q * math.cos(math.pi / 8), q * math.sin(math.pi / 8)
+            u2, v2 = u - D * math.sin(math.pi / 8), v + D * math.cos(math.pi / 8)
+            ring = ((-u, v), (0.0, 0.0), (u, v), (u2, v2), (-u2, v2))
         zt = k["col_top"]                                                # 帯の丸みに前の角が少し出る。上は平らに切る(写真 K02 の 9 本)
         mb.face([P(a, b, zt) for (a, b) in ring], conc)
         for (a0, b0), (a1, b1) in zip(ring, ring[1:] + ring[:1]):
@@ -260,6 +263,9 @@ def _columns(c, s):
         if s < 0 and lab:                                               # 出入口の札(西を向く側の面、写真 K02)
             o = Vector(P(w + 0.006, d * 0.5, 5.43)) if not pent else Vector(P(0.626, (d + 0.25) / 2, 5.56))
             nn = (t[0], t[1], 0.0)
+            if pent:                                                     # 札は西を向く側面(法線 +Y)
+                nn = (0.0, 1.0, 0.0)
+                o = Vector((*P((u + u2) / 2, (v + v2) / 2, 5.56)[:2], 5.56)) + Vector((0.0, 0.006, 0.0))
             text_obj("gate_" + lab, lab, 0.58, M.get("text_gate"), c, o, nn, extrude=0.004)
             text_obj("gate_w_" + lab, "GATE", 0.13, M.get("text_gate"), c, o + Vector((0, 0, 0.42)), nn, extrude=0.004)
     # 柱の黒い小さな掲示板(K02 で 3 本目と 7 本目)
@@ -753,6 +759,8 @@ def _ticket(c):
 
     def slab(s0, s1, o, za, zb, mat):
         """前の線から o 引っ込んだ面を前の面として、大階段の壁までの台形の板。"""
+        while P(s0, o, 0)[1] > ye(P(s0, o, 0)[0]) and s0 < s1:           # 大階段の壁の中から始めない(前の面が斜めに出て窓を隠すため)
+            s0 += 0.05
         p, q = P(s0, o, 0), P(s1, o, 0)
         r = [(p[0], min(p[1], ye(p[0]))), (q[0], q[1]), (q[0], ye(q[0])), (p[0], ye(p[0]))]
         for u, v in zip(r, r[1:] + r[:1]):
