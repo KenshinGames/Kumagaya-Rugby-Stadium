@@ -8,7 +8,7 @@ import bpy
 import numpy as np
 
 GAP = 0.001
-SKIP = ("kseat", "seat", "tree", "tuft", "leaf", "jingu", "grass", "sign_", "gate_")
+SKIP = ("winter_", "summer_", "kseat", "seat", "tree", "tuft", "leaf", "jingu", "grass", "sign_", "gate_")
 
 
 def separate():

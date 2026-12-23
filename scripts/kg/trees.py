@@ -156,6 +156,118 @@ def _proto(kind, seed, leaf, bark):
     return me
 
 
+def _tubes(seg, S):
+    """枝をまとめて筒にする。S: [(p, q, r0, r1)]。1 本ずつ作ると遅いので numpy で一度に。"""
+    A = np.array([np.concatenate((p, q, (r0, r1))) for p, q, r0, r1 in S])
+    P, Q, R = A[:, :3], A[:, 3:6], A[:, 6:8]
+    d = Q - P
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    ref = np.where(np.abs(d[:, 2:3]) < 0.9, np.array((0.0, 0.0, 1.0)), np.array((1.0, 0.0, 0.0)))
+    a = np.cross(d, ref); a /= np.linalg.norm(a, axis=1, keepdims=True)
+    b = np.cross(d, a)
+    t = 2 * np.pi * np.arange(seg) / seg
+    o = a[:, None, :] * np.cos(t)[None, :, None] + b[:, None, :] * np.sin(t)[None, :, None]
+    V = np.concatenate((P[:, None, :] + o * R[:, 0][:, None, None], Q[:, None, :] + o * R[:, 1][:, None, None]), axis=1).reshape(-1, 3)
+    i = np.arange(seg); j = (i + 1) % seg
+    f = np.stack((i, j, seg + j, seg + i), axis=1)
+    F = (np.arange(len(S))[:, None, None] * (2 * seg) + f[None]).reshape(-1, 4)
+    return V, F
+
+
+def _bare(seed, bark, rmin=0.0045, depth=6, rstop=0.0030):
+    """葉の落ちたケヤキ(写真 B03 の北の土手の木): 幹は高さの 1/5 で 6〜8 本に分かれ、扇形に広がる。枝先は細かく分かれて霞のように見える。"""
+    rnd = random.Random(seed)
+    G = rnd.gauss
+    H = H0
+    segs = {10: [], 7: [], 5: [], 3: []}
+    tips = []
+
+    def unit(x, y, z):
+        k = 1.0 / math.sqrt(x * x + y * y + z * z)
+        return x * k, y * k, z * k
+
+    def grow(p, d, L, r, lv):
+        q, n = p, (3 if lv < 2 else 2)
+        for i in range(n):                                       # 少しずつ曲げる。上へ戻る力を弱くかける
+            d = unit(d[0] + G(0, 0.09), d[1] + G(0, 0.09), d[2] + G(0, 0.09) + (0.05 if lv else 0.0))
+            e = (q[0] + d[0] * L / n, q[1] + d[1] * L / n, q[2] + d[2] * L / n)
+            r1 = r * (1 - 0.32 * (i + 1) / n)
+            segs[7 if lv < 1 else (5 if lv < 3 else 3)].append((q, e, max(rmin, r * (1 - 0.32 * i / n)), max(rmin * 0.8, r1)))
+            if lv >= 1 and i < n - 1:                            # 途中からも小枝を出す
+                side(e, d, L * 0.6, r1 * 0.55, lv + 1)
+            q = e
+        if lv >= depth or r1 < rstop:
+            tips.append(q)
+            return
+        for k in range(2 if rnd.random() < 0.75 else 3):
+            side(q, d, L * rnd.uniform(0.70, 0.88), r1 * rnd.uniform(0.66, 0.82), lv + 1)
+
+    def side(p, d, L, r, lv):
+        if lv > depth or r < rstop * 0.6:
+            return
+        x, y, z = G(0, 1), G(0, 1), G(0, 1)
+        k = x * d[0] + y * d[1] + z * d[2]
+        x, y, z = unit(x - d[0] * k, y - d[1] * k, z - d[2] * k)
+        t = math.radians(rnd.uniform(14, 34))
+        c, s = math.cos(t), math.sin(t)
+        grow(p, (d[0] * c + x * s, d[1] * c + y * s, d[2] * c + z * s), L, r, lv)
+    top = (rnd.uniform(-0.1, 0.1), rnd.uniform(-0.1, 0.1), 0.19 * H)
+    segs[10] += [((0, 0, -0.4), (0, 0, 0.3), 0.30, 0.235), ((0, 0, 0.3), top, 0.235, 0.20)]
+    m = rnd.choice((6, 7, 8))
+    for i in range(m):
+        a = 2 * math.pi * (i + rnd.uniform(-0.25, 0.25)) / m
+        t = math.radians(rnd.uniform(24, 48) if i % 3 else rnd.uniform(6, 20))
+        grow((top[0], top[1], top[2] - rnd.uniform(0.0, 0.5)), (math.cos(a) * math.sin(t), math.sin(a) * math.sin(t), math.cos(t)),
+             rnd.uniform(2.1, 2.7), rnd.uniform(0.085, 0.12), 0)
+    Vs, Fs, n0 = [], [], 0
+    for k, S in segs.items():
+        v, f = _tubes(k, S)
+        Vs.append(v); Fs.append(f + n0); n0 += len(v)
+    nb = sum(len(f) for f in Fs)
+    rs = np.random.RandomState(seed)
+    T = np.array(tips)
+    T = T[rs.rand(len(T)) < min(1.0, 900.0 / len(T))]            # 枝先に残る赤茶の葉
+    n = len(T)
+    o = T + rs.normal(size=(n, 3)) * 0.08
+    a = rs.normal(size=(n, 3)); a *= 0.032 / np.linalg.norm(a, axis=1, keepdims=True)
+    b = np.cross(a, rs.normal(size=(n, 3))); b *= 0.016 / np.linalg.norm(b, axis=1, keepdims=True)
+    Vs.append(np.stack((o - a, o + b, o + a, o - b), axis=1).reshape(-1, 3))
+    Fs.append(n0 + np.arange(4 * n).reshape(-1, 4))
+    V, F = np.concatenate(Vs), np.concatenate(Fs)
+    V *= H / V[:, 2].max()
+    me = bpy.data.meshes.new("tree_bare_%d" % seed)
+    me.vertices.add(len(V)); me.vertices.foreach_set("co", V.astype(np.float32).ravel())
+    me.loops.add(F.size); me.loops.foreach_set("vertex_index", F.astype(np.int32).ravel())
+    me.polygons.add(len(F)); me.polygons.foreach_set("loop_start", np.arange(0, F.size, 4, dtype=np.int32))
+    me.materials.append(M._cache["leaf_left"]); me.materials.append(bark)
+    me.polygons.foreach_set("material_index", np.concatenate((np.ones(nb, dtype=np.int32), np.zeros(n, dtype=np.int32))))
+    me.update(calc_edges=True)
+    print("[trees] 葉のない木 %d 面(枝先 %d、幅 %.1f m)" % (len(F), len(tips), V[:, 0].max() - V[:, 0].min()))
+    return me
+
+
+_PAIR = {}
+
+
+def keyaki_pair(c, name, x, y, z, h, rnd, w=1.0, far=False):
+    """同じ場所に、冬の葉のない木と夏の葉のある木を置く。描くときの季節で片方だけにする(sky.set_season)。"""
+    _materials()
+    if not _PAIR:
+        _PAIR["winter"] = [_bare(31 + k, M._cache["bark"]) for k in range(3)]
+        _PAIR["winter_far"] = [_bare(51 + k, M._cache["bark_far"], 0.011, 5, 0.0) for k in range(4)]       # 遠くの木: 枝先を太めにして、細かい枝の霞を出す
+        _PAIR["summer"] = [_proto("keyaki", 431 + k, M._cache["foliage2"], M._cache["bark"]) for k in range(2)]
+    a = rnd.uniform(0, 2 * math.pi)
+    for k in ("winter", "summer"):
+        P = _PAIR["winter_far" if far and k == "winter" else k]
+        ob = bpy.data.objects.new("%s_%s" % (k, name), P[rnd.randrange(len(P))])
+        s = h / H0
+        ob.scale = (s * w, s * w, s)
+        ob.rotation_euler = (0, 0, a)
+        ob.location = (x, y, z)
+        ob.hide_render = k == "winter"
+        c.objects.link(ob)
+
+
 # 置き場所の種類 → 原型の割合
 MIX = {
     "row": {"keyaki": 0.8, "broad": 0.2},
@@ -179,11 +291,10 @@ SW_TREES = [(-142.1, 95.4, 15.7, 0.72, "keyaki"), (-142.5, 105.8, 16.4, 0.7, "br
             (-122.5, 141.7, 23.5, 0.8, "meta"), (-121.7, 157.0, 18.7, 0.72, "keyaki"), (-117.0, 147.6, 19.3, 0.72, "keyaki"), (-113.3, 153.1, 19.1, 0.72, "keyaki"),
             (-108.5, 145.6, 20.9, 0.72, "keyaki"), (-103.7, 154.0, 20.8, 0.8, "meta"), (-100.9, 146.1, 19.6, 0.8, "meta"), (-98.8, 152.2, 19.3, 0.72, "keyaki"),
             (-93.6, 146.4, 19.7, 0.72, "keyaki"), (-89.2, 150.4, 18.7, 0.72, "keyaki")]
-CLEAR = [(-48.0, -26.0, 94.0, 109.0), (-170.0, -94.0, 100.0, 164.0)]                 # この四角の中は写真の木だけにする
+CLEAR = [(44.0, 74.0, -178.0, -88.0), (-146.0, -126.0, -185.0, -100.0), (-48.0, -26.0, 94.0, 109.0), (-170.0, -94.0, 100.0, 164.0)]                 # この四角の中は写真の木だけにする
 
 
-def build_trees(pts, heights, c):
-    """pts: [(x, y, kind)]、heights: 各木の高さ。"""
+def _materials():
     if "foliage" not in M._cache:
         s = M.srgb
         M._cache["foliage"] = _foliage("foliage", [(0.0, s(30, 38, 22)), (0.35, s(44, 54, 28)), (0.7, s(62, 72, 36)), (0.93, s(88, 94, 48)), (1.0, s(116, 108, 60))], s(84, 96, 36))
@@ -192,13 +303,22 @@ def build_trees(pts, heights, c):
         M._cache["foliage4"] = _foliage("foliage4", [(0.0, s(40, 58, 26)), (0.5, s(66, 88, 40)), (1.0, s(98, 112, 56))], s(110, 124, 48), winter=s(154, 104, 96))
         M._cache["foliage_core"] = M._principled("foliage_core", s(24, 34, 18), rough=0.95)
         M._cache["foliage_core4"] = M._principled("foliage_core4", s(88, 64, 56), rough=0.95)     # 冬に葉の色が変わる木の芯
+        M._cache["leaf_left"] = M._principled("leaf_left", s(128, 74, 58), rough=0.8)
+        M._cache["bark_far"] = M._principled("bark_far", s(112, 92, 86), rough=0.9)
         M._cache["bark"] = M._principled("bark", s(74, 64, 56), rough=0.9)
+
+
+def build_trees(pts, heights, c):
+    """pts: [(x, y, kind)]、heights: 各木の高さ。"""
+    _materials()
     leaf = {"broad": "foliage", "keyaki": "foliage2", "conifer": "foliage3", "meta": "foliage4"}
     protos = {k: [_proto(k, 100 * i + j + 7, M._cache[leaf[k]], M._cache["bark"]) for j in range(VARIANTS)] for i, k in enumerate(SHAPES)}
     rnd = random.Random(2718)
     items = [(x, y, kind, h, 1.0) for (x, y, kind), h in zip(pts, heights) if not any(a <= x <= b and p <= y <= q for (a, b, p, q) in CLEAR)]
     items += [(x, y, "photo", h, w) for (x, y, h, w) in PHOTO_TREES]
     items += [(x, y, "=" + kind, h, w) for (x, y, h, w, kind) in SW_TREES]
+    from . import bground
+    items += [(x, y, "=" + kind, h, w) for (x, y, h, w, kind) in bground.SHRUBS]
     for idx, (x, y, kind, h, w) in enumerate(items):
         mix = MIX.get(kind.lstrip("="), MIX["osm"])
         r, acc, sel = rnd.random(), 0.0, next(iter(mix))
@@ -209,6 +329,10 @@ def build_trees(pts, heights, c):
                 break
         if kind[0] == "=":
             sel, kind = kind[1:], "photo"
+        if sel == "keyaki":
+            keyaki_pair(c, "tree_%04d" % idx, x, y, terrain.gz(x, y) - 0.05, h, rnd, w * (rnd.uniform(0.85, 1.05) if kind != "photo" else 1.0),
+                        far=x * x + y * y > 130.0 ** 2)
+            continue
         ob = bpy.data.objects.new("tree_%04d" % idx, protos[sel][rnd.randrange(VARIANTS)])
         s = h / H0
         f = w * (rnd.uniform(0.88, 1.12) if kind != "photo" else 1.0)

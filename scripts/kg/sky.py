@@ -237,8 +237,13 @@ def setup_cloudy(scene, az, el):
     seen = N.new("ShaderNodeBackground")
     L.new(ramp.outputs[0], seen.inputs["Color"]); L.new(mr.outputs["Result"], seen.inputs["Strength"])
     fill = N.new("ShaderNodeBackground")
-    fill.inputs["Color"].default_value = (0.70, 0.72, 0.76, 1)
-    fill.inputs["Strength"].default_value = CLOUDY_FILL
+    # 曇り空の明るさは天頂で高く地平で低い(CIE の曇天に近い分布)。水平な面の明るさは一様な空と同じで、鉛直な壁は 0.76 倍になる。
+    # 色は写真(白が中性)に合わせて、空の見た目より暖かくする
+    fill.inputs["Color"].default_value = (0.73, 0.72, 0.705, 1)
+    g1 = N.new("ShaderNodeMath"); g1.operation = "MAXIMUM"; L.new(sep.outputs["Z"], g1.inputs[0]); g1.inputs[1].default_value = 0.0
+    g2 = N.new("ShaderNodeMath"); g2.operation = "MULTIPLY_ADD"; L.new(g1.outputs[0], g2.inputs[0])
+    g2.inputs[1].default_value = 0.975 * CLOUDY_FILL; g2.inputs[2].default_value = 0.35 * CLOUDY_FILL
+    L.new(g2.outputs[0], fill.inputs["Strength"])
     lp = N.new("ShaderNodeLightPath")
     a = N.new("ShaderNodeMath"); a.operation = "MAXIMUM"
     L.new(lp.outputs["Is Camera Ray"], a.inputs[0]); L.new(lp.outputs["Is Glossy Ray"], a.inputs[1])
@@ -373,6 +378,11 @@ def set_season(winter):
         for n in (m.node_tree.nodes if m.use_nodes else []):
             if n.type == "VALUE" and n.label == "winter":
                 n.outputs[0].default_value = float(winter)
+    for ob in bpy.data.objects:                                      # 冬だけ・夏だけの物(葉のない木と落ち葉、葉のある木)
+        if ob.name.startswith("winter_"):
+            ob.hide_render = float(winter) < 0.5
+        elif ob.name.startswith("summer_"):
+            ob.hide_render = float(winter) >= 0.5
 
 
 def sun_strength(el):

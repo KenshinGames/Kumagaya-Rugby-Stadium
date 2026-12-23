@@ -27,7 +27,7 @@ V, F, own = [], [], []
 for o in bpy.context.scene.objects:
     if o.type != "MESH" or o.instance_type != "NONE" or (o.parent and o.parent.instance_type != "NONE") or o.hide_render or len(o.data.polygons) > 400000:
         continue
-    if o.name.startswith(("kseat", "seat", "tree", "tuft", "leaf", "jingu", "grass", "sign_", "gate_")):
+    if o.name.startswith(("winter_", "summer_", "kseat", "seat", "tree", "tuft", "leaf", "jingu", "grass", "sign_", "gate_")):
         continue
     me, mw = o.data, o.matrix_world
     co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co)

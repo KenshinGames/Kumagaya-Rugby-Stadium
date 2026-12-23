@@ -80,7 +80,7 @@ def _roof(c, b):
     y = yp - 1.2
     while y > -74.0:
         z = zsoffit(b, y)
-        mb.box(-x + 0.3, x - 0.3, y - 0.06, y + 0.06, z - 0.22, z - 0.05, blk)
+        mb.box(-x + 0.8, x - 0.8, y - 0.06, y + 0.06, z - 0.22, z - 0.05, blk)
         y -= 1.6
     # 梁: 先は薄いくさび、Y −45.9 で段がついて下の縁の太い H 形になる
     N = int(62.4 / R["pitch"] + 0.5)
@@ -100,7 +100,14 @@ def _roof(c, b):
             mb.face(q[::-sg], blk)
         mb.face(((xx - 0.16, y1, z1), (xx + 0.16, y1, z1), (xx + 0.16, y1, z1 + 0.15), (xx - 0.16, y1, z1 + 0.15))[::-1], blk)
     # 後ろの縁と左右の縁の下の面
-    mb.face(((-x, yb, zb - 0.6), (x, yb, zb - 0.6), (x, yb, zb), (-x, yb, zb)), white)
+    mb.face(((-x, yb + 0.12, zb - 0.6), (x, yb + 0.12, zb - 0.6), (x, yb + 0.12, zb), (-x, yb + 0.12, zb)), white)      # 裏の帯の上の縁より内に置く
+    stud = lambda xx, y, z: mb.cyl((xx, y, z - 0.02), (xx, y, z + 0.13), 0.022, white, n=6)
+    for sg in (-1, 1):                                                  # 縁にそう白い小さな棒(導線の支え。写真 K03・EE の拡大で約 2 m おき)
+        for k in range(17):
+            y = yf - 0.4 + (yb + 0.8 - yf) * k / 16
+            stud(sg * (x - 0.12), y, zf + (zb - zf) * (y - yf) / (yb - yf))
+    for k in range(65):
+        stud(-x + 0.12 + (2 * x - 0.24) * k / 64, yb + 0.15, zb + 0.01)
     mb.build("main_roof", c)
 
 
@@ -140,15 +147,19 @@ def _catwalk(c, b):
 
 
 def _gable(c, b, s):
-    """妻のガラス: 前の縁は黒い太い枠、縦の細い方立 1.2 m おき、横の桟 1 本、まわりは白い連続した縁(下の後ろの角は丸い)。"""
+    """妻のガラス。写真 K03・EE の交点と K01 で測った(±0.1 m): ガラスの面は白い縁の外の面から 0.5 m 奥。方立は 1.25 m おきの細い金属の
+    キャップ(幅 6 cm)で、内側に奥行 0.22 m のひれ。横の桟 1 本と、そのすぐ奥の丸い鋼管。前の斜めの枠は奥行 1.1 m の箱。
+    ガラスの奥 1.3 m に、板張りと波板の壁、太い柱 2 本、丸い柱 1 本。"""
     G = b["gable"]
     x = s * b["x_gable"]
+    g = x - s * G["recess"]                                             # ガラスの面
     gl, fr, rim = M.get("glass_gable"), M.get("gable_frame"), M.get("roof_white")
     P = [tuple(p) for p in G["glass"]]
     mb = MB()
     f = lambda q: q if s < 0 else q[::-1]
-    Q = [P[0], P[1]] + rim_curve(b)[1][1:]
-    mb.face(f([(x - s * 0.12, y, z) for (y, z) in Q]), gl)
+    R, ins = rim_curve(b)                                               # 外の線と、内の線(ガラスの縁)
+    Q = [P[0], P[1]] + ins[1:]
+    mb.face(f([(g, y, z) for (y, z) in Q]), gl)
     top = lambda y: P[0][1] + (P[-1][1] - P[0][1]) * (y - P[0][0]) / (P[-1][0] - P[0][0])
 
     def bottom(y):
@@ -159,36 +170,43 @@ def _gable(c, b, s):
             if y1 <= y <= y0 and y1 < y0:
                 return z0 + (z1 - z0) * (y - y0) / (y1 - y0)
         return L[-2][1]
-    # 前の斜めの太い枠
+    xbox = lambda d0, d1: sorted((g + s * d0, g + s * d1))              # ガラスの面から外へ +、内へ −
+    # 前の斜めの箱(外の縁は細く、ピッチから見ると幅 1.1 m の暗い面)
     (ya, za), (yb, zb) = P[0], P[1]
-    k = 0.45
-    q = [(ya + 0.36, za - 0.06), (ya, za), (yb, zb), (yb + 0.34, zb - 0.06)]
-    for xx, sg in ((x + s * 0.05, 1), (x - s * 0.5, -1)):
-        mb.face(f([(xx, y, z) for (y, z) in q])[::sg], fr)
+    q = [(ya + 0.05, za - 0.02), (ya - 0.17, za - 0.02), (yb - 0.17, zb), (yb + 0.05, zb)]
+    for xx, sg in ((x + s * 0.02, 1), (x - s * 1.1, -1)):
+        mb.face(f([(xx, y, z) for (y, z) in q[::-1]])[::sg], fr)
     for i in range(4):
         p0, p1 = q[i], q[(i + 1) % 4]
-        r = [(x + s * 0.05, *p0), (x - s * 0.5, *p0), (x - s * 0.5, *p1), (x + s * 0.05, *p1)]
-        mb.face(f(r), fr)
-    # 方立、横の桟、上下の枠
-    y = P[0][0] - 0.8
+        r = [(x + s * 0.02, *p0), (x - s * 1.1, *p0), (x - s * 1.1, *p1), (x + s * 0.02, *p1)]
+        mb.face(f(r)[::-1], fr)
+    # 方立、横の桟と鋼管
+    y = G["mullion_y0"]
     while y > P[-1][0] + 0.4:
-        a, e = sorted((x - s * 0.22, x - s * 0.04))                    # 奥行のある方立(写真 K01 の拡大: 斜めに見て、ガラスと半々に見える)
-        mb.box(a, e, y - 0.04, y + 0.04, bottom(y), top(y), fr)
+        a, e = xbox(0.05, -0.02)
+        mb.box(a, e, y - 0.026, y + 0.026, bottom(y), top(y) - 0.02, fr)
+        a, e = xbox(-0.02, -0.24)
+        mb.box(a, e, y - 0.025, y + 0.025, bottom(y), top(y), fr)
         y -= G["mullion"]
     zt = G["transom"]
     yt = P[0][0] + (P[1][0] - P[0][0]) * (zt - P[0][1]) / (P[1][1] - P[0][1])
-    a, e = sorted((x - s * 0.24, x - s * 0.04))
-    mb.box(a, e, P[-1][0] - 0.1, yt, zt - 0.05, zt + 0.05, fr)
+    a, e = xbox(0.05, -0.04)
+    mb.box(a, e, P[-1][0] + 0.05, yt, zt - 0.03, zt + 0.03, fr)
+    mb.cyl((g - s * 0.45, P[-1][0] + 0.1, zt - 0.1), (g - s * 0.45, yt - 0.1, zt - 0.1), 0.18, M.get("gable_tube"), n=20)
+    # まわりの枠と、上の枠の奥の明るい横材
     for (p, q2) in zip(Q[1:] + [Q[0]], Q[2:] + [Q[0], Q[0]]):
         if p != q2:
-            mb.bar((x - s * 0.1, p[0], p[1]), (x - s * 0.1, q2[0], q2[1]), 0.12, 0.1, fr)
-    # 白い縁: 外の線と、ガラスの線の間の面、下の面(内へ 0.9 m)
-    R, ins = rim_curve(b)                                               # 外の線と、内の線(ガラスの縁)
+            mb.bar((g, p[0], p[1]), (g, q2[0], q2[1]), 0.1, 0.07, fr)
+    mb.bar((g + s * 0.02, P[0][0] - 0.1, top(P[0][0] - 0.1) - 0.07), (g + s * 0.02, P[-1][0], top(P[-1][0]) - 0.07), 0.14, 0.07, M.get("beam_black"))     # ガラスの上の暗い枠
+    mb.bar((g - s * 0.3, P[0][0] - 0.6, top(P[0][0] - 0.6) - 0.3), (g - s * 0.3, P[-1][0] + 0.1, top(P[-1][0] + 0.1) - 0.3), 0.1, 0.07, M.get("siding_light"))
+    # 白い縁: 外の線と、ガラスの線の間の面、下の面(内へ 1.4 m)、ガラスまでの奥まりの面
     for (r0, r1, i0, i1) in zip(R, R[1:], ins, ins[1:]):
         mb.face(f([(x, *r0), (x, *i0), (x, *i1), (x, *r1)])[::-1], rim)
+        mb.face(f([(x, *i0), (g, *i0), (g, *i1), (x, *i1)])[::-1], rim)
     for (r0, r1) in zip(R, R[1:]):
         mb.face(f([(x, *r0), (x, *r1), (x - s * 1.4, *r1), (x - s * 1.4, *r0)])[::-1], rim)
     mb.face(f([(x, *R[0]), (x - s * 1.4, *R[0]), (x - s * 1.4, *ins[0]), (x, *ins[0])])[::-1], rim)
+    mb.face(f([(x, *P[-1]), (g, *P[-1]), (g, *P[0]), (x, *P[0])])[::-1], rim)
     (yf, zf), (yk, zk) = b["roof"]["front"], b["roof"]["back"]          # 上の縁(屋根の横の面)
     mb.face(f([(x, yf - 0.22, b["roof"]["soffit"][1] - 0.28), (x, yf, zf), (x, yk, zk), (x, P[-1][0], P[-1][1]), (x, P[0][0], P[0][1])])[::-1], rim)
     mb.face(f([(x, yf - 0.22, b["roof"]["soffit"][1] - 0.28), (x, P[0][0], P[0][1]), (x - s * 1.6, P[0][0], P[0][1] + 0.15), (x - s * 1.6, yf - 0.22, b["roof"]["soffit"][1] - 0.2)])[::-1], M.get("soffit_panel"))
@@ -196,12 +214,39 @@ def _gable(c, b, s):
     # ガラスの奥: 床と段の側面をかくす、下の端の灰緑の板(写真 EE)
     T0 = (-58.2, 12.2)
     pan = [T0, (-62.4, 15.35), (-75.4, 15.45), (-74.8, 15.3), (-74.0, 14.78), (-60.4, 12.14)]
-    mb.face(f([(x - s * 0.5, yy, zz) for (yy, zz) in pan]), M.get("spandrel"))
-    # 後ろの部屋の壁(縦の柱と、灰色の板。写真 EE)
-    xw = x - s * 1.6
-    mb.face(f([(xw, -63.6, 15.4), (xw, -75.4, 15.4), (xw, -75.4, top(-75.4) - 0.2), (xw, -63.6, top(-63.6) - 0.9)]), M.get("lounge_grey"))
-    for yy in (-63.4, -69.0, -73.2):
-        mb.box(xw - 0.3, xw + 0.3, yy - 0.35, yy + 0.35, 15.4, top(yy) - 0.3, M.get("concrete_light"))
-    for zz in (17.0, 18.6):
-        mb.box(min(xw, xw + s * 0.1), max(xw, xw + s * 0.1), -75.3, -64.4, zz, zz + 0.05, M.get("white_paint"))
+    mb.face(f([(g - s * 0.045, yy, zz) for (yy, zz) in pan]), M.get("spandrel"))
+    # 後ろの壁
+    W = G["inner"]
+    xw = s * W["wall_x"]
+    lt, bd, jn, wh = M.get("siding_light"), M.get("gable_board"), M.get("siding_joint"), M.get("concrete_light")
+    ztop = lambda y: zsoffit(b, y) - 0.05
+    y0, y1 = W["board"][0], W["col_back"][1]
+    mb.face(f([(xw, y0, 15.2), (xw, y1, 15.2), (xw, y1, ztop(y1)), (xw, y0, ztop(y0))]), lt)
+    y = y0 - 0.06
+    while y > y1:                                                       # 波板の山
+        if y > W["board"][1] or W["corr"][1] < y < W["corr"][0]:
+            a, e = sorted((xw, xw + s * 0.035))
+            mb.box(a, e, y - 0.032, y + 0.032, W["board"][2] if y > W["board"][1] else 15.2, ztop(y) - 0.05, lt)
+        y -= 0.13
+    a, e = sorted((xw, xw + s * 0.09))
+    mb.box(a, e, W["board"][1], y0, 15.2, W["board"][2], bd)
+    a, e = sorted((xw + s * 0.09, xw + s * 0.095))
+    for z in W["board_joints"]:
+        mb.box(a, e, W["board"][1], y0, z - 0.015, z + 0.015, jn)
+    for i in range(1, 4):
+        yy = y0 + (W["board"][1] - y0) * i / 4
+        mb.box(a, e, yy - 0.008, yy + 0.008, 15.2, W["board"][2], jn)
+    a, e = sorted((xw + s * 0.035, xw + s * 0.16))
+    for z in W["girts"]:
+        mb.box(a, e, W["corr"][1], W["corr"][0], z - 0.05, z + 0.05, M.get("siding_mid"))
+    for yy in W["posts"]:
+        mb.box(a - 0.02, e + 0.02, yy - 0.05, yy + 0.05, 15.2, ztop(yy) - 0.05, M.get("siding_mid"))
+    for (ya, yb, xf) in (W["col_front"], W["col_back"]):
+        a, e = sorted((s * xf, s * (xf - 1.0)))
+        mb.box(a, e, yb, ya, 16.4 if yb < -70 else 12.4, ztop(yb), wh)
+        a, e = sorted((s * xf, s * (xf + 0.004)))
+        mb.box(a, e, yb, ya, 20.62, 20.65, jn)
+    (yp, rp, xp) = W["pipe"]
+    mb.cyl((s * xp, yp, 15.2), (s * xp, yp, ztop(yp)), rp, wh, n=20)
+    mb.cyl((s * xp, yp, 20.0), (s * xp, yp, 20.12), rp + 0.03, wh, n=20)
     mb.build("main_gable_%s" % ("s" if s < 0 else "n"), c)

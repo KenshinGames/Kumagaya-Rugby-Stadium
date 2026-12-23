@@ -1,7 +1,7 @@
 # blender -b build/kumagaya.blend -P pick.py -- EE x,y x,y ...  (元の写真の画素) : その画素に写っている物の名前・素材・位置
 import bpy,sys,json,math
 from mathutils import Vector
-sys.path.insert(0,'/Users/kenshin/Claude Code/kumagaya-rugby/tools')
+import os; sys.path.insert(0, os.path.join(os.path.dirname(bpy.data.filepath), '..', 'tools'))
 from px3d import Cam
 a=sys.argv[sys.argv.index('--')+1:]
 c=Cam(a[0]); dg=bpy.context.evaluated_depsgraph_get(); sc=bpy.context.scene

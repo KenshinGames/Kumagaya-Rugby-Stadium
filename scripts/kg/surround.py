@@ -188,8 +188,11 @@ def _ground(c):
 
 
 def _areas(S, c):
+    from . import bground
     mb = MB()
     for a in S["areas"]:
+        if bground.is_ground(a):          # 東の練習グラウンドは bground.py
+            continue
         name, z = AREA_MAT[a["kind"]]
         terrain.drape(mb, a["poly"], z, M.get(name))
     mb.build("areas", c)

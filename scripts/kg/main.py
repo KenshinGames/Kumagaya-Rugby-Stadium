@@ -338,34 +338,50 @@ def _ends(c):
             if y1 <= y <= y0:
                 return z0 + (z1 - z0) * (y - y0) / (y1 - y0)
         return R[0][1]
+    fz = E["fin_z"]
     for s in (-1, 1):
         x = s * E["x"]
-        y0, y1 = E["y"]
-        f0, f1 = E["fins"]
-        z0 = 5.6                                                       # 外の大階段の上の床から
-        def wall(ya, yb, m, off=0.0, za=None):
-            n = 6
+        f0, f1, fp = E["fins"]
+        c0, c1 = E["col"]
+        w0, w1 = E["wall"]
+        z0 = 4.3                                                       # 外の大階段の上の床から
+
+        def wall(ya, yb, m, xx, za, n=4):
+            """X = xx の面。上は白い縁の下の線まで。"""
             for i in range(n):
                 p, q = ya + (yb - ya) * i / n, ya + (yb - ya) * (i + 1) / n
-                zz = za if za is not None else z0
-                r = [(x + s * off, p, zz), (x + s * off, q, zz), (x + s * off, q, under(q) + 0.3), (x + s * off, p, under(p) + 0.3)]
+                r = [(xx, p, za), (xx, q, za), (xx, q, under(q) + 0.3), (xx, p, under(p) + 0.3)]
                 mb.face(r if s < 0 else r[::-1], m)
-        wall(-63.2, f0, conc, 1.0)
-        wall(f1, y1, conc, 1.0)
-        mb.face([(x + s, y1, z0), (x - s * 1.0, y1, z0), (x - s * 1.0, y1, under(y1) + 0.3), (x + s, y1, under(y1) + 0.3)][::(1 if s > 0 else -1)], conc)
-        wall(f0, f1, dark, -0.6)                                       # ルーバーの奥の暗がりと、階段
-        for i in range(14):
-            yy = f0 - 0.6 - 0.36 * i
-            zz = 7.6 + 0.3 * i
-            mb.box(x - s * 0.5, x + s * 0.6, yy - 0.2, yy + 0.2, zz, zz + 0.07, M.get("concrete"))
-            mb.box(x + s * 0.55, x + s * 0.6, yy - 0.2, yy + 0.2, zz + 0.05, zz + 1.0, M.get("wall_grey"))
-        n = int(round((f0 - f1) / 0.24))
+        xc = x - s * 0.10                                              # 角の柱の面
+        wall(c0, c1, conc, xc, z0)
+        for y in (c0, c1):
+            r = [(xc, y, z0), (xc - s * 1.1, y, z0), (xc - s * 1.1, y, under(y) + 0.3), (xc, y, under(y) + 0.3)]
+            mb.face(r if (y == c1) == (s < 0) else r[::-1], conc)
+        for z in (5.57, 7.93, 9.40):
+            mb.box(min(xc, xc + s * 0.004), max(xc, xc + s * 0.004), c1, c0, z - 0.008, z + 0.008, M.get("joint_dark"), bottom=False)
+        wall(w0, w1, conc, x, z0)                                      # スタンドの帯との間の壁
+        mb.face([(x, w1, z0), (x - s * 0.8, w1, z0), (x - s * 0.8, w1, under(w1) + 0.3), (x, w1, under(w1) + 0.3)][::(-1 if s < 0 else 1)], conc)
+        # 縦の格子と、奥のガラス(縦の桟 3 本、横の桟 3 本)
+        xg = x - s * 0.65
+        wall(w1, c0, M.get("glass_end"), xg, fz)
+        for y in E["mull"]:
+            mb.box(min(xg, xg + s * 0.08), max(xg, xg + s * 0.08), y - 0.04, y + 0.04, fz, under(y) + 0.2, M.get("gable_frame"))
+        for z in E["bars"]:
+            mb.box(min(xg, xg + s * 0.06), max(xg, xg + s * 0.06), c0, w1, z - 0.03, z + 0.03, M.get("gable_frame"))
+        n = int(round((f0 - f1) / fp))
         for i in range(n + 1):
-            yy = f0 + (f1 - f0) * i / n
-            a, e = sorted((x + s * 0.80, x + s * 1.0))
-            mb.box(a, e, yy - 0.035, yy + 0.035, 7.35, under(yy) + 0.25, fin)
-        # 下の棒と、床板の下の天井
-        mb.box(min(x + s * 0.75, x + s * 1.02), max(x + s * 0.75, x + s * 1.02), f1, f0, 7.25, 7.4, M.get("grey_steel"))
+            yy = f0 - fp * i
+            a, e = sorted((x - s * 0.16, x))
+            mb.box(a, e, yy - 0.0225, yy + 0.0225, fz, under(yy) + 0.25, fin)
+        for z in (fz + 0.03, 10.44):
+            mb.box(min(x - s * 0.15, x - s * 0.05), max(x - s * 0.15, x - s * 0.05), f1, f0, z - 0.02, z + 0.02, M.get("grey_steel"))
+        # 格子の下は 2 階の通路への口。奥の暗い壁と天井
+        mb.box(min(x, x - s * 5.0), max(x, x - s * 5.0), c0, w1, fz - 0.05, fz, M.get("room_ceiling"))
+        xk = x - s * 5.0
+        mb.face([(xk, w1, z0), (xk, c0, z0), (xk, c0, fz), (xk, w1, fz)][::(1 if s < 0 else -1)], M.get("room_wall"))
+        for k in range(3):
+            y = w1 - 1.2 - 1.6 * k
+            mb.box(min(x - s * 0.8, x - s * 2.2), max(x - s * 0.8, x - s * 2.2), y - 0.03, y + 0.03, fz - 0.11, fz - 0.07, M.emissive("concourse_lamp", (1.0, 0.95, 0.85, 1.0), 2.6, 9.0, base=(0.8, 0.8, 0.78, 1.0)))
         # 白い縦の樋(写真 EE・K01)
         mb.cyl((s * 63.62, -61.9, 9.0), (s * 63.62, -61.9, 11.8), 0.11, M.get("white_paint"), n=12)
     # 南の端の外の床(写真 EE: 段の後ろの踊り場)と、北も同じ
