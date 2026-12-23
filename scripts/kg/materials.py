@@ -964,7 +964,7 @@ define("roof_blue", color=srgb(48, 70, 100), rough=0.95, spec=0.1)   # 北西の
 define("text_navy", color=srgb(24, 34, 62), rough=0.5)       # 帯の施設名の文字(写真 06 の濃い紺)
 
 
-def _stair_graphic(name, y_left=-63.1, width=9.6, height=5.57, z0=-1.16):
+def _stair_graphic(name, y_left=-63.1, width=9.6, height=5.64, z0=-1.23):
     """南の大階段の蹴上げの絵(assets/stair_graphic.png、tools/make_stair_graphic.py)。絵の左(西)の端が Y = y_left、
     下の端が Z = z0、幅 width・高さ height(階段の上り切る高さ)。世界の位置から絵の座標を計算するので、段ごとに絵の続きが貼られる。"""
     def build():
@@ -1053,6 +1053,19 @@ _builders["leaf_red"] = _leaf("leaf_red", [(0.0, srgb(84, 26, 32)), (0.35, srgb(
 define("siding_grey", color=srgb(112, 118, 126), rough=0.6)
 define("siding_mid", color=srgb(150, 154, 160), rough=0.6)
 define("siding_light", color=srgb(180, 182, 184), rough=0.6)
+for _i, _c in enumerate(((206, 207, 208), (176, 178, 181), (152, 155, 160), (130, 134, 140), (110, 115, 122))):    # 真ん中の棟の壁(下から上へ濃くなる。写真 K02)
+    define("siding_s%d" % _i, color=srgb(*_c), rough=0.6)
+define("bed_soil", color=srgb(92, 74, 62), rough=1.0)
+define("dry_stem_a", color=srgb(148, 84, 66), rough=0.9)
+define("dry_stem_b", color=srgb(176, 132, 104), rough=0.9)
+define("bush_green_a", color=srgb(74, 98, 48), rough=0.8)
+define("bush_green_b", color=srgb(96, 118, 62), rough=0.8)
+define("fence_frame", color=srgb(62, 66, 72), rough=0.5)
+define("fence_louver", color=srgb(118, 122, 128), rough=0.5)
+define("screen_mesh", color=srgb(24, 25, 28), rough=0.9)
+define("lid_frame", color=srgb(168, 164, 152), rough=0.8)
+define("lid_iron", color=srgb(70, 68, 66), rough=0.5, metal=0.4)
+define("lid_patch", color=srgb(118, 112, 104), rough=0.9)
 define("siding_joint", color=srgb(84, 88, 94), rough=0.8)
 define("door_white", color=srgb(226, 228, 226), rough=0.5)
 define("lamp_navy", color=srgb(40, 46, 56), rough=0.45, metal=0.3)

@@ -19,6 +19,14 @@ def _t():
     if not _T:
         with open(os.path.join(config.ROOT, "config", "terrain.json"), encoding="utf-8") as f:
             d = json.load(f)
+        # 南の広場: 標高データはスタンドの床の張り出しをならして高く出るので、舗装の高さ(写真 K02: 階段の先で −1.14)まで下げる
+        for i, row in enumerate(d["z"]):
+            x = d["min"] + d["step"] * i
+            if -117.0 < x < -83.0:
+                for j in range(len(row)):
+                    y = d["min"] + d["step"] * j
+                    if -40.0 < y < 41.0:
+                        row[j] = min(row[j], -114 - max(0.0, -106.0 - x) * 1.7 if x < -103.0 else -130)
         _T.update(z=d["z"], a=d["min"], s=d["step"], o=d["outer_cm"] / 100.0, n=len(d["z"]))
     return _T
 
