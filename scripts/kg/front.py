@@ -160,7 +160,7 @@ def _end(name, c):
     nw = (layout.xf(name).to_3x3() @ Vector((sw * (xb - xa) * m, -(yb - ya) * m, 0))).normalized()
     at = lambda x, z, o=0.006: Vector((sw * (ya + (yb - ya) * (x - xa) / (xb - xa)) + sw * (xb - xa) * m * o, x - w0 - (yb - ya) * m * o, z))
     x, z, h = E["s1"]
-    text_obj("end_no_" + name, "S1" if name == "south" else "N1", h, M.get("text_gate"), c, layout.xf(name) @ at(x, z), nw)
+    text_obj("end_no_" + name, "S1" if name == "south" else "N6", h, M.get("text_gate"), c, layout.xf(name) @ at(x, z), nw)
     for x in E["joints"]:
         zz = za + (zb_ - za) * (x - xa) / (xb - xa)
         mb.face([at(x - 0.009, 0.9), at(x + 0.009, 0.9), at(x + 0.009, zz), at(x - 0.009, zz)], jd)

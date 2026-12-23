@@ -277,6 +277,18 @@ def folds(st):
     return (inner, outer) if st["_k"] == 1 else (outer, inner)
 
 
+def fold_gap(st):
+    """折れ目の線から席の端までの空き (u の小さい側, 大きい側)。決めていなければ縦通路の半分ずつ。"""
+    G = st.get("fold_gap")
+    h = st.get("aisle_w", 0.93) / 2 + 0.04
+    if not G:
+        return (h, h)
+    if st["_k"] is None:
+        return (G["main"], G["main"])
+    inner, outer = G["facets"][st["_i"]]
+    return (inner, outer) if st["_k"] == 1 else (outer, inner)
+
+
 def width(st, d):
     a, b = u_range(st, d)
     return b - a

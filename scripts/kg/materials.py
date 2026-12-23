@@ -804,6 +804,9 @@ define("glass_dark", color=srgb(34, 44, 52), rough=0.05, spec=1.0, coat=1.0)
 define("poly_clear", color=srgb(225, 235, 240), rough=0.15, alpha=0.35)
 define("bench_blue", color=srgb(30, 60, 130), rough=0.5)
 define("fence_mesh", color=srgb(96, 112, 104), rough=0.6, metal=0.3, alpha=0.38)   # 網の柵(写真 018・025。目の細かい金網を半透明で)
+define("coping_metal", color=srgb(196, 202, 206), rough=0.22, metal=1.0)      # 西の出入口の笠木(空を映して水色、屋根を映して黒く見える)
+define("galv", color=srgb(200, 206, 208), rough=0.6)               # 席の下の亜鉛めっきの梁と受け
+define("grating", color=srgb(70, 68, 68), rough=0.8)                            # 横通路の排水の格子
 define("aluminium", color=srgb(190, 192, 194), rough=0.35, metal=0.9)
 define("roof_sheet", color=srgb(196, 198, 196), rough=0.55, metal=0.2)
 define("roof_under", color=srgb(214, 214, 210), rough=0.6)
@@ -851,6 +854,8 @@ _builders.update({
     "concrete_step": _concrete("concrete_step", srgb(172, 170, 164), rough=0.85, patch=0.08, streak=0.05),
     "concrete_floor": _concrete("concrete_floor", srgb(164, 162, 156), rough=0.85, patch=0.10, streak=0.0),
     "concrete_strip": _concrete("concrete_strip", srgb(180, 178, 170), rough=0.9, patch=0.12, streak=0.0),
+    "concrete_wall_base": _concrete("concrete_wall_base", srgb(158, 157, 152), rough=0.85, patch=0.06, streak=0.03),
+    "concrete_nose": _concrete("concrete_nose", srgb(188, 186, 180), rough=0.85, patch=0.06, streak=0.03),
     "coping": _concrete("coping", srgb(212, 210, 203), rough=0.7, bump=0.05, patch=0.06, streak=0.03),
     "coping_brown": _concrete("coping_brown", srgb(152, 138, 120), rough=0.8, patch=0.10, streak=0.05),
     "press_wall": _concrete("press_wall", srgb(176, 171, 163), rough=0.75, bump=0.05, patch=0.04, streak=0.04),
@@ -867,7 +872,7 @@ define("dome_metal", color=srgb(128, 142, 148), rough=0.35, metal=0.3)
 define("dome_white", color=srgb(236, 238, 240), rough=0.5)
 define("stad_seat", color=srgb(138, 150, 164), rough=0.6)
 define("stad_lamp", color=srgb(66, 78, 82), rough=0.3)
-define("seat_frame", color=srgb(82, 84, 87), rough=0.55, spec=0.35)  # 席の間の黒い板(写真では真っ黒でなく濃い灰)
+define("seat_frame", color=srgb(60, 62, 66), rough=0.55, spec=0.35)  # 席の間の黒い板(写真では真っ黒でなく濃い灰)
 define("seat_tag", color=srgb(196, 200, 202), rough=0.5)
 define("seat_no", color=srgb(150, 152, 158), rough=0.5)          # 背の裏の楕円の番号札(写真 SE2 の寄り: 白い席の上でも灰色に見える)
 define("cup_black", color=srgb(30, 31, 33), rough=0.45)

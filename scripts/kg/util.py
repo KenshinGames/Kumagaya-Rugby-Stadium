@@ -205,7 +205,7 @@ def _font(path):
 
 
 def text_obj(name, body, height, mat, collection, origin, normal, align="CENTER", jp=False, extrude=0.0,
-             max_width=None, up=(0, 0, 1), font=None):
+             max_width=None, up=(0, 0, 1), font=None, wide=1.0):
     """壁に貼る文字。origin は文字の基準点(左右は align、上下は中央)、normal は文字の面が向く向き。
     height は大文字の高さ(m)。メッシュに直して返す。"""
     cu = bpy.data.curves.new(name, "FONT")
@@ -227,6 +227,9 @@ def text_obj(name, body, height, mat, collection, origin, normal, align="CENTER"
     bpy.data.objects.remove(tmp)
     bpy.data.curves.remove(cu)
     me.name = name
+    if wide != 1.0:                                                    # 横へ広い字
+        for v in me.vertices:
+            v.co.x *= wide
     me.materials.append(mat)
     ob = bpy.data.objects.new(name, me)
     n = Vector(normal).normalized()
