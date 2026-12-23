@@ -43,6 +43,10 @@ def main():
     for tm in times:
         (sky.setup_day if tm == "day" else sky.setup_night)(scene)
         for v in views:
+            if tm == "day":
+                sky.setup_day(scene, *cameras.DAY_SUN.get(v, (sky.DAY_SUN_AZIMUTH, sky.DAY_SUN_ELEVATION)))
+            else:
+                scene.view_settings.exposure = cameras.NIGHT_EV.get(v, 0.0)
             cam = cameras.make(scene, v)
             scene.camera = cam
             scene.render.filepath = os.path.join(out, "%s%s_%s.%s" % (a.prefix, v, tm, ext))

@@ -968,7 +968,8 @@ define("fin_side", color=srgb(112, 120, 124), rough=0.6, metal=0.05)
 define("panel_end", color=srgb(76, 80, 88), rough=0.7)
 define("concrete_deep", color=srgb(120, 124, 126), rough=0.9)
 define("lamp_head", color=srgb(66, 76, 84), rough=0.4, metal=0.3)
-define("lamp_lens", color=srgb(206, 210, 208), rough=0.4)
+_builders["street_lens"] = lambda: emissive("street_lens", (1.0, 0.93, 0.80, 1.0), 0.0, 14.0, base=srgb(206, 210, 208))      # 街灯の下の面(夜に光る。色と強さは推定)
+_builders["tube_lamp"] = lambda: emissive("tube_lamp", (1.0, 0.95, 0.86, 1.0), 0.0, 9.0, base=srgb(236, 236, 232))           # 白い棒の灯り(昼は白い塗装に見える)
 define("shutter_black", color=srgb(54, 54, 59), rough=0.6)
 
 
@@ -1098,7 +1099,14 @@ define("panel_mid", color=srgb(83, 89, 98), rough=0.6)
 define("pipe_white", color=srgb(226, 230, 232), rough=0.5)
 define("joint_soft", color=srgb(158, 160, 160), rough=0.8)
 define("panel_side", color=srgb(143, 147, 152), rough=0.7)                   # 縦じまの張り出しの側面
-define("glass_back", color=srgb(120, 140, 146), rough=0.05, metal=0.55, spec=1.0, coat=1.0)
+def _glass_back():
+    """メインの裏の 3 階の窓。昼は空を映す不透明な面、夜は室内の明かりの色に光る(明るさは推定)。"""
+    m = _principled("glass_back", srgb(120, 140, 146), rough=0.05, metal=0.55, spec=1.0, coat=1.0, emit=(1.0, 0.88, 0.68, 1.0), emit_strength=0.0)
+    m["emit_day"], m["emit_night"] = 0.0, 0.42
+    return m
+
+
+_builders["glass_back"] = _glass_back
 define("mullion_navy", color=srgb(40, 48, 66), rough=0.5, metal=0.3)
 define("siding_dark", color=srgb(38, 39, 41), rough=0.65)
 define("stripe_white", color=srgb(230, 233, 236), rough=0.6)

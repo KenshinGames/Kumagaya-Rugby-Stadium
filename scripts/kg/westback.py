@@ -363,7 +363,7 @@ def _frames(c):
         for o, f in ((0.0, 1), (-0.6, -1)):
             mb.face(((b, yb + o, zb_), (a, ya + o, za), (a, ya + o, zsoff(ya + o)), (b, yb + o, zsoff(yb + o)))[::f], conc)
         mb.face(((a, ya, za), (b, yb, zb_), (b, yb - 0.6, zb_), (a, ya - 0.6, za)), conc)
-    lamp, tube = M.get("lamp_grey"), M.get("white_paint")
+    lamp, tube = M.get("lamp_grey"), M.get("tube_lamp")
     for i in (-2, 1):
         xm = k["bay"] * (i + 1)
         for e in (-1.98, 1.98):
@@ -900,6 +900,7 @@ def _grand(c):
         cx, cy = x + 0.27, y + 0.33
         for (r0, r1, za, zb, m) in ((0.36, 0.30, t - 0.16, t - 0.06, hd), (0.30, 0.12, t - 0.06, t + 0.06, M.get("dark_steel")), (0.18, 0.34, t - 0.32, t - 0.16, M.get("glass_rail"))):
             lb.cyl((cx, cy, za), (cx, cy, zb), r0, m, n=8, r1=r1, caps=True)
+        lb.cyl((cx, cy, t - 0.20), (cx, cy, t - 0.165), 0.13, M.get("street_lens"), n=12, caps=True)
     # 柱から前へ出る横長の灯り(台の柱)
     for x0_ in (-24.0, -14.4, 4.8, 24.0):
         y = front(x0_, 8.1)
@@ -907,7 +908,7 @@ def _grand(c):
         lb.box(x - 0.04, x + 0.04, y, y + 0.05, 7.98, 8.3, hd, bottom=False)
         lb.bar((x, y, 8.1), (x, y + 0.25, 8.15), 0.05, 0.05, hd)
         lb.bar((x, y + 0.2, 8.14), (x, y + 0.86, 8.27), 0.3, 0.09, hd)
-        lb.bar((x, y + 0.24, 8.09), (x, y + 0.82, 8.205), 0.25, 0.02, M.get("white_paint"))
+        lb.bar((x, y + 0.24, 8.09), (x, y + 0.82, 8.205), 0.25, 0.02, M.get("tube_lamp"))
     # 赤い案内の札(柱 X −14.4 の南の面。文字は読めないので白い帯だけ)
     x = -14.4 - k["col_w"] / 2
     lb.box(x - 0.012, x, 78.35, 78.88, 1.97, 2.45, M.get("sign_red"))

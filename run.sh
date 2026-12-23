@@ -13,7 +13,7 @@ case "$1" in
       --res "${RES:-1600x900}" --samples "${SAMPLES:-48}" --out "${OUT:-out/check}" --prefix "${PREFIX:-}" --jpg 2>&1 | Q ;;
   stills)
     "$BLENDER" -b build/kumagaya.blend -P scripts/render.py -- --views all5 --time both \
-      --res 3840x2160 --samples "${SAMPLES:-256}" --out out/final 2>&1 | Q ;;
+      --res 3840x2160 --samples "${SAMPLES:-128}" --out out/final 2>&1 | Q ;;
   video)
     "$BLENDER" -b build/kumagaya.blend -P scripts/orbit.py -- ${ORBIT_ARGS:-} 2>&1 | Q ;;
   compare)

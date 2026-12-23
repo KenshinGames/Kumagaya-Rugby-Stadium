@@ -2,8 +2,11 @@
 
 熊谷ラグビー場(埼玉県熊谷市、熊谷スポーツ文化公園の中。1991 年開場、2018 年にワールドカップ 2019 向けに改修)を、Blender 5.3 の Python スクリプトだけで再現する個人作品。
 
+![メインスタンドの席から、バックスタンドの文字と映像装置を望む(朝)](docs/images/from_main_day.jpg)
 ![メインスタンドを望む、中継の角度(昼)](docs/images/broadcast_day.jpg)
+![メインスタンドの裏を南東から(朝)](docs/images/exterior_main_day.jpg)
 ![空から見た全体(夜)](docs/images/aerial_night.jpg)
+![バックスタンドの裏(夜。外の明かりの明るさは推定)](docs/images/exterior_west_night.jpg)
 
 - 今の段階と続け方: [PROGRESS.md](PROGRESS.md)
 - 寸法の出どころ(公式・実測・推定): [docs/reference.md](docs/reference.md)
@@ -14,7 +17,8 @@
 ```
 ./run.sh build                       # build/kumagaya.blend を作る
 ./run.sh check aerial,broadcast day  # 確認用に描く(out/check/)
-./run.sh stills                      # 5 つの角度 × 昼夜を 3840x2160 で(out/final/)
+./run.sh stills                      # 6 つの角度 × 昼夜を 3840x2160 で(out/final/)
+caffeinate -i ./run.sh video         # 空から一周する動画 30 秒(out/kumagaya_orbit.mp4)。止まっても続きから描ける
 ./run.sh compare                     # 参考写真と並べた画像(docs/compare/)
 ```
 

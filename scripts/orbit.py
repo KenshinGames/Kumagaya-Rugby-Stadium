@@ -30,7 +30,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seconds", type=float, default=30.0)
     ap.add_argument("--fps", type=int, default=30)
-    ap.add_argument("--samples", type=int, default=48)
+    ap.add_argument("--samples", type=int, default=16)
     ap.add_argument("--time", default="day")
     ap.add_argument("--frames", default="")
     ap.add_argument("--res", default="1920x1080")
@@ -38,7 +38,14 @@ def main():
     scene = bpy.context.scene
     res = tuple(int(v) for v in a.res.split("x"))
     sky.setup_render(scene, samples=a.samples, res=res)
-    (sky.setup_day if a.time == "day" else sky.setup_night)(scene)
+    if a.time == "day":
+        sky.setup_day(scene, *cameras.DAY_SUN["orbit"])
+    else:
+        sky.setup_night(scene)
+    c = scene.cycles                                                     # 動く絵では見分けがつかない所を軽くする(区切りなし・GPU だけと合わせて 1 コマ 25 → 9.5 秒)
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transparent_max_bounces = 3, 2, 2, 4
+    for d in bpy.context.preferences.addons["cycles"].preferences.devices:
+        d.use = d.type != "CPU"                                          # 長く流すので、CPU はほかの作業に空けておく
     scene.render.image_settings.file_format = "JPEG"
     scene.render.image_settings.quality = 96
     scene.cycles.seed = 7

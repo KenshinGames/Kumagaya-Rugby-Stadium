@@ -200,6 +200,7 @@ def _band(c, s):
     for z in (11.18, 11.32):
         mb.cyl((x, y, z), (x, y - 0.18, z), 0.018, n, n=6)
     mb.box(x - 0.10, x + 0.10, y - 1.46, y - 1.02, 11.46, 11.54, n)
+    mb.box(x - 0.08, x + 0.08, y - 1.43, y - 1.06, 11.45, 11.46, M.get("street_lens"))
     mb.box(-74.78, -74.50, -63.45, -63.165, 9.0, 10.66, M.get("concrete_light"))          # 東と南の後ろの壁の合わせ目のすき間をふさぐ
     mb.build("end_band_trim_" + ("s" if s < 0 else "n"), c)
     merge_by_distance(sk.build("end_band_" + ("s" if s < 0 else "n"), c, smooth=True))
@@ -893,7 +894,7 @@ def _grand_stair(c):
         fb.face(R[0], head)
         fb.face(R[-1][::-1], head)
         ya_, yb_ = sorted((y + sg * 0.24, y + sg * 0.46))
-        fb.box(x - 0.07, x + 0.07, ya_, yb_, zt - 0.112, zt - 0.10, M.get("lamp_lens"))
+        fb.box(x - 0.07, x + 0.07, ya_, yb_, zt - 0.112, zt - 0.10, M.get("street_lens"))
     fb.build("grand_stair_beds", c)
 
 

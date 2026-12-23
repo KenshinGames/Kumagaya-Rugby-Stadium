@@ -38,6 +38,42 @@ def build():
     for tag, H in cfg["towers"]["heads"].items():
         _tower(tag, H, cfg["towers"], c, nc)
     _catwalk(cfg["main_building"], c, nc)
+    _outside(cfg, nc)
+
+
+def _outside(cfg, nc):
+    """夜の外の明かり。灯具の形と場所は写真から、明るさと、スタンドの下の天井灯の数は推定(夜の外の写真がない)。"""
+    from . import westback
+    down = (0.0, 0.0, -1.0)
+    W = cfg["west_back"]
+    for i, (x, y) in enumerate(W["lamps"]):                               # 裏の広場の街灯
+        _area("street_w%d" % i, nc, (x + 0.27, y + 0.33, 3.92), down, 0.3, 0.3, 420.0, spread=165.0)
+    for i, x in enumerate((-24.4, -14.8, 4.4, 23.6)):                     # 柱から前へ出る灯り
+        y = westback.front(x + 0.4, 8.1)
+        _area("column_w%d" % i, nc, (x, y + 0.55, 8.02), down, 0.3, 0.5, 520.0, spread=150.0)
+    b = W["bay"]
+    for i in range(-9, 10):                                               # スタンドの下の通路の天井灯
+        x = b * i
+        y = westback.rear(x)
+        _area("under_w%d" % i, nc, (x, y + 1.6, min(westback.zrow(x), 9.0) - 0.4), (0.0, 0.25, -1.0), 3.4, 0.2, 330.0, spread=170.0)
+        yd = 77.1 - 0.0034 * max(0.0, abs(x) - 25.0) ** 2 - 2.6            # 通路の床の前の縁(半直線で測った X 35・42・55 の値に合わせた線)から 2.6 m 奥
+        _area("deck_w%d" % i, nc, (x, yd, 2.9), (0.0, 0.3, -1.0), 2.4, 0.2, 300.0, spread=170.0)
+    for i, (x, y, z, s) in enumerate(cfg["end_back"]["grand"]["lamps"]):  # 南東の大階段の脇の街灯
+        _area("street_s%d" % i, nc, (x, y + s * 0.35, z - 0.14), down, 0.14, 0.22, 420.0, spread=165.0)
+    _area("street_se", nc, (-74.6, -64.05, 11.42), down, 0.16, 0.37, 420.0, spread=165.0)
+    B = cfg["main_building"]
+    A, C = B["annex"], B["back"]["canopy"]                                # メインの裏: 車寄せと 1 階のひさしの下、1 階のガラスの前
+    for i, x in enumerate((A["x0"] + 2.2, A["x1"] - 2.2)):
+        for j, y in enumerate((-85.5, -80.5)):
+            _area("porte_%d%d" % (i, j), nc, (x, y, C["porte_z"][0] - 0.1), down, 0.5, 0.5, 380.0, spread=165.0)
+    for sx in (-1, 1):
+        for k in range(4):
+            _area("eave_m%d_%d" % (sx, k), nc, (sx * (32.5 + 4.9 * k), C["y"] + 0.25, C["z"] - 0.06), down, 1.2, 0.15, 170.0, spread=170.0)
+        for k in range(3):
+            _area("foot_m%d_%d" % (sx, k), nc, (sx * (9.0 + 8.0 * k), -75.6, 2.9), (0.0, 0.3, -1.0), 1.2, 0.15, 260.0, spread=170.0)
+    for sx in (-1, 1):                                                    # 両端のスタンドの下
+        for k in range(-5, 5):
+            _area("under_e%d_%d" % (sx, k), nc, (sx * 90.0, 9.0 * k + 0.5, 6.6), down, 0.2, 2.4, 330.0, spread=170.0)
 
 
 def _tower(tag, H, T, c, nc):
