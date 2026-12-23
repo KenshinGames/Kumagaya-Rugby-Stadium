@@ -31,19 +31,44 @@ def _west(c):
     mb = MB(layout.xf("west"))
     beam, brown, dark = M.get("concrete_light"), M.get("coping_brown"), M.get("recess_dark")
     j = M.get("joint_dark")
-    zb, zt = 1.28, 1.80
-    mb.sweep_u([(0.0, zb), (0.35, zb), (0.35, 1.6), (0.72, 1.6), (0.72, 2.03), (0.62, 2.05), (0.0, zt)][::-1], -u1, u1, beam)
-    mb.face(((-u1, -0.04, zt), (u1, -0.04, zt), (u1, 0.62, 2.056), (-u1, 0.62, 2.056)), brown)
-    mb.face(((-u1, -0.04, zt - 0.07), (u1, -0.04, zt - 0.07), (u1, -0.04, zt), (-u1, -0.04, zt)), brown)
-    mb.face(((-u1, 0.62, 2.056), (u1, 0.62, 2.056), (u1, 0.74, 2.04), (-u1, 0.74, 2.04)), brown)
+    zb, zt = 1.38, 1.88
+    e = st["front_y"] - st["wall"]                                # 梁の面(ここからの奥行 0〜0.70 m が梁)
+    zf, zr = st["front_wall_h"], 2.00                             # 1 列目の床、笠木の後ろの縁
+    mb.sweep_u([(e, zb), (e + 0.35, zb), (e + 0.35, zf - 0.1), (e + 0.70, zf - 0.1), (e + 0.70, zr - 0.04), (e, zt - 0.05)][::-1], -u1, u1, beam)
+    # 斜めの笠木: 厚さ 9 cm の板。後ろは 3 cm 出て、下に暗い影(写真 K08)。継ぎ目は柱ごと(0.905 m)
+    sl = lambda d: zt + (zr - zt) * (d + 0.04) / 0.77
+    mb.sweep_u([(e - 0.04, zt - 0.07), (e + 0.73, zr - 0.09), (e + 0.73, zr), (e - 0.04, zt)][::-1], -u1, u1, brown)
+    mb.box(-u1, u1, e + 0.70, e + 0.706, zr - 0.16, zr - 0.075, j, bottom=False)
     for u in [-57.5 + 9.5833 * i for i in range(13)]:             # 梁の目地
-        mb.box(u - 0.012, u + 0.012, -0.006, 0.0, zb, zt, j, bottom=False)
+        mb.box(u - 0.012, u + 0.012, e - 0.006, e, zb, zt - 0.07, j, bottom=False)
     for u in (-28.75, 28.75):                                     # 伸び縮みの継ぎ目の茶色い当て板(写真 SS1)
-        mb.box(u - 0.11, u + 0.11, -0.06, 0.02, zb - 0.12, zt + 0.05, brown)
-    rail_u(mb, -u1, u1, 0.68, 2.04, h=0.42, post=3.0)
+        mb.box(u - 0.11, u + 0.11, e - 0.06, e + 0.02, zb - 0.12, zt + 0.01, brown)
+    # 笠木の上の低い手すり(1 本の管と、根元に丸い座のある柱)と、1 列目の人のための飲み物入れ(壁の裏に 1 席ごと)
+    alu = M.get("aluminium")
+    n = int(round((2 * u1 - 0.3) / 0.905))
+    zt_ = 2.32
+    for i in range(n + 1):
+        u = -u1 + 0.15 + (2 * u1 - 0.3) * i / n
+        mb.cyl((u, e + 0.48, sl(0.48)), (u, e + 0.48, zt_), 0.019, alu, n=8)
+        mb.cyl((u, e + 0.48, sl(0.48)), (u, e + 0.48, sl(0.48) + 0.012), 0.045, alu, n=12, caps=True)
+        if i < n:
+            uj = u + 0.03
+            q = [(uj - 0.006, e - 0.041, sl(-0.04) + 0.002), (uj + 0.006, e - 0.041, sl(-0.04) + 0.002), (uj + 0.006, e + 0.731, sl(0.73) + 0.002), (uj - 0.006, e + 0.731, sl(0.73) + 0.002)]
+            mb.face(q, j)
+    mb.cyl((-u1 + 0.1, e + 0.48, zt_), (u1 - 0.1, e + 0.48, zt_), 0.021, alu, n=10, caps=True)
+    blk = M.get("cup_black")
+    mb.box(-u1, u1, e + 0.70, e + 0.712, 1.735, 1.75, M.get("grey_steel"), bottom=False)
+    from . import seats
+    for s in seats.seat_list("west"):
+        if s["seg"] != 1 or s["row"] != 0 or abs(s["u"]) > u1 - 0.2:
+            continue
+        u, d = s["u"], e + 0.80
+        mb.cyl((u, d, 1.70), (u, d, 1.79), 0.042, blk, n=12, caps=False)
+        mb.cyl((u, d, 1.70), (u, d, 1.703), 0.040, blk, n=12, caps=True)
+        mb.box(u - 0.012, u + 0.012, e + 0.70, d - 0.035, 1.73, 1.86, blk)
     # 奥まった廊下: 天井、奥の壁と窓、柱、低い灰色の壁
     d1 = 2.8
-    mb.face(((-u1, d1, zb), (u1, d1, zb), (u1, 0.0, zb), (-u1, 0.0, zb))[::-1], M.get("concrete"))
+    mb.face(((-u1, d1, zb), (u1, d1, zb), (u1, e, zb), (-u1, e, zb))[::-1], M.get("concrete"))
     mb.face(((-u1, d1, 0.0), (u1, d1, 0.0), (u1, d1, zb), (-u1, d1, zb)), dark)
     mb.rect(-u1, u1, -0.9, d1, 0.02, M.get("concrete_strip"))
     mb.box(-u1, u1, 1.35, 1.5, 0.0, 0.42, M.get("wall_grey"))

@@ -43,6 +43,8 @@ ITEMS = [
 WHEN = {"01": (12, 23, 12, 26), "02": (12, 23, 12, 26), "03": (12, 23, 12, 25), "04": (1, 19, 15, 15), "05": (8, 16, 16, 30), "06": (1, 19, 15, 5), "07": (12, 23, 11, 47), "08": (1, 19, 13, 37), "09": (1, 19, 14, 52), "10": (1, 19, 15, 10), "11": (1, 19, 15, 19), "12": (12, 23, 12, 25), "13": (1, 19, 13, 39), "14": (12, 23, 12, 25), "15": (12, 23, 12, 26), "16": (12, 23, 11, 58)}
 # 曇りの日の写真(2018-12-23)。冬の枯れた芝は 05(8 月)のほか全部
 CLOUDY = {"01", "02", "03", "07", "12", "14", "15", "16"}
+EXPO = {"04": 0.9, "06": 1.33, "08": 0.7, "09": 0.65, "11": 1.65, "13": 1.0}     # 写真ごとの露出の違い(空と、同じ素材の明るさから解いた)
+DUSK = {"05"}                                                # 日没ごろ、照明がついた直後
 GREEN = {"05", "10"}                                         # 写真の芝が緑の季節のもの
 
 
@@ -84,8 +86,12 @@ def main():
         scene.render.image_settings.file_format = "JPEG"
         scene.render.image_settings.quality = 92
         az, el = sky.sun_at(*WHEN[name[:2]])
-        (sky.setup_cloudy if name[:2] in CLOUDY else sky.setup_day)(scene, az, el)
-        sky.set_season({"05": 0.0, "10": 0.42}.get(name[:2], 1.0))
+        if name[:2] in DUSK:
+            sky.setup_dusk(scene)
+        else:
+            (sky.setup_cloudy if name[:2] in CLOUDY else sky.setup_day)(scene, az, el)
+        sky.set_season({"05": 0.0, "10": 0.42}.get(name[:2], 1.0 if name[:2] in CLOUDY else 2.0))     # 2 は 1 月の白っぽい枯れ芝
+        scene.view_settings.exposure += math.log2(EXPO.get(name[:2], 1.0))
         v = bpy.data.objects.get("kg_vault")                 # 北西の白いかまぼこ屋根は、2018・2019 年の写真にはまだない
         if v:
             v.hide_render = name[:2] not in GREEN

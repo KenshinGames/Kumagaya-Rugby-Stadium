@@ -57,7 +57,7 @@ def _mass(name, c):
     """段(踏み面と蹴上げ)、端の壁、後ろの壁。"""
     st = layout.stand(name)
     mb = MB(layout.xf(name))
-    conc = M.get("concrete_step")
+    conc = M.get("floor_west" if st["_base"] == "west" else "concrete_step")
     T = layout.treads(st)
     dmax = layout.reach(st)
     zprev = None

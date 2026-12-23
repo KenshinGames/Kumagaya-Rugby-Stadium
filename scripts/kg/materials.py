@@ -341,7 +341,25 @@ def _grass():
     sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
     L.new(sv.outputs[0], sel.inputs["Factor"])
     L.new(cr.outputs["Result"], sel.inputs["A"]); L.new(winter, sel.inputs["B"])
-    L.new(sel.outputs["Result"], b.inputs["Base Color"])
+    # winter が 1 を超える分: 1 月の、もっと乾いて白っぽい芝(写真 K01・K04・K08。12 月の 1.2 倍、少し桃色)
+    def mth(op, a_, b_):
+        n_ = N.new("ShaderNodeMath"); n_.operation = op
+        for i_, x_ in enumerate((a_, b_)):
+            if isinstance(x_, (int, float)):
+                n_.inputs[i_].default_value = x_
+            else:
+                L.new(x_, n_.inputs[i_])
+        return n_.outputs[0]
+    jan = N.new("ShaderNodeMix"); jan.data_type = "RGBA"; jan.blend_type = "MULTIPLY"; jan.clamp_result = False
+    L.new(mth("SUBTRACT", sv.outputs[0], 1.0), jan.inputs["Factor"])
+    L.new(sel.outputs["Result"], jan.inputs["A"]); jan.inputs["B"].default_value = (1.30, 1.27, 1.55, 1)
+    # 斜めから見ると葉の先が光り、上から見ると葉の間の影が見える(写真 SS2・K04: 手前ほど暗い)
+    dt = N.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"
+    L.new(geo.outputs["Incoming"], dt.inputs[0]); dt.inputs[1].default_value = (0, 0, 1)
+    q = mth("MULTIPLY", mth("SUBTRACT", mth("MINIMUM", dt.outputs["Value"], 0.45), 0.13), -1.05)
+    vm = N.new("ShaderNodeVectorMath"); vm.operation = "SCALE"
+    L.new(jan.outputs["Result"], vm.inputs[0]); L.new(mth("EXPONENT", q, 0.0), vm.inputs["Scale"])
+    L.new(vm.outputs[0], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = 0.9
     b.inputs["Specular IOR Level"].default_value = 0.04
     bump = N.new("ShaderNodeBump")
@@ -387,9 +405,9 @@ def _winter_grass(N, L, geo, sep, fine):
                 L.new(v, m.inputs[k])
         return m.outputs["Result"]
 
-    base = blend(rng(noise(0.035, 0.55, 2.0), 0.35, 0.65, 0.0, 1.0), srgb(176, 142, 91), srgb(190, 154, 101))        # 長手の縞
-    base = blend(rng(noise(0.9, 0.9, 6.0, 7.0), 0.35, 0.7, 0.0, 0.55), base, srgb(168, 134, 84))                    # 1 m ほどのむら
-    base = blend(rng(noise(0.16, 0.22, 8.0, 3.0), 0.54, 0.74, 0.0, 0.62), base, srgb(136, 122, 74))                 # 緑の残る斑
+    base = blend(rng(noise(0.035, 0.55, 2.0), 0.35, 0.65, 0.0, 1.0), srgb(176, 142, 97), srgb(190, 154, 107))        # 長手の縞
+    base = blend(rng(noise(0.9, 0.9, 6.0, 7.0), 0.35, 0.7, 0.0, 0.55), base, srgb(168, 134, 90))                    # 1 m ほどのむら
+    base = blend(rng(noise(0.16, 0.22, 8.0, 3.0), 0.54, 0.74, 0.0, 0.62), base, srgb(138, 122, 78))                 # 緑の残る斑
     # ゴールの前(ゴールラインから内へ 14 m、幅 24 m)に多い、黒っぽい小さな傷
     ax = math2("ABSOLUTE", sep.outputs["X"], 0.0); ay = math2("ABSOLUTE", sep.outputs["Y"], 0.0)
     near = math2("MULTIPLY", rng(ax, 34.0, 45.0, 0.25, 1.0), rng(ay, 10.0, 26.0, 1.0, 0.3))
@@ -409,11 +427,11 @@ def _line_paint():
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 9.0; nz.inputs["Detail"].default_value = 4.0
     L.new(geo.outputs["Position"], nz.inputs["Vector"])
     f = N.new("ShaderNodeMath"); f.operation = "MULTIPLY_ADD"; f.use_clamp = True
-    L.new(sv.outputs[0], f.inputs[0]); f.inputs[1].default_value = 0.06
-    g = N.new("ShaderNodeMath"); g.operation = "MULTIPLY"; g.inputs[1].default_value = 0.3
+    L.new(sv.outputs[0], f.inputs[0]); f.inputs[1].default_value = 0.12         # 冬は半分ほど薄れている(写真 SS2・SE2・K08)
+    g = N.new("ShaderNodeMath"); g.operation = "MULTIPLY"; g.inputs[1].default_value = 0.36
     L.new(nz.outputs["Fac"], g.inputs[0]); L.new(g.outputs[0], f.inputs[2])
     c = N.new("ShaderNodeMix"); c.data_type = "RGBA"                      # 下の芝の色(季節で変わる)
-    c.inputs["A"].default_value = srgb(88, 126, 46); c.inputs["B"].default_value = srgb(172, 140, 94)
+    c.inputs["A"].default_value = srgb(88, 126, 46); c.inputs["B"].default_value = srgb(172, 140, 98)
     L.new(sv.outputs[0], c.inputs["Factor"])
     x = N.new("ShaderNodeMix"); x.data_type = "RGBA"
     x.inputs["A"].default_value = srgb(238, 240, 236)
@@ -844,25 +862,26 @@ define("train_body", color=srgb(220, 222, 224), rough=0.4)
 # ---- 熊谷 ----
 # 座席は 紺・青・水色・白 の 4 色(コトブキの事例)。写真 SE2・SS2 の日なたの青は sRGB で約 (60,120,180)
 _builders.update({
-    "kseat_navy": _seat("kseat_navy", srgb(66, 88, 146)),
-    "kseat_blue": _seat("kseat_blue", srgb(80, 114, 172)),
-    "kseat_sky": _seat("kseat_sky", srgb(98, 150, 200)),
+    "kseat_navy": _seat("kseat_navy", srgb(64, 82, 130)),
+    "kseat_blue": _seat("kseat_blue", srgb(80, 107, 155)),
+    "kseat_sky": _seat("kseat_sky", srgb(103, 148, 189)),
     "kseat_white": _seat("kseat_white", srgb(226, 226, 224)),
 })
 # 10 回目に足した素材(写真の日なた・日かげの色から)
 _builders.update({
-    "concrete_step": _concrete("concrete_step", srgb(172, 170, 164), rough=0.85, patch=0.08, streak=0.05),
+    "concrete_step": _concrete("concrete_step", srgb(200, 199, 191), rough=0.85, patch=0.08, streak=0.05),
+    "floor_west": _concrete("floor_west", srgb(158, 160, 162), rough=0.6, patch=0.08, streak=0.0),        # 西(1991 年の古いスタンド)の床は灰色の塗り(写真 K08)
     "concrete_floor": _concrete("concrete_floor", srgb(164, 162, 156), rough=0.85, patch=0.10, streak=0.0),
     "concrete_strip": _concrete("concrete_strip", srgb(180, 178, 170), rough=0.9, patch=0.12, streak=0.0),
     "concrete_wall_base": _concrete("concrete_wall_base", srgb(158, 157, 152), rough=0.85, patch=0.06, streak=0.03),
     "concrete_nose": _concrete("concrete_nose", srgb(188, 186, 180), rough=0.85, patch=0.06, streak=0.03),
     "coping": _concrete("coping", srgb(212, 210, 203), rough=0.7, bump=0.05, patch=0.06, streak=0.03),
-    "coping_brown": _concrete("coping_brown", srgb(152, 138, 120), rough=0.8, patch=0.10, streak=0.05),
-    "press_wall": _concrete("press_wall", srgb(176, 171, 163), rough=0.75, bump=0.05, patch=0.04, streak=0.04),
+    "coping_brown": _concrete("coping_brown", srgb(186, 174, 156), rough=0.8, patch=0.10, streak=0.05),
+    "press_wall": _concrete("press_wall", srgb(164, 157, 147), rough=0.75, bump=0.05, patch=0.04, streak=0.04),
     "glass_rail": _clear_glass("glass_rail", (0.80, 0.90, 0.92, 1.0), base_mix=0.03),
     "glass_gable": _clear_glass("glass_gable", (0.62, 0.74, 0.76, 1.0), spec_tint=(0.86, 0.98, 0.98, 1), base_mix=0.10, gloss=0.9),
 })
-define("recess_dark", color=srgb(30, 31, 33), rough=0.95)
+define("recess_dark", color=srgb(66, 67, 68), rough=0.95)
 define("paving_mauve", color=srgb(122, 119, 124), rough=0.9)
 define("cap_metal", color=srgb(196, 202, 208), rough=0.32, metal=0.85)   # 端の壁の金属の笠木(写真 K07: 空を映して水色)
 define("sign_black", color=srgb(22, 22, 24), rough=0.5)
@@ -884,7 +903,7 @@ define("lounge_grey", color=srgb(120, 122, 120), rough=0.8)
 define("wood_light", color=srgb(196, 150, 92), rough=0.6)
 define("roof_white", color=srgb(228, 228, 224), rough=0.45, metal=0.1)
 define("soffit_panel", color=srgb(196, 196, 190), rough=0.7)
-define("turf_seam", color=srgb(134, 112, 70), rough=0.95)
+define("turf_seam", color=srgb(156, 128, 84), rough=0.95)
 define("beam_black", color=srgb(44, 45, 48), rough=0.6)
 define("roof_black", color=srgb(64, 63, 62), rough=0.8)
 define("grating", color=srgb(150, 152, 152), rough=0.6, metal=0.4, alpha=0.5)

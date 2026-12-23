@@ -187,7 +187,7 @@ def mountains():
         return
     c = coll("mountains")
     ax = math.radians(config.load()["site"]["x_axis_azimuth_deg"])
-    DAY = [(112, 136, 164), (124, 148, 178), (142, 166, 194), (164, 186, 210)]          # 帯ごとの色(写真 K04・K07 の画素)
+    DAY = [(98, 144, 190), (110, 153, 197), (128, 168, 208), (150, 186, 217)]          # 帯ごとの色(写真 K04・K07 の画素)
     n = len(D["bands"][0]["r"])
     for i, B in enumerate(D["bands"]):
         V, F, S = [], [], []

@@ -94,52 +94,60 @@ def _set_night_collections(night):
 
 # 日なたと日陰の比は写真 K03(冬の晴れ)で約 3.4 : 1。空の実際の色で照らすと日陰が青黒くなるので、
 # 照らす光は「太陽のランプ + 灰色がかった空」、見える空と映り込みは本物の空、と分ける
-SUN_E = float(os.environ.get("HZ_SUN", 3.9))
-FILL = float(os.environ.get("HZ_FILL", 1.45))
-SKY_S = float(os.environ.get("HZ_SKYS", 0.1))
-SKY_GAMMA = float(os.environ.get("HZ_SKYG", 1.5))
+SUN_E = float(os.environ.get("HZ_SUN", 6.0))
+FILL = float(os.environ.get("HZ_FILL", 1.0))
+
+
+# 晴れの空の色: 写真 K01・K02・K03・K04・K06・K08(2018-01-19)の空 1,677 点に合わせた式。log(色) = C0 + C1 z + C2 z^2 + C3 g + C4 g^2 + C5 exp(-z/0.06)
+# (z は視線の上向きの成分、g は太陽との角度の cos。写真ごとの露出も一緒に解いた。残り 1.1〜1.3 倍は雲の筋)
+CLEAR = ((-0.5199, -0.5229, -0.5669), (-6.2476, -2.1021, 0.7644), (2.5564, -0.5313, -2.3989), (0.1187, 0.1749, 0.1102), (0.3623, 0.7926, 0.9311), (-0.8638, -0.7334, -0.5628))
+
+
+def _clear_sky(nt, sun):
+    N, L = nt.nodes, nt.links
+
+    def mth(op, a, b=None):
+        n = N.new("ShaderNodeMath"); n.operation = op
+        for i, x in enumerate((a, b)):
+            if x is None:
+                continue
+            if isinstance(x, (int, float)):
+                n.inputs[i].default_value = x
+            else:
+                L.new(x, n.inputs[i])
+        return n.outputs[0]
+    tc = N.new("ShaderNodeTexCoord")
+    sp = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Generated"], sp.inputs[0])
+    dt = N.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"
+    L.new(tc.outputs["Generated"], dt.inputs[0]); dt.inputs[1].default_value = tuple(sun)
+    z = mth("MINIMUM", mth("MAXIMUM", sp.outputs["Z"], 0.0), 0.66)       # 写真にあるのは仰角 37° まで。上は同じ色
+    g = mth("MINIMUM", dt.outputs["Value"], 0.75)
+    lo = mth("MULTIPLY", mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.07)), 0.42)     # 地平線の白み(写真 K01・K04 は式より 1.2〜1.5 倍明るい)
+    terms = (None, z, mth("MULTIPLY", z, z), g, mth("MULTIPLY", g, g), mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.06)))
+    out = N.new("ShaderNodeCombineColor")
+    for c in range(3):
+        t = CLEAR[0][c]
+        for k in range(1, 6):
+            t = mth("ADD", mth("MULTIPLY", terms[k], CLEAR[k][c]), t)
+        t = mth("ADD", t, mth("MULTIPLY", lo, (1.35, 1.1, 0.95)[c]))
+        L.new(mth("EXPONENT", t), out.inputs[c])
+    return out.outputs[0]
 
 
 def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     w, nt = _world(scene)
     N, L = nt.nodes, nt.links
     v = sun_vector(az, el)
-    sky = N.new("ShaderNodeTexSky")
-    sky.sky_type = "MULTIPLE_SCATTERING"
-    sky.sun_disc = False
-    sky.sun_elevation = math.radians(el)
-    sky.sun_rotation = math.atan2(v.x, v.y)   # 調べた決まり: +Y から +X へ回る角
-    sky.sun_intensity = 1.0
-    sky.air_density = 1.0
-    sky.aerosol_density = 1.2
-    sky.ozone_density = 1.0
-    # 見える空は、写真 K02・K03 の濃い青に合わせて、明るさを整えてから 1.5 乗する(空の 4 か所の画素で合わせた)
-    sc = N.new("ShaderNodeVectorMath"); sc.operation = "SCALE"
-    sc.inputs["Scale"].default_value = SKY_S * 24.0 / max(el, 8.0)          # 太陽が低いほど計算の空は暗くなるが、写真 06(高さ 17°)と 08(28°)の空はほぼ同じ明るさ
-    L.new(sky.outputs[0], sc.inputs[0])
-    gm = N.new("ShaderNodeGamma"); gm.inputs["Gamma"].default_value = SKY_GAMMA
-    L.new(sc.outputs[0], gm.inputs["Color"])
-    # 地平線の近く: 計算の空は太陽が低いと黄色く白い。写真 K04・K07・K08 は薄い水色なので、低い所だけ混ぜる
-    tc0 = N.new("ShaderNodeTexCoord")
-    sp0 = N.new("ShaderNodeSeparateXYZ"); L.new(tc0.outputs["Generated"], sp0.inputs[0])
-    lo = N.new("ShaderNodeMapRange"); lo.interpolation_type = "SMOOTHSTEP"
-    lo.inputs["From Min"].default_value = 0.0; lo.inputs["From Max"].default_value = 0.30
-    lo.inputs["To Min"].default_value = 0.85; lo.inputs["To Max"].default_value = 0.0
-    L.new(sp0.outputs["Z"], lo.inputs["Value"])
-    from .materials import srgb
-    hz = N.new("ShaderNodeMix"); hz.data_type = "RGBA"
-    hz.inputs["B"].default_value = srgb(186, 208, 226)
-    L.new(gm.outputs[0], hz.inputs["A"]); L.new(lo.outputs["Result"], hz.inputs["Factor"])
     bg = N.new("ShaderNodeBackground")
-    L.new(hz.outputs["Result"], bg.inputs[0])
+    L.new(_clear_sky(nt, v), bg.inputs[0])
     seen = _clouds(nt, bg.outputs[0])
     # 照らす空: 上は薄い青、地平線は白
     tc = N.new("ShaderNodeTexCoord")
     sep = N.new("ShaderNodeSeparateXYZ")
     L.new(tc.outputs["Generated"], sep.inputs[0])
     mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
-    mx.inputs["A"].default_value = (0.66, 0.67, 0.69, 1)
-    mx.inputs["B"].default_value = (0.42, 0.49, 0.60, 1)
+    mx.inputs["A"].default_value = (0.47, 0.52, 0.62, 1)                   # 写真 K01・K04・K08 の日なたと日かげの比から逆算(日かげは青く、日なたの 1/5〜1/8)
+    mx.inputs["B"].default_value = (0.32, 0.385, 0.53, 1)
     L.new(sep.outputs["Z"], mx.inputs["Factor"])
     fill = N.new("ShaderNodeBackground")
     fill.inputs["Strength"].default_value = FILL
@@ -214,6 +222,70 @@ def setup_cloudy(scene, az, el):
     _glare(scene, False)
 
 
+def setup_dusk(scene, az=291.0):
+    """夏の日没ごろ、照明がついた直後(写真 K25、2025-08-16 の試合開始)。影はなく、空は上が水色、低い所が桃色、日の沈む所が黄色。青い雲が浮かぶ。"""
+    w, nt = _world(scene)
+    N, L = nt.nodes, nt.links
+    from .materials import srgb
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Generated"], sep.inputs[0])
+    ramp = N.new("ShaderNodeValToRGB")
+    E = ramp.color_ramp.elements
+    E[0].position, E[0].color = 0.0, srgb(238, 218, 224)
+    E[1].position, E[1].color = 1.0, srgb(120, 170, 226)
+    for p, col in ((0.10, (240, 228, 228)), (0.18, (232, 233, 240)), (0.28, (216, 230, 243)), (0.42, (206, 225, 244)), (0.6, (178, 208, 240))):
+        E.new(p).color = srgb(*col)
+    L.new(sep.outputs["Z"], ramp.inputs[0])
+
+    def mth(op, a, b=None, clamp=False):
+        n = N.new("ShaderNodeMath"); n.operation = op; n.use_clamp = clamp
+        for i, x in enumerate((a, b)):
+            if x is None:
+                continue
+            if isinstance(x, (int, float)):
+                n.inputs[i].default_value = x
+            else:
+                L.new(x, n.inputs[i])
+        return n.outputs[0]
+
+    def mix(f, a, col):
+        m = N.new("ShaderNodeMix"); m.data_type = "RGBA"
+        L.new(f, m.inputs["Factor"]); L.new(a, m.inputs["A"]); m.inputs["B"].default_value = srgb(*col)
+        return m.outputs["Result"]
+    v = sun_vector(az, 5.5)
+    dt = N.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"
+    L.new(tc.outputs["Generated"], dt.inputs[0]); dt.inputs[1].default_value = tuple(v)
+    glow = mth("EXPONENT", mth("MULTIPLY", mth("SUBTRACT", dt.outputs["Value"], 1.0), 55.0))
+    c = mix(mth("MULTIPLY", glow, 0.9), ramp.outputs[0], (255, 244, 205))
+    # 青い雲: 高さ一定の面に映した、横に長いかたまり
+    zc = mth("ADD", mth("MAXIMUM", sep.outputs["Z"], 0.0), 0.10)
+    cv = N.new("ShaderNodeCombineXYZ")
+    L.new(mth("DIVIDE", sep.outputs["X"], zc), cv.inputs[0]); L.new(mth("DIVIDE", sep.outputs["Y"], zc), cv.inputs[1])
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 0.62; nz.inputs["Detail"].default_value = 7.0; nz.inputs["Roughness"].default_value = 0.52
+    L.new(cv.outputs[0], nz.inputs["Vector"])
+    mk = N.new("ShaderNodeMapRange"); mk.interpolation_type = "SMOOTHSTEP"
+    mk.inputs["From Min"].default_value = 0.54; mk.inputs["From Max"].default_value = 0.70; mk.inputs["To Max"].default_value = 0.85
+    L.new(nz.outputs["Fac"], mk.inputs["Value"])
+    c = mix(mk.outputs["Result"], c, (142, 178, 222))
+    seen = N.new("ShaderNodeBackground"); L.new(c, seen.inputs["Color"]); seen.inputs["Strength"].default_value = 1.0
+    fill = N.new("ShaderNodeBackground"); fill.inputs["Color"].default_value = (0.62, 0.74, 0.92, 1); fill.inputs["Strength"].default_value = 1.55
+    lp = N.new("ShaderNodeLightPath")
+    b = mth("MAXIMUM", mth("MAXIMUM", lp.outputs["Is Camera Ray"], lp.outputs["Is Glossy Ray"]), lp.outputs["Is Transmission Ray"])
+    ms = N.new("ShaderNodeMixShader")
+    L.new(b, ms.inputs[0]); L.new(fill.outputs[0], ms.inputs[1]); L.new(seen.outputs[0], ms.inputs[2])
+    out = N.new("ShaderNodeOutputWorld"); L.new(ms.outputs[0], out.inputs[0])
+    _sun(sun_vector(az, 25.0))
+    bpy.data.objects["day_sun"].data.energy = 0.0
+    _set_night_collections(False)
+    for m in bpy.data.materials:                                         # 照明はついている
+        if m.name.startswith("lamp_lens"):
+            m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 30.0
+    if "mountains" in bpy.data.collections:
+        bpy.data.collections["mountains"].hide_render = True
+    _look(scene, DAY_VIEW, "None", DAY_EXPOSURE, None)
+    _glare(scene, True)
+
+
 CLOUDY_FILL = float(os.environ.get("HZ_CFILL", 1.4))
 
 
@@ -240,7 +312,7 @@ def _sun(v):
         coll("day_sun").objects.link(ob)
     ob.data.energy = SUN_E * sun_strength(math.degrees(math.asin(v.z)))
     ob.data.angle = math.radians(0.6)
-    ob.data.color = (1.0, 0.95, 0.88)
+    ob.data.color = (1.0, 0.89, 0.80)
     ob.rotation_euler = v.to_track_quat("Z", "Y").to_euler()
 
 
