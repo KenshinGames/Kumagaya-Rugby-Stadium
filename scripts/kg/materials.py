@@ -467,6 +467,17 @@ def _line_paint():
     return m
 
 
+def _damp(nt, color, label="damp"):
+    """湿ると暗くなる色。ラベル "damp" の RGB ノードを掛ける(sky._damp が曇りの日だけ変える)。色の出口を返す。"""
+    N, L = nt.nodes, nt.links
+    d = N.new("ShaderNodeRGB"); d.label = label; d.outputs[0].default_value = (1, 1, 1, 1)
+    m = N.new("ShaderNodeMix"); m.data_type = "RGBA"; m.blend_type = "MULTIPLY"
+    m.inputs["Factor"].default_value = 1.0
+    m.inputs["A"].default_value = color
+    L.new(d.outputs[0], m.inputs["B"])
+    return m.outputs["Result"]
+
+
 def _noisy(name, color, rough, scale=1.5, amount=0.25, bump=0.0, metal=0.0):
     """色にゆるいむらを入れたマテリアル(コンクリートや舗装)。"""
     def build():
@@ -487,6 +498,8 @@ def _noisy(name, color, rough, scale=1.5, amount=0.25, bump=0.0, metal=0.0):
         mul = N.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"
         mul.inputs["Factor"].default_value = 1.0
         mul.inputs["A"].default_value = color
+        if name == "paving_light":
+            L.new(_damp(nt, color), mul.inputs["A"])
         L.new(mp.outputs["Result"], mul.inputs["B"])
         L.new(mul.outputs["Result"], b.inputs["Base Color"])
         if bump:
@@ -541,7 +554,7 @@ def _concrete(name, color, rough=0.85, bump=0.15, patch=0.14, streak=0.16):
         f = mul(mul(big, mid), st)
         c = N.new("ShaderNodeMix"); c.data_type = "RGBA"; c.blend_type = "MULTIPLY"
         c.inputs["Factor"].default_value = 1.0
-        c.inputs["A"].default_value = color
+        L.new(_damp(nt, color, "dry" if name in ("concrete_step", "concrete_floor", "concrete_strip", "concrete_nose", "floor_west") else "damp"), c.inputs["A"])
         L.new(f, c.inputs["B"])
         L.new(c.outputs["Result"], b.inputs["Base Color"])
         rr = rng(noise(0.9), rough - 0.08, rough + 0.08)
@@ -777,7 +790,7 @@ _builders = {
     "paving_brick": _brick_paving,
     "paving_brick_plain": _noisy("paving_brick", srgb(140, 92, 76), 0.9, scale=0.6, amount=0.12, bump=0.15),
     "paving_grey": _noisy("paving_grey", srgb(170, 168, 162), 0.9, scale=0.6, amount=0.10, bump=0.15),
-    "apron": _noisy("apron", srgb(30, 66, 38), 0.9, scale=2.0, amount=0.10, bump=0.3),
+    "apron": _noisy("apron", srgb(22, 52, 21), 0.9, scale=2.0, amount=0.10, bump=0.3),
     "lawn": _noisy("lawn", srgb(74, 110, 52), 0.95, scale=0.3, amount=0.25, bump=0.3),
     "dirt": _noisy("dirt", srgb(170, 150, 118), 0.95, scale=0.3, amount=0.15),
 }
@@ -892,10 +905,10 @@ define("train_body", color=srgb(220, 222, 224), rough=0.4)
 # ---- 熊谷 ----
 # 座席は 紺・青・水色・白 の 4 色(コトブキの事例)。写真 SE2・SS2 の日なたの青は sRGB で約 (60,120,180)
 _builders.update({
-    "kseat_navy": _seat("kseat_navy", srgb(64, 82, 130)),
-    "kseat_blue": _seat("kseat_blue", srgb(80, 107, 155)),
-    "kseat_sky": _seat("kseat_sky", srgb(103, 148, 189)),
-    "kseat_white": _seat("kseat_white", srgb(226, 226, 224)),
+    "kseat_navy": _seat("kseat_navy", srgb(53, 78, 127)),
+    "kseat_blue": _seat("kseat_blue", srgb(70, 103, 155)),
+    "kseat_sky": _seat("kseat_sky", srgb(93, 139, 182)),
+    "kseat_white": _seat("kseat_white", srgb(208, 207, 206)),
 })
 # 10 回目に足した素材(写真の日なた・日かげの色から)
 _builders.update({
@@ -909,7 +922,7 @@ _builders.update({
     "coping_brown": _concrete("coping_brown", srgb(186, 174, 156), rough=0.8, patch=0.10, streak=0.05),
     "press_wall": _concrete("press_wall", srgb(161, 156, 149), rough=0.75, bump=0.05, patch=0.04, streak=0.04),
     "glass_rail": _clear_glass("glass_rail", (0.80, 0.90, 0.92, 1.0), base_mix=0.03),
-    "glass_gable": _clear_glass("glass_gable", (0.43, 0.64, 0.70, 1.0), spec_tint=(0.80, 0.96, 0.98, 1), base_mix=0.02, gloss=0.6, veil=(0.15, (0.29, 0.59, 0.76, 1.0))),
+    "glass_gable": _clear_glass("glass_gable", (0.46, 0.64, 0.67, 1.0), spec_tint=(0.80, 0.96, 0.98, 1), base_mix=0.02, gloss=0.6, veil=(0.13, (0.33, 0.55, 0.62, 1.0))),
 })
 define("recess_dark", color=srgb(66, 67, 68), rough=0.95)
 define("paving_mauve", color=srgb(122, 119, 124), rough=0.9)
@@ -930,10 +943,17 @@ define("cup_black", color=srgb(30, 31, 33), rough=0.45)
 define("glass_vip", color=srgb(22, 32, 36), rough=0.04, spec=0.8, coat=0.6)
 define("frame_dark", color=srgb(40, 45, 50), rough=0.45, metal=0.3)
 define("fin_teal", color=srgb(150, 188, 182), rough=0.3)
+define("fin_side", color=srgb(112, 122, 128), rough=0.45, metal=0.35)
+define("panel_end", color=srgb(112, 114, 116), rough=0.7)
+define("shutter_black", color=srgb(54, 54, 59), rough=0.6)
+_builders["slot_end"] = lambda: emissive("slot_end", srgb(176, 192, 200), 0.42, 0.03, base=srgb(60, 70, 76))
+_builders["soffit_end"] = lambda: emissive("soffit_end", srgb(160, 168, 172), 0.17, 0.04)
+_builders["concrete_eave"] = lambda: emissive("concrete_eave", srgb(150, 160, 160), 0.018, 0.03, base=srgb(170, 171, 166))
+_builders["ceiling_light"] = lambda: emissive("ceiling_light", srgb(200, 196, 184), 0.022, 0.05, base=srgb(120, 120, 116))
 define("fin_light", color=srgb(208, 210, 206), rough=0.5, metal=0.2)
 define("lounge_grey", color=srgb(120, 122, 120), rough=0.8)
 define("wood_light", color=srgb(196, 150, 92), rough=0.6)
-define("roof_white", color=srgb(228, 228, 224), rough=0.45, metal=0.1)
+define("roof_white", color=srgb(224, 227, 228), rough=0.45, metal=0.1)
 define("soffit_panel", color=srgb(196, 196, 190), rough=0.7)
 define("turf_seam", color=srgb(156, 128, 84), rough=0.95)
 define("beam_black", color=srgb(44, 45, 48), rough=0.6)
@@ -1021,7 +1041,8 @@ define("grating_dark", color=srgb(40, 42, 44), rough=0.7, metal=0.2, alpha=0.6)
 define("lamp_body", color=srgb(120, 122, 122), rough=0.5, metal=0.5)
 
 # メインの裏(写真 Facade_01・B_03・K03。10 回目)
-define("band_metal", color=srgb(232, 231, 225), rough=0.42, metal=0.10)      # 白い波板の帯(真珠のような薄い灰色)
+define("rim_joint", color=srgb(196, 194, 190), rough=0.6)
+define("rib_shade", color=srgb(150, 150, 146), rough=0.7)
 define("panel_dark", color=srgb(74, 80, 88), rough=0.7)                      # 1 階の青みの濃い灰色の壁
 define("panel_side", color=srgb(132, 135, 138), rough=0.7)                   # 縦じまの張り出しの側面
 define("glass_back", color=srgb(120, 140, 146), rough=0.05, metal=0.55, spec=1.0, coat=1.0)
@@ -1035,6 +1056,59 @@ define("stripe_rib", color=srgb(106, 108, 111), rough=0.6)
 define("stripe_line", color=srgb(146, 148, 151), rough=0.5)
 define("stripe_joint", color=srgb(60, 62, 66), rough=0.8)
 define("stair_black", color=srgb(48, 52, 56), rough=0.6, metal=0.1)
+define("stair_plate", color=srgb(84, 90, 98), rough=0.55, metal=0.1)         # 階段の縁の板と梁(縦棒より明るい青みの灰色)
+define("board_white", color=srgb(214, 214, 214), rough=0.5)
+define("room_slat", color=srgb(84, 84, 80), rough=0.8)
+define("rim_joint_dark", color=srgb(206, 204, 198), rough=0.7)
+
+
+def _band_metal():
+    """白い波板の帯(真珠のような薄い灰色)。写真 Facade_01 では、曲がり始め(Z 15.6)の横の折れと、その下の小さなへこみが 1 枚ごとに見える。"""
+    m = _principled("band_metal", srgb(226, 230, 232), rough=0.42, metal=0.10)
+    nt = m.node_tree
+    N, L = nt.nodes, nt.links
+    b = N.get("Principled BSDF")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    geo = N.new("ShaderNodeNewGeometry")
+    L.new(geo.outputs["Position"], sep.inputs[0])
+
+    def op(kind, a, bb=None, cc=None):
+        n = N.new("ShaderNodeMath"); n.operation = kind
+        for i, v in enumerate((a, bb, cc)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                L.new(v, n.inputs[i])
+        return n.outputs[0]
+    X, Z = sep.outputs["X"], sep.outputs["Z"]
+    cell = op("FLOOR", op("DIVIDE", op("ADD", X, 62.62), 125.24 / 302))
+    wn = N.new("ShaderNodeTexWhiteNoise"); wn.noise_dimensions = "1D"
+    L.new(cell, wn.inputs["W"])
+    r = wn.outputs["Value"]
+    fr = op("FRACT", op("DIVIDE", op("ADD", X, 62.62), 125.24 / 302))
+    mid = op("SINE", op("MULTIPLY", fr, 3.14159))
+    t = op("DIVIDE", op("SUBTRACT", Z, op("ADD", 15.58, op("MULTIPLY", r, 0.07))), 0.05)
+    crease = op("MULTIPLY", op("EXPONENT", op("MULTIPLY", op("MULTIPLY", t, t), -1.0)), op("MULTIPLY", mid, op("ADD", 0.004, op("MULTIPLY", r, 0.007))))
+    vo = N.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 3.2
+    L.new(geo.outputs["Position"], vo.inputs["Vector"])
+    d = op("DIVIDE", vo.outputs["Distance"], 0.16)
+    dent = op("MULTIPLY", op("EXPONENT", op("MULTIPLY", op("MULTIPLY", d, d), -1.0)), 0.0034)
+    below = op("MULTIPLY", op("LESS_THAN", Z, 15.55), dent)
+    ns = N.new("ShaderNodeTexNoise"); ns.inputs["Scale"].default_value = 1.6; ns.inputs["Detail"].default_value = 1.0
+    L.new(geo.outputs["Position"], ns.inputs["Vector"])
+    wave = op("MULTIPLY", ns.outputs["Fac"], 0.006)
+    h = op("ADD", op("SUBTRACT", crease, below), wave)
+    bp = N.new("ShaderNodeBump")
+    bp.inputs["Strength"].default_value = 1.0
+    bp.inputs["Distance"].default_value = 1.0
+    L.new(h, bp.inputs["Height"])
+    L.new(bp.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+_builders["band_metal"] = _band_metal
 
 def _leaf(name, cols):
     """小さな葉。房ごとの乱数で色を選び、裏からの光を少し通す。"""
@@ -1112,7 +1186,7 @@ _builders["gravel"] = lambda: _noisy("gravel", srgb(178, 172, 160), 0.95, scale=
 _builders["leaf_hedge"] = _leaf("leaf_hedge", [(0.0, srgb(28, 15, 13)), (0.4, srgb(48, 22, 19)), (0.75, srgb(68, 30, 25)), (0.95, srgb(90, 44, 33)), (1.0, srgb(78, 62, 36))])
 define("sign_char", color=srgb(54, 58, 66), rough=0.5)
 _builders["stone_kerb"] = lambda: _noisy("stone_kerb", srgb(132, 128, 122), 0.9, scale=6.0, amount=0.3, bump=0.5)()
-_builders["leaf_dark"] = _leaf("leaf_dark", [(0.0, srgb(24, 30, 18)), (0.5, srgb(40, 48, 26)), (1.0, srgb(66, 66, 36))])
+_builders["leaf_dark"] = _leaf("leaf_dark", [(0.0, srgb(63, 70, 75)), (0.5, srgb(96, 104, 98)), (1.0, srgb(148, 138, 126))])
 define("stone_ball", color=srgb(112, 116, 108), rough=0.65)
 
 
@@ -1143,19 +1217,88 @@ def _season_noisy(name, summer, winter, spots=None, scale=0.12, amount=0.22, spo
     return build
 
 
-_builders["bg_turf"] = _season_noisy("bg_turf", srgb(84, 106, 56), srgb(164, 138, 92), srgb(140, 116, 74), scale=0.10, amount=0.20, spot_scale=0.09, spot_at=(0.42, 0.62))
+def _grass_ground(name, summer, W, patch, at=(0.42, 0.62), near=0.58, span=(0.13, 0.05), fine=0.30):
+    """近くで見る枯れた芝。W: 冬の色 3 つ(むらの低い所・中・高い所)。細かい葉のざらつきと、浅い角度ほど葉だけが見えて明るくなる差(near = 見下ろしたときの比)を入れる。"""
+    def build():
+        m = _principled(name, summer, rough=0.95)
+        N, L = m.node_tree.nodes, m.node_tree.links
+        b = N.get("Principled BSDF")
+        geo = N.new("ShaderNodeNewGeometry")
+
+        def noise(scale, detail=4.0, rough=0.6):
+            n = N.new("ShaderNodeTexNoise")
+            n.inputs["Scale"].default_value, n.inputs["Detail"].default_value, n.inputs["Roughness"].default_value = scale, detail, rough
+            L.new(geo.outputs["Position"], n.inputs["Vector"])
+            return n.outputs["Fac"]
+
+        def rng(v, a, c, p, q, smooth=False):
+            n = N.new("ShaderNodeMapRange")
+            if smooth:
+                n.interpolation_type = "SMOOTHSTEP"
+            for k, x in zip(("From Min", "From Max", "To Min", "To Max"), (a, c, p, q)):
+                n.inputs[k].default_value = x
+            L.new(v, n.inputs["Value"])
+            return n.outputs["Result"]
+
+        def mul(a, c):
+            n = N.new("ShaderNodeMath"); n.operation = "MULTIPLY"
+            L.new(a, n.inputs[0]); L.new(c, n.inputs[1])
+            return n.outputs[0]
+        r = N.new("ShaderNodeValToRGB")
+        e = r.color_ramp.elements
+        e.new(0.5)
+        for el, (p, c) in zip(e, ((at[0], W[0]), ((at[0] + at[1]) / 2, W[1]), (at[1], W[2]))):
+            el.position, el.color = p, c
+        L.new(noise(patch, 6.0), r.inputs[0])
+        sel = N.new("ShaderNodeMix"); sel.data_type = "RGBA"
+        sv = N.new("ShaderNodeValue"); sv.label = "winter"; sv.outputs[0].default_value = 0.0
+        L.new(sv.outputs[0], sel.inputs["Factor"])
+        sel.inputs["A"].default_value = summer
+        L.new(r.outputs[0], sel.inputs["B"])
+        n1, n2 = noise(26.0), noise(90.0, 2.0)
+        g = mul(rng(n1, 0.3, 0.7, 1 - fine, 1 + fine), rng(n2, 0.3, 0.7, 1 - fine * 0.7, 1 + fine * 0.7))
+        sp = N.new("ShaderNodeSeparateXYZ"); L.new(geo.outputs["Incoming"], sp.inputs[0])
+        g = mul(g, rng(sp.outputs[2], span[1], span[0], 1.0, near, True))
+        mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"
+        mx.inputs["Factor"].default_value = 1.0
+        L.new(sel.outputs["Result"], mx.inputs["A"]); L.new(g, mx.inputs["B"])
+        L.new(mx.outputs["Result"], b.inputs["Base Color"])
+        bp = N.new("ShaderNodeBump")
+        bp.inputs["Strength"].default_value, bp.inputs["Distance"].default_value = 0.5, 0.02
+        L.new(n1, bp.inputs["Height"]); L.new(bp.outputs["Normal"], b.inputs["Normal"])
+        return m
+    return build
+
+
+def _paver(name, a, b_, mortar, size=(0.2, 0.1)):
+    """れんがの敷石。"""
+    def build():
+        m = _principled(name, a, rough=0.9)
+        N, L = m.node_tree.nodes, m.node_tree.links
+        geo = N.new("ShaderNodeNewGeometry")
+        t = N.new("ShaderNodeTexBrick")
+        L.new(geo.outputs["Position"], t.inputs["Vector"])
+        t.inputs["Color1"].default_value, t.inputs["Color2"].default_value, t.inputs["Mortar"].default_value = a, b_, mortar
+        t.inputs["Scale"].default_value, t.inputs["Mortar Size"].default_value = 1.0, 0.005
+        t.inputs["Brick Width"].default_value, t.inputs["Row Height"].default_value = size
+        L.new(t.outputs["Color"], N.get("Principled BSDF").inputs["Base Color"])
+        return m
+    return build
+
+
+_builders["bg_turf"] = _grass_ground("bg_turf", srgb(84, 106, 56), (srgb(164, 131, 72), srgb(154, 123, 70), srgb(141, 108, 59)), 0.11)
 _builders["lawn"] = _season_noisy("lawn", srgb(74, 110, 52), srgb(112, 104, 62), srgb(98, 104, 56), scale=0.3, amount=0.25, spot_scale=0.15)
-_builders["bg_lawn"] = _season_noisy("bg_lawn", srgb(74, 110, 52), srgb(86, 90, 48), srgb(116, 98, 70), scale=0.7, amount=0.30, spot_scale=0.45, spot_at=(0.46, 0.60))
-_builders["bg_lawn_dry"] = _season_noisy("bg_lawn_dry", srgb(78, 108, 54), srgb(128, 112, 76), srgb(108, 102, 66), scale=0.4, amount=0.25, spot_scale=0.2)
-_builders["bg_brick"] = _noisy("bg_brick", srgb(132, 92, 84), 0.9, scale=1.4, amount=0.16, bump=0.2)
-_builders["bg_slab"] = _noisy("bg_slab", srgb(98, 98, 92), 0.95, scale=1.6, amount=0.25, bump=0.4)
+_builders["bg_lawn"] = _grass_ground("bg_lawn", srgb(74, 110, 52), (srgb(57, 68, 23), srgb(72, 66, 31), srgb(91, 71, 45)), 0.55, at=(0.44, 0.64), near=0.72, span=(0.35, 0.10), fine=0.38)
+_builders["bg_lawn_dry"] = _grass_ground("bg_lawn_dry", srgb(78, 108, 54), (srgb(96, 85, 55), srgb(88, 77, 53), srgb(77, 72, 47)), 0.2, near=0.8)
+_builders["bg_brick"] = _paver("bg_brick", srgb(118, 84, 78), srgb(108, 78, 74), srgb(84, 66, 62))
+_builders["bg_slab"] = _noisy("bg_slab", srgb(76, 75, 65), 0.95, scale=1.6, amount=0.25, bump=0.4)
 _builders["bg_step"] = _noisy("bg_step", srgb(96, 96, 94), 0.95, scale=1.0, amount=0.2)
-define("bg_green", color=srgb(46, 112, 106), rough=0.45)                      # 網の柵の緑の塗装
+define("bg_green", color=srgb(48, 108, 110), rough=0.45)                      # 網の柵の緑の塗装
 
 
 def _net():
     """ひし形の金網: 線の所だけ不透明(目 5 cm、線 5 mm。被覆の太さ込み)。"""
-    m = _principled("bg_net", srgb(44, 92, 84), rough=0.55)
+    m = _principled("bg_net", srgb(22, 48, 44), rough=0.55)
     N, L = m.node_tree.nodes, m.node_tree.links
     b = N.get("Principled BSDF")
     geo = N.new("ShaderNodeNewGeometry"); sep = N.new("ShaderNodeSeparateXYZ")
@@ -1175,7 +1318,7 @@ def _net():
     w = []
     for sg in (1.0, -1.0):
         t = mt("ADD", mt("MULTIPLY", hv, 1.0 / 0.055), mt("MULTIPLY", sep.outputs[2], sg * 0.62 / 0.055))
-        w.append(mt("LESS_THAN", mt("FRACT", t), 0.17))
+        w.append(mt("LESS_THAN", mt("FRACT", t), 0.24))
     L.new(mt("MAXIMUM", w[0], w[1]), b.inputs["Alpha"])
     return m
 
@@ -1185,14 +1328,15 @@ define("bg_turquoise", color=srgb(96, 158, 160), rough=0.45)
 define("bg_bench", color=srgb(66, 122, 172), rough=0.5)
 define("bg_pad", color=srgb(20, 84, 62), rough=0.6)
 define("bg_white", color=srgb(226, 226, 222), rough=0.5)
-define("bg_hedge_core", color=srgb(24, 28, 18), rough=0.95)
-define("bg_fallen", color=srgb(134, 84, 56), rough=0.85)
+define("bg_hedge_core", color=srgb(48, 54, 44), rough=0.95)
+_builders["bg_fallen"] = _leaf("bg_fallen", [(0.0, srgb(70, 44, 36)), (0.3, srgb(112, 66, 48)), (0.6, srgb(140, 92, 66)), (0.85, srgb(168, 126, 92)), (1.0, srgb(188, 156, 120))])
+_builders["ramp_deck"] = _noisy("ramp_deck", srgb(196, 195, 190), 0.9, scale=0.6, amount=0.10)
 
 # ------------------------------------------------------------------ メインスタンドの裏(写真 Facade_01 の画素から)
-define("soffit_back", color=srgb(104, 104, 100), rough=0.9)
+_builders["soffit_back"] = lambda: emissive("soffit_back", srgb(128, 134, 122), 0.09, 0.04)
 define("lintel_white", color=srgb(214, 216, 216), rough=0.5)
 define("room_wall", color=srgb(84, 84, 80), rough=0.9)
-_builders["room_ceiling"] = lambda: emissive("room_ceiling", srgb(200, 196, 184), 0.022, 0.05, base=srgb(120, 120, 116))      # 部屋の天井。明るさは写真の画素(44 前後)から、足りない照り返しを足す
+_builders["room_ceiling"] = lambda: emissive("room_ceiling", srgb(200, 196, 184), 0.004, 0.05, base=srgb(56, 57, 53))      # 部屋の天井。明るさは写真の画素(44 前後)から、足りない照り返しを足す
 define("stair_under", color=srgb(46, 48, 50), rough=0.8)
 _builders["blind_back"] = lambda: emissive("blind_back", srgb(168, 184, 186), 0.42, 0.5, base=srgb(170, 180, 180))
 define("rail_white", color=srgb(228, 230, 230), rough=0.35, metal=0.2)

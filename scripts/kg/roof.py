@@ -53,6 +53,7 @@ def _roof(c, b):
     R = b["roof"]
     x = R["x"]
     (yf, zf), (yb, zb) = R["front"], R["back"]
+    yb, zb = yb + 0.35, zb + (zf - zb) * 0.35 / (yf - yb)               # 屋根の板の後ろの端は、裏の帯の内側でとめる(帯の外へ線になって出ていた)
     white, sheet = M.get("roof_white"), M.get("roof_sheet")
     pan, blk, steel = M.get("soffit_panel"), M.get("beam_black"), M.get("roof_black")
     j = M.get("joint_dark")
@@ -157,7 +158,7 @@ def _gable(c, b, s):
     P = [tuple(p) for p in G["glass"]]
     mb = MB()
     f = lambda q: q if s < 0 else q[::-1]
-    R, ins = rim_curve(b)                                               # 外の線と、内の線(ガラスの縁)
+    R, ins = rim_curve(b, 48)                                            # 外の線と、内の線(ガラスの縁)
     Q = [P[0], P[1]] + ins[1:]
     mb.face(f([(g, y, z) for (y, z) in Q]), gl)
     top = lambda y: P[0][1] + (P[-1][1] - P[0][1]) * (y - P[0][0]) / (P[-1][0] - P[0][0])
@@ -203,8 +204,19 @@ def _gable(c, b, s):
     for (r0, r1, i0, i1) in zip(R, R[1:], ins, ins[1:]):
         mb.face(f([(x, *r0), (x, *i0), (x, *i1), (x, *r1)])[::-1], rim)
         mb.face(f([(x, *i0), (g, *i0), (g, *i1), (x, *i1)])[::-1], rim)
+    RR = []                                                             # 下の面の幅は、裏の壁(Y −71.5)より外で 1.76 m、内で 1.56 m(写真 Facade_01)
     for (r0, r1) in zip(R, R[1:]):
-        mb.face(f([(x, *r0), (x, *r1), (x - s * 1.4, *r1), (x - s * 1.4, *r0)])[::-1], rim)
+        RR.append((r0, r1)) if not (r1[0] < -71.5 < r0[0]) else RR.extend(((r0, (-71.5, r0[1] + (r1[1] - r0[1]) * (-71.5 - r0[0]) / (r1[0] - r0[0]))), ((-71.5, r0[1] + (r1[1] - r0[1]) * (-71.5 - r0[0]) / (r1[0] - r0[0])), r1)))
+    for (r0, r1) in RR:
+        w = 1.76 if r1[0] < -71.6 else 1.56
+        mb.face(f([(x, *r0), (x, *r1), (x - s * w, *r1), (x - s * w, *r0)])[::-1], rim)
+    (ya, za), (yb, zb) = R[1], R[2]                                     # 下の面の細い継ぎ目: 縁に沿って 1 本、横に 3.25 m おき
+    k = (zb - za) / (yb - ya)
+    zz = lambda y: za + k * (y - ya)
+    for xx in (x - s * 0.68,):
+        mb.face(f([(xx - 0.008, ya, za - 0.003), (xx + 0.008, ya, za - 0.003), (xx + 0.008, yb, zb - 0.003), (xx - 0.008, yb, zb - 0.003)]), M.get("rim_joint_dark"))
+    for y in (-74.1, -70.9, -67.7, -64.5):
+        mb.face(f([(x, y - 0.007, zz(y - 0.007) - 0.003), (x - s * 1.55, y - 0.007, zz(y - 0.007) - 0.003), (x - s * 1.55, y + 0.007, zz(y + 0.007) - 0.003), (x, y + 0.007, zz(y + 0.007) - 0.003)]), M.get("rim_joint_dark"))
     mb.face(f([(x, *R[0]), (x - s * 1.4, *R[0]), (x - s * 1.4, *ins[0]), (x, *ins[0])])[::-1], rim)
     mb.face(f([(x, *P[-1]), (g, *P[-1]), (g, *P[0]), (x, *P[0])])[::-1], rim)
     (yf, zf), (yk, zk) = b["roof"]["front"], b["roof"]["back"]          # 上の縁(屋根の横の面)
@@ -221,12 +233,12 @@ def _gable(c, b, s):
     lt, bd, jn, wh = M.get("siding_light"), M.get("gable_board"), M.get("siding_joint"), M.get("concrete_light")
     ztop = lambda y: zsoffit(b, y) - 0.05
     y0, y1 = W["board"][0], W["col_back"][1]
-    mb.face(f([(xw, y0, 15.2), (xw, y1, 15.2), (xw, y1, ztop(y1)), (xw, y0, ztop(y0))]), lt)
+    mb.face(f([(xw, y0, 15.2), (xw, y1, 16.2), (xw, y1, ztop(y1)), (xw, y0, ztop(y0))]), lt)
     y = y0 - 0.06
     while y > y1:                                                       # 波板の山
         if y > W["board"][1] or W["corr"][1] < y < W["corr"][0]:
             a, e = sorted((xw, xw + s * 0.035))
-            mb.box(a, e, y - 0.032, y + 0.032, W["board"][2] if y > W["board"][1] else 15.2, ztop(y) - 0.05, lt)
+            mb.box(a, e, y - 0.032, y + 0.032, W["board"][2] if y > W["board"][1] else (15.3 if y > -75.2 else 16.3), ztop(y) - 0.05, lt)
         y -= 0.13
     a, e = sorted((xw, xw + s * 0.09))
     mb.box(a, e, W["board"][1], y0, 15.2, W["board"][2], bd)

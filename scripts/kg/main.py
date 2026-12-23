@@ -94,7 +94,7 @@ def _vip(c):
     ya, yb = V["wall_y"]
     za, zb = V["wall_z"]
     zf, zs = V["floor"], S["z0"]
-    xS, xN = -b["x_wall"], V["x_north"]
+    xS, xN = max(-62.9, -b["x_wall"]), V["x_north"]                          # 妻の壁(X −62.95)より外へ出さない
     mb = MB()
     gaps = [(g - V["gap_w"] / 2, g + V["gap_w"] / 2) for g in V["gaps"]]
     # 前の壁: 下の段の後ろから外へ倒れて上る。上の幅は 0.2 m
@@ -138,7 +138,7 @@ def _vip(c):
     mb.box(-6.5, -5.8, yg + 0.3, yg + 0.32, zf + 0.1, zf + 2.2, glass)
     # 南の端: 階段の口(奥に外の光)、明るい縦のルーバー、灰色の壁。北の端: 町が見える抜けと、ルーバーのガラス(写真 K01)
     zN = 9.33                                                           # 北の奥の床(段の一番上)
-    for (x0, x1, m, z) in ((-57.6, -53.6, "wall_dark", zf), (-59.9, -57.6, "glass_vip", zf), (-63.4, -61.3, "wall_grey", zf),
+    for (x0, x1, m, z) in ((-57.6, -53.6, "wall_dark", zf), (-59.9, -57.6, "glass_vip", zf), (-62.9, -61.3, "wall_grey", zf),
                            (43.9, 52.1, "glass_vip", zN), (56.4, 59.6, "glass_vip", zN), (59.6, 61.7, "glass_teal", zN)):
         mb.face(((x0, yg, z), (x1, yg, z), (x1, yg, zs), (x0, yg, zs))[::-1], M.get(m))
         mb.box(x0 - 0.05, x0 + 0.05, yg, yg + 0.08, z, zs, dark)
@@ -297,7 +297,12 @@ def _lounge(c):
     mb2 = MB()
     _pillars(mb2, zf - 1.0, zh, (y + 0.02, y - 1.0))
     # 部屋の屋根と箱、その上の空の抜ける隙間の鋼(4.8 m おきの束と X の筋かい)
-    mb2.box(-62.4, 62.4, -75.2, y - L["bay_depth"] - 0.1, zf - 0.6, L["steel"] - 0.1, conc)
+    xq, ze = b["back"]["box"][0], b["back"]["soffit_end"]
+    mb2.box(-xq, xq, -75.2, y - L["bay_depth"] - 0.1, zf - 0.6, L["steel"] - 0.1, conc)
+    for s in (-1, 1):                                                  # 両端は軒の奥が Z 15.66 まで開いている(写真 Facade_01)
+        a, e = sorted((s * xq, s * 62.4))
+        mb2.box(a, e, -75.2, y - L["bay_depth"] - 0.1, ze + 0.02, L["steel"] - 0.1, conc)
+        mb2.box(a, e, -70.9, y - L["bay_depth"] - 0.1, zf - 0.6, ze + 0.02, conc)
     mb2.box(-62.4, 62.4, y - L["bay_depth"] - 0.1, y - 0.4, zh, L["steel"] - 0.1, conc)
     yk = K["y"]
     z0, z1 = K["z0"] - 0.1, K["z1"] + 0.1
@@ -363,7 +368,14 @@ def _ends(c):
         mb.face([(x, w1, z0), (x - s * 0.8, w1, z0), (x - s * 0.8, w1, under(w1) + 0.3), (x, w1, under(w1) + 0.3)][::(-1 if s < 0 else 1)], conc)
         # 縦の格子と、奥のガラス(縦の桟 3 本、横の桟 3 本)
         xg = x - s * 0.65
-        wall(w1, c0, M.get("glass_end"), xg, fz)
+        def pane(za, zb, m, xx=xg):
+            for i in range(4):
+                p, q = w1 + (c0 - w1) * i / 4, w1 + (c0 - w1) * (i + 1) / 4
+                r = [(xx, p, za), (xx, q, za), (xx, q, under(q) + 0.3 if zb is None else zb), (xx, p, under(p) + 0.3 if zb is None else zb)]
+                mb.face(r if s < 0 else r[::-1], m)
+        pane(fz, 9.25, M.get("panel_end"))                              # いちばん下の段は不透明な板
+        pane(9.25, 10.44, M.get("slot_end"))                            # 真ん中の段は素通しで、向こうの空が見える(写真 B_03)
+        pane(10.44, None, M.get("glass_end"))
         for y in E["mull"]:
             mb.box(min(xg, xg + s * 0.08), max(xg, xg + s * 0.08), y - 0.04, y + 0.04, fz, under(y) + 0.2, M.get("gable_frame"))
         for z in E["bars"]:
@@ -371,8 +383,10 @@ def _ends(c):
         n = int(round((f0 - f1) / fp))
         for i in range(n + 1):
             yy = f0 - fp * i
-            a, e = sorted((x - s * 0.16, x))
-            mb.box(a, e, yy - 0.0225, yy + 0.0225, fz, under(yy) + 0.25, fin)
+            a, e = sorted((x - s * 0.06, x))                              # 奥行は 6 cm(写真 B_03 で、斜めから見ても間が 1/3 ほど透ける)
+            # 前の面は明るく、側面は暗い灰色(写真 B_03 では側面だけが見えて暗い)
+            mb.box(a, e, yy - 0.0225, yy + 0.0225, fz, under(yy) + 0.25, M.get("fin_side"))
+            mb.box(min(x, x + s * 0.003), max(x, x + s * 0.003), yy - 0.0225, yy + 0.0225, fz, under(yy) + 0.25, fin, bottom=False)
         for z in (fz + 0.03, 10.44):
             mb.box(min(x - s * 0.15, x - s * 0.05), max(x - s * 0.15, x - s * 0.05), f1, f0, z - 0.02, z + 0.02, M.get("grey_steel"))
         # 格子の下は 2 階の通路への口。奥の暗い壁と天井
@@ -381,9 +395,9 @@ def _ends(c):
         mb.face([(xk, w1, z0), (xk, c0, z0), (xk, c0, fz), (xk, w1, fz)][::(1 if s < 0 else -1)], M.get("room_wall"))
         for k in range(3):
             y = w1 - 1.2 - 1.6 * k
-            mb.box(min(x - s * 0.8, x - s * 2.2), max(x - s * 0.8, x - s * 2.2), y - 0.03, y + 0.03, fz - 0.11, fz - 0.07, M.emissive("concourse_lamp", (1.0, 0.95, 0.85, 1.0), 2.6, 9.0, base=(0.8, 0.8, 0.78, 1.0)))
+            mb.box(min(x - s * 0.8, x - s * 2.2), max(x - s * 0.8, x - s * 2.2), y - 0.016, y + 0.016, fz - 0.42, fz - 0.39, M.emissive("concourse_lamp", (1.0, 0.95, 0.85, 1.0), 2.6, 9.0, base=(0.8, 0.8, 0.78, 1.0)))
         # 白い縦の樋(写真 EE・K01)
-        mb.cyl((s * 63.62, -61.9, 9.0), (s * 63.62, -61.9, 11.8), 0.11, M.get("white_paint"), n=12)
+        mb.cyl((s * 63.62, -61.9, 9.0), (s * 63.62, -61.9, 10.95), 0.11, M.get("white_paint"), n=12)
     # 南の端の外の床(写真 EE: 段の後ろの踊り場)と、北も同じ
     for s, x0 in ((-1, 63.4), (1, 63.4)):
         a, e = sorted((s * x0, s * 71.6))

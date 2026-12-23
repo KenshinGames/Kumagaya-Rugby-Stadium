@@ -46,6 +46,9 @@ def plant_poly(poly, gz, h, pitch=0.2, mat="leaf_red"):
         x += pitch
 
 
+NEAR = (-63.82, -90.98)                             # 写真 Facade_01 のカメラの場所
+
+
 def plant_all(c):
     """集めた点に房を並べる。"""
     for mat, P in _TUFTS.items():
@@ -55,6 +58,7 @@ def plant_all(c):
 
 def _plant(c, mat, P):
     leaf = M.get(mat)
+    P = [p for p in P if (p[0] - NEAR[0]) ** 2 + (p[1] - NEAR[1]) ** 2 > 1.2 ** 2]                 # 写真 F1 は生け垣の上にカメラを出して撮っている。その手前だけ空ける
     rng = random.Random(11)
     rng.shuffle(P)
     nk = 5

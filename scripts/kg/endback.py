@@ -27,6 +27,7 @@ def build():
     _south_terrace(c)
     _north_floor(c)
     _grand_stair(c)
+    _north_ramp(c)
     _ticket(c)
 
 
@@ -599,6 +600,82 @@ def _north_floor(c):
 
 # ---- 南の大階段とチケット売り場 ----------------------------------------
 
+# 北東の曲がった坂。(東の壁の上の線 x, y), (西の壁の上の線 x, y), 東の壁の上の高さ。
+# 平面は国土地理院の空中写真(高い所は 1 m につき +X 0.37・−Y 0.057 ずれて写るので戻した)、高さは X 75〜91 が写真 B03(±0.15 m)、その先は影の長さ(±0.4 m)
+RAMP = [((114.75, -46.75), (106.75, -41.75), 0.30), ((113.7, -49.0), (106.0, -44.5), 0.65), ((110.5, -55.0), (103.5, -50.0), 1.35), ((106.7, -61.0), (100.5, -55.5), 2.35),
+        ((103.0, -66.5), (98.3, -59.3), 3.20), ((99.0, -69.5), (96.0, -61.5), 3.70), ((95.0, -71.2), (93.5, -62.7), 4.05), ((90.0, -71.7), (89.5, -63.2), 4.36),
+        ((82.5, -71.9), (82.5, -63.4), 4.80), ((74.2, -71.9), (74.2, -63.4), 5.36), ((71.6, -71.9), (71.6, -63.4), 5.52)]
+RAMP_PARAPET = 1.11
+
+
+def _north_ramp(c):
+    """北東の角の外を回って、地面から 2 階のデッキ(Z 4.41)へ上がる幅 8.5 m の坂。両側は壁で、上の縁に笠木。坂の下はふさがっている。"""
+    pav, conc, cop, j = M.get("ramp_deck"), M.get("concrete_light"), M.get("coping"), M.get("joint_dark")
+    un = lambda p, z: (p[0] - 0.37 * (z + 1.0), p[1] + 0.057 * (z + 1.0))
+    R = [(*un(a, z), *un(b, z), z) for (a, b, z) in RAMP]
+    P = []
+    for i in range(len(R) - 1):                                          # なめらかな曲線(Catmull–Rom)
+        q = [R[max(0, i - 1)], R[i], R[i + 1], R[min(len(R) - 1, i + 2)]]
+        for k in range(8):
+            t = k / 8
+            P.append(tuple(0.5 * (2 * q[1][m] + (q[2][m] - q[0][m]) * t + (2 * q[0][m] - 5 * q[1][m] + 4 * q[2][m] - q[3][m]) * t * t
+                                  + (3 * q[1][m] - q[0][m] - 3 * q[2][m] + q[3][m]) * t ** 3) for m in range(5)))
+    P.append(R[-1])
+    P.append((62.9, P[-1][1], 62.9, P[-1][3], 5.52))
+    mb = MB()
+    t_ = 0.3
+    W = []                                                               # 壁の内と外: (外 xy, 内 xy) × 2
+    for i, p in enumerate(P):
+        a, b = P[max(0, i - 1)], P[min(len(P) - 1, i + 1)]
+        w = []
+        for o, sg in ((0, 1.0), (2, -1.0)):
+            dx, dy = b[o] - a[o], b[o + 1] - a[o + 1]
+            k = math.hypot(dx, dy) or 1.0
+            nx, ny = -dy / k * sg, dx / k * sg                           # 坂の内へ向く法線
+            if (p[2 - o] - p[o]) * nx + (p[3 - o] - p[o + 1]) * ny < 0:
+                nx, ny = -nx, -ny
+            w.append(((p[o], p[o + 1]), (p[o] + nx * t_, p[o + 1] + ny * t_)))
+        W.append(w)
+    zd = lambda p: p[4] - RAMP_PARAPET
+    dist = [0.0, 0.0]
+    for i in range(len(P) - 1):
+        p, q = P[i], P[i + 1]
+        (o0, i0), (o1, i1) = W[i]
+        (O0, I0), (O1, I1) = W[i + 1]
+        mb.face(((*i0, zd(p)), (*I0, zd(q)), (*I1, zd(q)), (*i1, zd(p))), pav)
+        for s, ((o, n), (O, N)) in enumerate(((W[i][0], W[i + 1][0]), (W[i][1], W[i + 1][1]))):
+            if s == 1 and i == len(P) - 2:                               # デッキの西は、スタンドの上の通路へつながる
+                continue
+            za, zb = min(-1.0, terrain.gz(*o)) - 0.6, min(-1.0, terrain.gz(*O)) - 0.6
+            mb.face(((*o, za), (*O, zb), (*O, q[4]), (*o, p[4])), conc)
+            mb.face(((*n, zd(p) - 0.05), (*N, zd(q) - 0.05), (*N, q[4]), (*n, p[4])), conc)
+            mb.face(((*o, p[4]), (*O, q[4]), (*N, q[4]), (*n, p[4])), cop)
+            L = math.hypot(O[0] - o[0], O[1] - o[1])                     # 目地 3 m おき
+            if int((dist[s] + L) / 3.0) > int(dist[s] / 3.0):
+                f = (3.0 * int((dist[s] + L) / 3.0) - dist[s]) / L
+                x, y = o[0] + (O[0] - o[0]) * f, o[1] + (O[1] - o[1]) * f
+                ux, uy = (O[0] - o[0]) / L, (O[1] - o[1]) / L
+                nx, ny = o[0] - n[0], o[1] - n[1]
+                e = 0.004 / t_
+                a_, b_ = (x - ux * 0.007 + nx * e, y - uy * 0.007 + ny * e), (x + ux * 0.007 + nx * e, y + uy * 0.007 + ny * e)
+                mb.face(((*a_, za), (*b_, za), (*b_, p[4] + (q[4] - p[4]) * f - 0.03), (*a_, p[4] + (q[4] - p[4]) * f - 0.03)), j)
+            dist[s] += L
+    for s in (0, 1):                                                     # 下の端
+        o, n = W[0][s]
+        mb.face(((*o, -1.6), (*n, -1.6), (*n, P[0][4]), (*o, P[0][4])), conc)
+    alu = M.get("aluminium")                                             # 内側の手すり
+    for s in (0, 1):
+        for i in range(2, len(P) - 2, 2):
+            pts = []
+            for k in (i, i + 2):
+                o, n = W[min(k, len(P) - 2)][s]
+                pts.append((n[0] + (n[0] - o[0]) * 0.27, n[1] + (n[1] - o[1]) * 0.27, zd(P[min(k, len(P) - 2)]) + 0.85))
+            mb.cyl(pts[0], pts[1], 0.02, alu, n=6)
+    y = P[-1][1]                                                         # デッキの下の濃い灰色の板(写真 B03: X 63〜71.3、上の端 2.93 m)
+    mb.box(62.9, 71.3, y - 0.012, y, -1.7, 2.93, M.get("panel_dark"))
+    mb.build("north_ramp", c, auto_smooth_angle=30)
+
+
 def _grand_stair(c):
     """南の大階段。寸法は写真 K03 の段の先の線・壁の上の線から解いた(dimensions.json の grand)。蹴上げに 1 枚の絵。"""
     G = K()["grand"]
@@ -668,11 +745,11 @@ def _grand_stair(c):
     x0, x1 = G["pipe"]
     mb.box(x0, x1, ya - 0.22, ya, -1.6, 5.58, M.get("white_paint"))
     x0, x1, z0, z1 = G["panel"]
-    mb.box(x0, x1, ya - 0.012, ya, -1.6, z1, M.get("siding_light"))
-    xx = -72.0
-    while xx < -63.0:                                                    # 目地
+    mb.box(x0, x1, ya - 0.012, ya, -1.6, z1, M.get("panel_dark"))
+    xx = -71.47
+    while xx < -63.0:                                                    # 目地(写真 B_03 で X −69.23・−66.99)
         mb.box(xx - 0.006, xx + 0.006, ya - 0.004, ya, z1, 5.55, j, bottom=False)
-        xx += 1.8
+        xx += 2.24
     mb.box(-73.0, -62.8, ya - 0.004, ya, 4.29, 4.302, j, bottom=False)
     mb.box(-63.1, -62.8, ya - 0.010, ya, -1.6, 2.82, M.get("panel_dark"))
     # 手すり: 両脇の壁の内の面。段の先から 0.85 m

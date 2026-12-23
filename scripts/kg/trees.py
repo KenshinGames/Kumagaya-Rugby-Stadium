@@ -174,67 +174,151 @@ def _tubes(seg, S):
     return V, F
 
 
-def _bare(seed, bark, rmin=0.0045, depth=6, rstop=0.0030):
-    """葉の落ちたケヤキ(写真 B03 の北の土手の木): 幹は高さの 1/5 で 6〜8 本に分かれ、扇形に広がる。枝先は細かく分かれて霞のように見える。"""
-    rnd = random.Random(seed)
-    G = rnd.gauss
+def _skeleton(seed, step=0.26):
+    """枝の骨組み: 樹冠の中に散らした点を、近い枝が取り合いながら伸びる(space colonization)。節の位置と親の番号を返す。
+    樹冠の形は写真 B03 の北の土手のケヤキ: 高さの 1/5 で 7〜9 本の太い枝に分かれ、50° ほどに開いて、上は平たい丸屋根。"""
+    rs = np.random.RandomState(seed)
     H = H0
-    segs = {10: [], 7: [], 5: [], 3: []}
+    R = 0.57 * H
+    zs = np.array((0.24, 0.34, 0.46, 0.58, 0.70, 0.80, 0.89, 0.96, 1.0)) * H
+    rr = np.array((0.02, 0.30, 0.66, 0.93, 1.0, 0.92, 0.72, 0.40, 0.05)) * R
+    ph, amp = rs.uniform(0, 6.283, 3), rs.uniform(0.05, 0.12, 3)
+    lob = lambda a: 1.0 + sum(amp[k] * np.sin((k + 2) * a + ph[k]) for k in range(3))        # 上から見た輪郭のでこぼこ
+    n = 5200
+    z = rs.uniform(zs[0], zs[-1], n * 4)
+    r = np.interp(z, zs, rr)
+    keep = rs.rand(n * 4) < (r / R) ** 1.6
+    z, r = z[keep][:n], r[keep][:n]
+    a = rs.uniform(0, 6.283, len(z))
+    q = rs.rand(len(z)) ** 0.33                                                              # 外側ほど細かい枝が多い
+    A = np.stack((np.cos(a) * r * q * lob(a), np.sin(a) * r * q * lob(a), z), 1)
+    pos, par = [np.array((0.0, 0.0, -0.4))], [-1]
+
+    def add(p, k):
+        pos.append(np.asarray(p, dtype=float)); par.append(k)
+        return len(pos) - 1
+    k = 0
+    lean = rs.uniform(-0.12, 0.12, 2)
+    top = 0.17 * H + rs.uniform(-0.2, 0.2)
+    zz = 0.0
+    while zz < top + 0.5:                                                                    # 幹
+        k = add((lean[0] * zz / top, lean[1] * zz / top, zz), k)
+        zz += step
+    trunk = [t for t in range(1, len(pos)) if pos[t][2] > top - 0.45]
+    m = rs.randint(7, 10)
+    a0 = rs.uniform(0, 6.283)
+    for i in range(m):                                                                       # 太い枝: 外の枝ほど寝ている
+        an = a0 + 2 * math.pi * (i + rs.uniform(-0.25, 0.25)) / m
+        t = math.radians((46, 24, 38, 14, 50, 30)[i % 6] + rs.uniform(-5, 5))
+        L = H * (0.34 if t > 0.55 else 0.42)
+        k, p = trunk[rs.randint(len(trunk))], None
+        p = pos[k].copy()
+        d = np.array((math.cos(an) * math.sin(t), math.sin(an) * math.sin(t), math.cos(t)))
+        for _ in range(int(L / step)):
+            d = d + rs.normal(size=3) * 0.045 + np.array((0, 0, 0.012))
+            d /= np.linalg.norm(d)
+            p = p + d * step
+            k = add(p, k)
+    P = np.array(pos)
+    di, dk = 1.5, 0.34
+    near = np.full(len(A), -1); dist = np.full(len(A), 1e9)
+    alive = np.ones(len(A), bool)
+
+    def update(lo):
+        for b in range(lo, len(P), 400):
+            D = np.linalg.norm(A[:, None, :] - P[None, b:b + 400, :], axis=2)
+            i = D.argmin(1); v = D[np.arange(len(A)), i]
+            w = v < dist
+            near[w] = i[w] + b; dist[w] = v[w]
+    update(0)
+    alive &= dist > dk
+    seen = set()
+    for it in range(120):
+        w = alive & (dist < (di if it > 6 else 3.0))
+        if not w.any():
+            break
+        ids, inv = np.unique(near[w], return_inverse=True)
+        d = A[w] - P[near[w]]
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        s_ = np.zeros((len(ids), 3))
+        np.add.at(s_, inv, d)
+        nn = np.linalg.norm(s_, axis=1, keepdims=True)
+        s_ = s_ / np.maximum(nn, 1e-6)
+        back = P[ids] - P[np.maximum(0, np.array([par[t] for t in ids]))]                     # 前の向きを少し残して、なめらかに曲げる
+        back /= np.maximum(np.linalg.norm(back, axis=1, keepdims=True), 1e-6)
+        s_ = s_ + back * 0.75 + rs.normal(size=s_.shape) * 0.05 + np.array((0, 0, 0.10))
+        s_ /= np.linalg.norm(s_, axis=1, keepdims=True)
+        new, lo = [], len(P)
+        for t, v in zip(ids, s_):
+            key = (int(t), int(round(v[0] * 6)), int(round(v[1] * 6)), int(round(v[2] * 6)))
+            if key in seen:
+                continue
+            seen.add(key)
+            new.append(P[t] + v * step); par.append(int(t))
+        if not new:
+            break
+        P = np.concatenate((P, np.array(new)))
+        update(lo)
+        alive &= dist > dk
+    return P, np.array(par)
+
+
+def _bare(seed, bark, tip=0.0045, twigs=3, leaves=900, leaf=0.032):
+    """葉の落ちたケヤキ。tip: 枝先の太さ(半径 m)、twigs: 枝先ごとに足す小枝の数、leaves: 残った赤茶の葉の数。"""
+    rs = np.random.RandomState(seed + 1000)
+    P, par = _skeleton(seed)
+    n = len(P)
+    kids = np.bincount(par[1:], minlength=n)
+    e = 2.35                                                       # 枝分かれの太さの決まり: 親^e = 子^e の和
+    w = np.where(kids == 0, (tip * 1.5) ** e, 0.0)
+    order = np.arange(n)[::-1]
+    for i in order:                                                # 親はいつも番号が小さい
+        if par[i] >= 0:
+            w[par[i]] += w[i]
+    r = w ** (1 / e)
+    r *= 0.235 / r[2]
+    r = r[2] * (r / r[2]) ** 1.22                                   # 幹は写真の太さ(径 0.5 m 弱)、枝は細めに
+    r = np.maximum(tip, r)
+    r[0] = r[1] * 1.45
+    segs = {9: [], 6: [], 4: [], 3: []}
+    for i in range(1, n):
+        q = par[i]
+        a, b = min(r[q], r[i] * 1.25), r[i]
+        segs[9 if b > 0.12 else (6 if b > 0.045 else (4 if b > 0.015 else 3))].append((P[q], P[i], a, b))
+    ends = np.where(kids == 0)[0]
     tips = []
-
-    def unit(x, y, z):
-        k = 1.0 / math.sqrt(x * x + y * y + z * z)
-        return x * k, y * k, z * k
-
-    def grow(p, d, L, r, lv):
-        q, n = p, (3 if lv < 2 else 2)
-        for i in range(n):                                       # 少しずつ曲げる。上へ戻る力を弱くかける
-            d = unit(d[0] + G(0, 0.09), d[1] + G(0, 0.09), d[2] + G(0, 0.09) + (0.05 if lv else 0.0))
-            e = (q[0] + d[0] * L / n, q[1] + d[1] * L / n, q[2] + d[2] * L / n)
-            r1 = r * (1 - 0.32 * (i + 1) / n)
-            segs[7 if lv < 1 else (5 if lv < 3 else 3)].append((q, e, max(rmin, r * (1 - 0.32 * i / n)), max(rmin * 0.8, r1)))
-            if lv >= 1 and i < n - 1:                            # 途中からも小枝を出す
-                side(e, d, L * 0.6, r1 * 0.55, lv + 1)
-            q = e
-        if lv >= depth or r1 < rstop:
+    for i in ends:                                                 # 枝先の小枝: 前の向きから少しずつ開く
+        d = P[i] - P[par[i]]
+        d /= np.linalg.norm(d)
+        for k in range(twigs):
+            v = d + rs.normal(size=3) * (0.42 if k else 0.15)
+            v /= np.linalg.norm(v)
+            L = rs.uniform(0.25, 0.75)
+            m = P[i] + v * L * 0.5
+            v2 = v + rs.normal(size=3) * 0.18
+            q = m + v2 / np.linalg.norm(v2) * L * 0.5
+            segs[3] += [(P[i], m, tip, tip * 0.8), (m, q, tip * 0.8, tip * 0.5)]
             tips.append(q)
-            return
-        for k in range(2 if rnd.random() < 0.75 else 3):
-            side(q, d, L * rnd.uniform(0.70, 0.88), r1 * rnd.uniform(0.66, 0.82), lv + 1)
-
-    def side(p, d, L, r, lv):
-        if lv > depth or r < rstop * 0.6:
-            return
-        x, y, z = G(0, 1), G(0, 1), G(0, 1)
-        k = x * d[0] + y * d[1] + z * d[2]
-        x, y, z = unit(x - d[0] * k, y - d[1] * k, z - d[2] * k)
-        t = math.radians(rnd.uniform(14, 34))
-        c, s = math.cos(t), math.sin(t)
-        grow(p, (d[0] * c + x * s, d[1] * c + y * s, d[2] * c + z * s), L, r, lv)
-    top = (rnd.uniform(-0.1, 0.1), rnd.uniform(-0.1, 0.1), 0.19 * H)
-    segs[10] += [((0, 0, -0.4), (0, 0, 0.3), 0.30, 0.235), ((0, 0, 0.3), top, 0.235, 0.20)]
-    m = rnd.choice((6, 7, 8))
-    for i in range(m):
-        a = 2 * math.pi * (i + rnd.uniform(-0.25, 0.25)) / m
-        t = math.radians(rnd.uniform(24, 48) if i % 3 else rnd.uniform(6, 20))
-        grow((top[0], top[1], top[2] - rnd.uniform(0.0, 0.5)), (math.cos(a) * math.sin(t), math.sin(a) * math.sin(t), math.cos(t)),
-             rnd.uniform(2.1, 2.7), rnd.uniform(0.085, 0.12), 0)
+            if k == 0:
+                tips.append(m)
     Vs, Fs, n0 = [], [], 0
     for k, S in segs.items():
-        v, f = _tubes(k, S)
-        Vs.append(v); Fs.append(f + n0); n0 += len(v)
+        if S:
+            v, f = _tubes(k, S)
+            Vs.append(v); Fs.append(f + n0); n0 += len(v)
     nb = sum(len(f) for f in Fs)
-    rs = np.random.RandomState(seed)
     T = np.array(tips)
-    T = T[rs.rand(len(T)) < min(1.0, 900.0 / len(T))]            # 枝先に残る赤茶の葉
+    pw = np.clip((T[:, 2] / H0 - 0.55) / 0.4, 0.05, 1.0)           # 赤茶の葉は上の方に残る(写真 B03)
+    patch = 0.5 + 0.5 * np.sin(T[:, 0] * 0.9 + rs.uniform(0, 6)) * np.sin(T[:, 1] * 0.8 + rs.uniform(0, 6))
+    T = T[rs.rand(len(T)) < np.minimum(1.0, pw * patch * leaves / max(1.0, (pw * patch).sum()))]
     n = len(T)
-    o = T + rs.normal(size=(n, 3)) * 0.08
-    a = rs.normal(size=(n, 3)); a *= 0.032 / np.linalg.norm(a, axis=1, keepdims=True)
-    b = np.cross(a, rs.normal(size=(n, 3))); b *= 0.016 / np.linalg.norm(b, axis=1, keepdims=True)
+    o = T + rs.normal(size=(n, 3)) * 0.06
+    a = rs.normal(size=(n, 3)); a *= leaf / np.linalg.norm(a, axis=1, keepdims=True)
+    b = np.cross(a, rs.normal(size=(n, 3))); b *= leaf * 0.5 / np.linalg.norm(b, axis=1, keepdims=True)
     Vs.append(np.stack((o - a, o + b, o + a, o - b), axis=1).reshape(-1, 3))
     Fs.append(n0 + np.arange(4 * n).reshape(-1, 4))
     V, F = np.concatenate(Vs), np.concatenate(Fs)
-    V *= H / V[:, 2].max()
+    V *= H0 / np.percentile(V[:, 2], 99.8)
     me = bpy.data.meshes.new("tree_bare_%d" % seed)
     me.vertices.add(len(V)); me.vertices.foreach_set("co", V.astype(np.float32).ravel())
     me.loops.add(F.size); me.loops.foreach_set("vertex_index", F.astype(np.int32).ravel())
@@ -242,7 +326,7 @@ def _bare(seed, bark, rmin=0.0045, depth=6, rstop=0.0030):
     me.materials.append(M._cache["leaf_left"]); me.materials.append(bark)
     me.polygons.foreach_set("material_index", np.concatenate((np.ones(nb, dtype=np.int32), np.zeros(n, dtype=np.int32))))
     me.update(calc_edges=True)
-    print("[trees] 葉のない木 %d 面(枝先 %d、幅 %.1f m)" % (len(F), len(tips), V[:, 0].max() - V[:, 0].min()))
+    print("[trees] 葉のない木 %d 面(節 %d、枝先 %d、幅 %.1f m、幹の半径 %.2f)" % (len(F), len(P), len(ends), V[:, 0].max() - V[:, 0].min(), r[2]))
     return me
 
 
@@ -253,8 +337,8 @@ def keyaki_pair(c, name, x, y, z, h, rnd, w=1.0, far=False):
     """同じ場所に、冬の葉のない木と夏の葉のある木を置く。描くときの季節で片方だけにする(sky.set_season)。"""
     _materials()
     if not _PAIR:
-        _PAIR["winter"] = [_bare(31 + k, M._cache["bark"]) for k in range(3)]
-        _PAIR["winter_far"] = [_bare(51 + k, M._cache["bark_far"], 0.011, 5, 0.0) for k in range(4)]       # 遠くの木: 枝先を太めにして、細かい枝の霞を出す
+        _PAIR["winter"] = [_bare(31 + k, M._cache["bark"], 0.0028, 6) for k in range(3)]
+        _PAIR["winter_far"] = [_bare(51 + k, M._cache["bark_far"], 0.0082, 8, (250, 1500, 500)[k], 0.055) for k in range(3)]       # 遠くの木: 枝先を太めにして、細かい枝の霞を出す
         _PAIR["summer"] = [_proto("keyaki", 431 + k, M._cache["foliage2"], M._cache["bark"]) for k in range(2)]
     a = rnd.uniform(0, 2 * math.pi)
     for k in ("winter", "summer"):
@@ -294,6 +378,9 @@ SW_TREES = [(-142.1, 95.4, 15.7, 0.72, "keyaki"), (-142.5, 105.8, 16.4, 0.7, "br
 CLEAR = [(44.0, 74.0, -178.0, -88.0), (-146.0, -126.0, -185.0, -100.0), (-48.0, -26.0, 94.0, 109.0), (-170.0, -94.0, 100.0, 164.0)]                 # この四角の中は写真の木だけにする
 
 
+LOW = [(74.0, 135.0, -125.0, -50.0)]                 # 北東の道ぞい: 写真 B03 では土手の上に空が見えるので、低い落葉樹だけ
+
+
 def _materials():
     if "foliage" not in M._cache:
         s = M.srgb
@@ -304,7 +391,7 @@ def _materials():
         M._cache["foliage_core"] = M._principled("foliage_core", s(24, 34, 18), rough=0.95)
         M._cache["foliage_core4"] = M._principled("foliage_core4", s(88, 64, 56), rough=0.95)     # 冬に葉の色が変わる木の芯
         M._cache["leaf_left"] = M._principled("leaf_left", s(128, 74, 58), rough=0.8)
-        M._cache["bark_far"] = M._principled("bark_far", s(112, 92, 86), rough=0.9)
+        M._cache["bark_far"] = M._principled("bark_far", s(92, 78, 76), rough=0.9)
         M._cache["bark"] = M._principled("bark", s(74, 64, 56), rough=0.9)
 
 
@@ -315,6 +402,7 @@ def build_trees(pts, heights, c):
     protos = {k: [_proto(k, 100 * i + j + 7, M._cache[leaf[k]], M._cache["bark"]) for j in range(VARIANTS)] for i, k in enumerate(SHAPES)}
     rnd = random.Random(2718)
     items = [(x, y, kind, h, 1.0) for (x, y, kind), h in zip(pts, heights) if not any(a <= x <= b and p <= y <= q for (a, b, p, q) in CLEAR)]
+    items = [((x, y, "bare", min(h, 5.0), 0.9) if any(a <= x <= b and p <= y <= q for (a, b, p, q) in LOW) else (x, y, k, h, w)) for (x, y, k, h, w) in items]
     items += [(x, y, "photo", h, w) for (x, y, h, w) in PHOTO_TREES]
     items += [(x, y, "=" + kind, h, w) for (x, y, h, w, kind) in SW_TREES]
     from . import bground

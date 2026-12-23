@@ -132,9 +132,21 @@ SUN_E = float(os.environ.get("HZ_SUN", 5.4))
 FILL = float(os.environ.get("HZ_FILL", 0.9))
 
 
-# 晴れの空の色: 写真 K01・K02・K03・K04・K06・K08(2018-01-19)の空 1,677 点に合わせた式。log(色) = C0 + C1 z + C2 z^2 + C3 g + C4 g^2 + C5 exp(-z/0.06)
-# (z は視線の上向きの成分、g は太陽との角度の cos。写真ごとの露出も一緒に解いた。残り 1.1〜1.3 倍は雲の筋)
-CLEAR = ((-0.5199, -0.5229, -0.5669), (-6.2476, -2.1021, 0.7644), (2.5564, -0.5313, -2.3989), (0.1187, 0.1749, 0.1102), (0.3623, 0.7926, 0.9311), (-0.8638, -0.7334, -0.5628))
+# 晴れの空の色: 2018-01-19 の 7 枚(K01〜K04・K06〜K08)の、雲のない空に合わせた式。log(色) = Σ 係数 × (1, z, z^2, g, g^2, exp(−z/.06), exp(−z/.14))
+# (z は視線の上向きの成分、g は太陽との角度の cos。写真ごとの空の明るさ SKY_GAIN も一緒に解いた。残り 5〜19 %)
+CLEAR = ((-1.1644, -0.8557, -0.4686), (-5.4768, -0.8618, 1.1999), (3.6263, -1.1896, -2.9788), (0.1473, 0.3697, 0.2487), (0.3502, 0.7046, 0.6554),
+         (-0.5077, -1.1158, -1.0526), (1.3038, 1.3067, 0.7034))
+SKY_GAIN = 1.0                                       # 写真ごとの空の明るさ(compare.py が入れる)
+
+
+DAMP = (0.70, 0.74, 0.68)                            # 2018-12-23 の曇りの写真では、コンクリートだけが晴れの写真の 0.7 倍の明るさ(白い板・波板は 1 倍)。湿って暗くなった色とみる
+
+
+def _damp(on):
+    for m in bpy.data.materials:
+        for n in (m.node_tree.nodes if m.use_nodes else []):
+            if n.type == "RGB" and n.label == "damp":
+                n.outputs[0].default_value = (*(DAMP if on else (1.0, 1.0, 1.0)), 1.0)
 
 
 SKY_EXPO = 1.0                                       # 写真ごとの露出(compare.py が入れる)
@@ -159,22 +171,13 @@ def _clear_sky(nt, sun):
     L.new(tc.outputs["Generated"], dt.inputs[0]); dt.inputs[1].default_value = tuple(sun)
     z = mth("MINIMUM", mth("MAXIMUM", sp.outputs["Z"], 0.0), 0.66)       # 写真にあるのは仰角 37° まで。上は同じ色
     g = mth("MINIMUM", dt.outputs["Value"], 0.75)
-    lo = mth("MULTIPLY", mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.07)), 0.42)     # 地平線の白み(写真 K01・K04 は式より 1.2〜1.5 倍明るい)
-    lo2 = mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.16))                 # 低い空はもう少し青い(写真 K01・K03・K04 を同じ画素で比べた)
-    q3 = mth("DIVIDE", mth("SUBTRACT", z, 0.29), 0.13)
-    mid = mth("EXPONENT", mth("MULTIPLY", mth("MULTIPLY", q3, q3), -1.0))  # 仰角 17° あたりの濃い青(写真 K02・K03・K04・K06 を同じ画素で比べた)
-    lo3 = mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.10))                   # 地平線の近くの白み(写真 K01・K04・K07・K08)
-    terms = (None, z, mth("MULTIPLY", z, z), g, mth("MULTIPLY", g, g), mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.06)))
+    terms = (None, z, mth("MULTIPLY", z, z), g, mth("MULTIPLY", g, g), mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.06)), mth("EXPONENT", mth("MULTIPLY", z, -1 / 0.14)))
     out = N.new("ShaderNodeCombineColor")
     col = []
     for c in range(3):
-        t = CLEAR[0][c]
-        for k in range(1, 6):
+        t = CLEAR[0][c] + math.log(SKY_GAIN)
+        for k in range(1, 7):
             t = mth("ADD", mth("MULTIPLY", terms[k], CLEAR[k][c]), t)
-        t = mth("ADD", t, mth("MULTIPLY", lo, (1.35, 1.1, 0.95)[c]))
-        t = mth("ADD", t, mth("MULTIPLY", lo2, (-0.16, 0.05, 0.19)[c]))
-        t = mth("ADD", t, mth("MULTIPLY", mid, (-0.15, 0.08, 0.27)[c]))
-        t = mth("ADD", t, mth("MULTIPLY", lo3, (0.40, 0.20, 0.15)[c]))
         col.append(mth("EXPONENT", t))
     # 写真の空は、いちばん明るい青が頭打ちになっても色みを保つ。そこで、いちばん明るい成分で縮め、描く側の明るい所の線(shoulder_of)を先に打ち消しておく
     k = KNEE
@@ -199,6 +202,7 @@ def _clear_sky(nt, sun):
 def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     w, nt = _world(scene)
     N, L = nt.nodes, nt.links
+    _damp(False)
     v = sun_vector(az, el)
     bg = N.new("ShaderNodeBackground")
     L.new(_clear_sky(nt, v), bg.inputs[0])
@@ -249,7 +253,7 @@ def setup_cloudy(scene, az, el):
     L.new(tc.outputs["Generated"], mp.inputs[0])
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.6; nz.inputs["Detail"].default_value = 5.0
     L.new(mp.outputs[0], nz.inputs["Vector"])
-    mr = N.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value = 1.36; mr.inputs["To Max"].default_value = 1.60
+    mr = N.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value = 1.36 * SKY_GAIN; mr.inputs["To Max"].default_value = 1.60 * SKY_GAIN
     mr.inputs["From Min"].default_value = 0.3; mr.inputs["From Max"].default_value = 0.7
     L.new(nz.outputs["Fac"], mr.inputs["Value"])
     seen = N.new("ShaderNodeBackground")
@@ -275,18 +279,19 @@ def setup_cloudy(scene, az, el):
     ob.data.energy = 0.35
     ob.data.angle = math.radians(50)
     ob.data.color = (1, 1, 1)
+    _damp(True)
     _sun_nodes(0.0, 0.0)                                                 # 曇りでは向きによる差がない
     _set_night_collections(False)
     for m in bpy.data.materials:                                         # 屋根の奥のすき間: 晴れの日は空が明るく写るが、曇りの写真では暗い
         if m.name.startswith("clere_"):
-            m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.12
+            m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.03
         if m.name in ("press_soffit", "press_beam"):
             q = m.node_tree.nodes["Principled BSDF"].inputs
             q["Emission Color"].default_value = (0.013, 0.014, 0.015, 1) if m.name == "press_soffit" else (0.006, 0.006, 0.007, 1)
             q["Emission Strength"].default_value = 1.0
         if m.name in ("soffit_panel", "roof_black"):                     # 写真は暗い所を持ち上げる調子なので、軒の裏だけ少し足す(写真 EE・SS1 の画素で合わせた)
             q = m.node_tree.nodes["Principled BSDF"].inputs
-            q["Emission Color"].default_value = (0.095, 0.105, 0.095, 1) if m.name == "soffit_panel" else (0.008, 0.009, 0.009, 1)
+            q["Emission Color"].default_value = (0.075, 0.083, 0.075, 1) if m.name == "soffit_panel" else (0.008, 0.009, 0.009, 1)
             q["Emission Strength"].default_value = 1.0
     if "mountains" in bpy.data.collections:
         bpy.data.collections["mountains"].hide_render = True
@@ -315,6 +320,7 @@ DUSK_WARM = [((0.4967, 0.8463, 0.1927), (0.8622, -0.5065, 0.0021), (-0.0994, -0.
 def setup_dusk(scene, az=291.0):
     """夏の日没ごろ、照明がついた直後(写真 K25、2025-08-16 の試合開始)。影はなく、空は上が水色、低い所が桃色、日の沈む所が黄色。青い雲が浮かぶ。"""
     _sun_nodes(0.0, 0.0)
+    _damp(False)
     w, nt = _world(scene)
     N, L = nt.nodes, nt.links
     from .materials import srgb
@@ -436,6 +442,7 @@ def _sun_nodes(x, y):
 
 def setup_night(scene):
     _sun_nodes(0.0, 0.0)
+    _damp(False)
     w, nt = _world(scene)
     # 日が落ちたあとの濃い青。地平線は街の明かりで少し明るく暖かい
     N, L = nt.nodes, nt.links
