@@ -1,7 +1,9 @@
 """バックスタンドの上の記者席(写真 K08・K25・SE2 の交わり、±0.1 m。寸法は dimensions.json の press_box)。座標は世界座標(Y が正の側)。"""
 import math
 
-from . import config, materials as M
+import bpy
+
+from . import config, layout, materials as M
 from .details import tube_rail
 from .util import MB, coll
 
@@ -9,9 +11,12 @@ from .util import MB, coll
 def build():
     P = config.load()["press_box"]
     c = coll("press")
+    old = set(bpy.data.objects)
     _box(P, c)
     _lower(P, c)
     _roof(P, c)
+    bpy.context.view_layer.update()
+    layout.west_place([o for o in bpy.data.objects if o not in old])
 
 
 def _box(P, c):
@@ -173,19 +178,46 @@ def _roof(P, c):
         mb.box(x - 0.45, x + 0.45, y - 0.3, y + 0.35, P["band"], P["band"] + 0.75, M.get("wall_grey"))
     # 後ろの縁の箱の樋
     ya, yc = R["box_y"]
-    mb.box(x0 - 0.1, x1 + 0.1, ya, yc, zt(yb) - 0.95, zt(yb) - 0.12, edge)
+    z0, z1 = R["box_z"]                                                 # 台形の樋(前の面は下が 0.16 m 引っ込む)。上の端は屋根の板より 0.3 m 低い
+    Q = [(ya, z0), (yc - 0.16, z0), (yc, z1), (ya, z1)]
+    for i in range(4):
+        (p, q), (u, v) = Q[i], Q[(i + 1) % 4]
+        mb.face(((x0 - 0.1, p, q), (x1 + 0.1, p, q), (x1 + 0.1, u, v), (x0 - 0.1, u, v)), M.get("press_gutter") if i < 2 else edge)
+    for x, f in ((x0 - 0.1, 1), (x1 + 0.1, -1)):
+        mb.face([(x, p, q) for (p, q) in Q][::f], edge)
+    # 箱の後ろの庇: 前の縁が白く、裏は壁へ下がる斜めの面。丸い灯りが 2.8 m おき
+    E = R["eave"]
+    (X0, X1), yw_ = E["x"], P["y1"] - 0.02
+    for (p, q) in (((yw_, E["z"][0]), (E["y"], E["z"][1])), ((E["y"], E["z"][1]), (E["y"], E["z"][2])), ((E["y"], E["z"][2]), (yw_, E["z"][3]))):
+        mb.face(((X0, *p), (X1, *p), (X1, *q), (X0, *q)), edge)
+    for x, f in ((X0, 1), (X1, -1)):
+        mb.face([(x, yw_, E["z"][0]), (x, E["y"], E["z"][1]), (x, E["y"], E["z"][2]), (x, yw_, E["z"][3])][::f], edge)
+    x = -13.87
+    while x < X1:
+        mb.cyl((x, 81.75, 19.55), (x, 81.75, 19.66), 0.11, M.get("white_paint"), n=12, caps=True, r1=0.13)
+        x += 2.8
     # アンテナと細い柱(写真 K08)
-    mb.cyl((x0 - 0.06, 79.0, zt(79.0) - 0.9), (x0 - 0.06, 79.0, zt(79.0) + 4.2), 0.035, alu, n=8)
-    mb.cyl((x0 - 0.06, 80.7, zt(80.7) - 0.8), (x0 - 0.06, 80.7, zt(80.7) + 1.5), 0.05, alu, n=8)
-    cen = (x0 - 0.35, 80.85, zt(80.7) + 0.85)
-    r = 0.36
+    xa = x0 - 0.12
+    mb.cyl((xa, 78.4, 21.08), (xa, 78.4, 25.67), 0.04, alu, n=8, r1=0.028)
+    mb.cyl((xa, 80.12, 20.98), (xa, 80.12, 22.95), 0.055, alu, n=8)
+    mb.box(xa - 0.03, x0, 79.9, 80.34, 20.98, 21.6, alu)                      # 柱を留める板
+    for y in (81.15, 80.69, 76.1, 70.2):                                   # 灰色の板の継ぎ目と、つなぎの金物
+        mb.box(x0 - 0.02, x0, y - 0.03, y + 0.03, zt(y) - R["fascia"], zt(y) - 0.32, blk)
+    for y in (74.42, 73.2, 71.7):
+        mb.box(x0 - 0.05, x0, y - 0.04, y + 0.04, zt(y) - R["fascia"] - 0.04, zt(y) - 0.3, alu)
+    cen = (x0 - 0.38, 80.32, 22.18)
+    r = 0.46
     ring = [(cen[0] - 0.12, cen[1] + r * math.cos(a) * 0.95, cen[2] + r * math.sin(a)) for a in [2 * math.pi * k / 16 for k in range(16)]]
     for k in range(16):
         mb.face((cen, ring[k], ring[(k + 1) % 16]), M.get("press_edge"))
         mb.face((cen, ring[(k + 1) % 16], ring[k]), M.get("press_edge"))
     mb.cyl((cen[0], cen[1], cen[2] - 0.3), (cen[0] - 0.7, cen[1] + 0.1, cen[2] - 0.1), 0.012, alu, n=5)
-    for i in range(7):
-        y = 80.2 + 0.17 * i
-        mb.cyl((x0 - 0.35, y, zt(80.7) + 1.52), (x0 + 0.25, y, zt(80.7) + 1.52), 0.008, alu, n=4)
-    mb.cyl((x0 - 0.06, 80.1, zt(80.7) + 1.5), (x0 - 0.06, 81.4, zt(80.7) + 1.5), 0.014, alu, n=5)
+    # 八木アンテナ: 前へ長い棒(少し上向き)と、短い横の棒
+    mb.cyl((xa, 79.55, 22.92), (xa, 81.12, 23.16), 0.018, alu, n=6)
+    for i in range(9):
+        y = 79.7 + 0.17 * i
+        z = 22.94 + 0.0255 * i
+        mb.cyl((xa - 0.13, y, z), (xa + 0.13, y, z), 0.007, alu, n=4)
+    for dz in (-0.2, 0.2):
+        mb.cyl((xa, 79.6, 22.92), (xa, 79.55 - abs(dz) * 0.2, 22.92 + dz), 0.012, alu, n=5)
     mb.build("press_roof", c)

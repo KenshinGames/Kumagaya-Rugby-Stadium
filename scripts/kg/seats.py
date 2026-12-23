@@ -140,6 +140,8 @@ def seat_list(name):
                 continue
             a, b = max(a, ok[0]), min(b, ok[-1])
         g0, g1 = layout.fold_gap(st, t["seg"])
+        if st.get("pit") and st["_k"] is None and t["seg"] == 1 and t["row"] == 2:      # カップ入れの壁の裏の段は 8 席(写真 WS・K07)
+            g0 = g1 = -0.04
         cuts = [(a - 1, a + (g0 if fold[0] or stretch else 0.12)), (b - (g1 if fold[1] or stretch else 0.12), b + 1)]
         cuts += [(u - w / 2, u + w / 2) for u, w in layout.aisles(st, t["seg"])] + layout.win_cuts(st, t)
         for v in layout.voms(st):
@@ -149,7 +151,9 @@ def seat_list(name):
             y = st["deck"]["side_y"] + 0.05
             cuts.append((-y, y))
         if st.get("pit") and st["_k"] is None and t["d0"] < st["pit"]["d"] - 1e-6:
-            cuts += [(-200, -st["pit"]["u0"] + 0.02), (st["pit"]["u0"] - 0.02, 200)]
+            cuts += [(-200, -st["pit"]["end"] + 0.02), (st["pit"]["end"] - 0.02, 200)]
+        if st.get("pit") and st["_k"] is not None and t["d0"] < st["pit"]["d_facet"] - 1e-6:
+            continue
         if st.get("tunnel") and st["_k"] is None and t["d0"] < st["tunnel"]["d"]:
             cuts.append((st["tunnel"]["u"][0] - 0.33, st["tunnel"]["u"][1] + 0.33))
         if name == "west":                                           # 記者席の箱の下
@@ -159,15 +163,22 @@ def seat_list(name):
             cuts.append((-7.45, 7.45))
         dz = st.get("seat_dz", {}).get("lower" if t["seg"] < layout.cross_seg(st) else "upper", 0.0)
         k = 0
-        for (x0, x1) in layout.subtract(a, b, cuts):
+        over = st["_k"] is not None and t["seg"] > layout.cross_seg(st)          # 席の端が折れ目を少し越える所(空きが負。写真 K08)
+        for (x0, x1) in layout.subtract(a + min(g0, 0.0) if over else a, b - min(g1, 0.0) if over else b, cuts):
             sp, off = pitch, None
             edge = stretch and (st["_k"] is not None or min(x0 - a, b - x1) < 1.6)       # 折れ目に接するかたまり
             if edge and t["seg"] > layout.cross_seg(st):                  # 上の段: 間隔は 0.45 m のまま。どのかたまりもスタンドの真ん中に近い側でそろい、外の側が段ごとにふぞろい(写真 K08)
                 n = int((x1 - x0 + 0.2) // pitch)
                 left = st["_k"] == 1 if st["_k"] is not None else x1 > b - 1.6
                 off = x0 + pitch / 2 if left else x1 - (n - 0.5) * pitch
+                mn = st["fold_gap"].get("upper_fill") if st["_k"] is not None else None
+                mn = mn[st["_i"]][0 if ((x0 + x1) / 2 > (a + b) / 2) != left else 1] if mn else None      # 角の面: 通路の縁から折れ目まで均等に(写真 K08)
+                if mn:
+                    n = max(1, int((x1 - x0) / mn + 1e-6))
+                    sp = (x1 - x0) / n
+                    off = x0 + sp / 2
             elif edge:                                                    # 下の段: 間隔を 0.44〜0.48 m に変えて端まで詰める(写真 WS)
-                n = int((x1 - x0 + 0.13) // pitch)
+                n = int((x1 - x0 + (0.02 if st["_i"] == 1 else 0.13)) // pitch)     # いちばん外の面は 0.45 m を下回らない(写真 K07 の 8 列)
                 sp = (x1 - x0) / max(n, 1)
             else:
                 n = int((x1 - x0 + 0.02) // pitch)
@@ -346,7 +357,7 @@ def _pan_top(x):
     return _lerp(P, abs(x)) if abs(x) < P[-1][0] else 0.53
 
 
-def _seat_mesh(name, shell, pan, west=False):
+def _seat_mesh(name, shell, pan, west=False, cup=True):
     """たたんだ座席 1 脚(前は -Y、原点は段の後ろの縁の床。幅は 0.45 m 間隔のとき)。
     背の殻は両脇が前へ折れ、上の縁は厚く丸い。上の縁の裏に楕円の札。後ろから見て右に黒い輪の飲み物入れ(底はない)、その外に黒い板が立つ。"""
     mb = MB()
@@ -460,13 +471,14 @@ def _seat_mesh(name, shell, pan, west=False):
         low = lambda a: zc - 0.057
     g = lambda a, r, z: (cx + r * math.cos(a), cy + r * math.sin(a) * (1.0 if math.sin(a) > 0 else 0.86) - (zc - z) * (0.26 if west else 0.10), z - r * math.sin(a) * tl)
     ro0, ri0, ro1, ri1, zu = (0.0330, 0.029, 0.0520, 0.0465, zc) if west else (0.0490, 0.043, 0.0575, 0.0495, zc)
-    for i in range(k):
+    for i in range(k if cup else 0):
         a0, a1 = 2 * math.pi * i / k, 2 * math.pi * (i + 1) / k
         mb.face((g(a0, ro0, low(a0)), g(a1, ro0, low(a1)), g(a1, ro1, zu), g(a0, ro1, zu)), blk)
         mb.face((g(a0, ri0, low(a0)), g(a1, ri0, low(a1)), g(a1, ri1, zu), g(a0, ri1, zu))[::-1], blk)
         mb.face((g(a0, ro1, zu), g(a1, ro1, zu), g(a1, ri1, zu), g(a0, ri1, zu)), blk)
         mb.face((g(a0, ro0, low(a0)), g(a1, ro0, low(a1)), g(a1, ri0, low(a1)), g(a0, ri0, low(a0)))[::-1], blk)
-    mb.box(-0.226, -0.206, D -0.070, D -0.020, 0.540, 0.572, blk)
+    if cup:
+        mb.box(-0.226, -0.206, D -0.070, D -0.020, 0.540, 0.572, blk)
     ob = mb.build(name, coll("seat_proto"), smooth=True)
     merge_by_distance(ob)
     ob.data.set_sharp_from_angle(angle=math.radians(40))
@@ -525,7 +537,8 @@ def _rows_hardware(name, S, c):
     low = max([s["row"] for s in S if s["seg"] <= 1] or [-1]) + 1     # 列の番号は下の段からの通し(写真の札 21〜28)
     pitch = layout.stand(_stand_of(name))["pitch"]
     for (seg, row, blk_no), L in G.items():
-        a, b = L[0]["u"] - pitch / 2, L[-1]["u"] + pitch / 2
+        gap = (L[-1]["u"] - L[0]["u"]) / (len(L) - 1) if len(L) > 1 else pitch
+        a, b = L[0]["u"] - gap / 2, L[-1]["u"] + gap / 2
         d, z = L[0]["d"], L[0]["z"]
         rise, last = L[0].get("rise", 0.4), L[0].get("last", False)
         y0, y1, zt = d - 0.150, d - 0.085, z + 0.262                 # 席の下の梁(亜鉛めっき)
@@ -567,6 +580,9 @@ def _rows_hardware(name, S, c):
                 mb.face(((u - 0.03, p0, q0), (u + 0.03, p0, q0), (u + 0.03, p1, q1), (u - 0.03, p1, q1)), st)
         # 端の黒い板と腕(写真 SS2 の白い席・青い席の端を、席の端の面との交わりで読んだ): 板 → 前へ下がる腕 → 白っぽい番号札のついた脚
         D = d + SEAT_BACK
+        if gap > pitch + 0.008:                                       # 間隔の広い列は、席の間を黒い板が埋める(写真 K08)
+            for s in L[:-1]:
+                _plate(mb, s["u"] + gap / 2, (gap - pitch) / 2 + 0.014, D - 0.001, z, PLATE_W, M.get("seat_frame"))
         for u, sg in ((a + 0.012, -1), (b - 0.012, 1)):
             _plate(mb, u, 0.013, D, z, PLATE_W if west else PLATE, M.get("seat_frame"))
             _plate(mb, u, 0.015, D, z, [(-0.073, 0.418), (-0.136, 0.416), (-0.193, 0.388), (-0.216, 0.362), (-0.226, 0.323), (-0.180, 0.294), (-0.157, 0.315), (-0.131, 0.343), (-0.073, 0.349)], blk)
@@ -575,7 +591,8 @@ def _rows_hardware(name, S, c):
             t = [(e, D -0.2208, z + 0.2054), (e, D -0.1664, z + 0.2054), (e, D -0.1664, z + 0.2607), (e, D -0.2208, z + 0.2607)]
             mb.face(t if sg > 0 else t[::-1], wh)
             r = row + 1 + (low if seg > 1 else 0)
-            for txt, z_, h in (("%d" % _block_no(name, seg, (L[0]["u"] + L[-1]["u"]) / 2, blk_no), 0.2462, 0.0098), ("%d" % r, 0.2232, 0.0178), ("1-%d" % len(L), 0.2092, 0.0090)):
+            n0 = 8 if name in ("west_c0", "west_c1") and seg > 1 and blk_no == (0 if name == "west_c0" else 1) else 1      # 札 K08: 259 の 23 列 8-15、26 列 8-16、27 列 8-17
+            for txt, z_, h in (("%d" % _block_no(name, seg, (L[0]["u"] + L[-1]["u"]) / 2, blk_no), 0.2462, 0.0098), ("%d" % r, 0.2232, 0.0178), ("%d-%d" % (n0, n0 + len(L) - 1), 0.2092, 0.0090)):
                 _digits(mb, txt, (e + sg * 0.0006, D -0.1936, z + z_), (0.0, float(sg)), h, ink)
     if not mb.empty():
         mb.build("seat_hw_" + name, c)
@@ -586,6 +603,7 @@ def build():
     sh = {k: M.get("kseat_" + k) for k in COLORS}
     meshes = {k: _seat_mesh("seat_" + k, sh[k], sh[k]) for k in COLORS}
     meshes_w = {k: _seat_mesh("seatw_" + k, sh[k], sh[k], west=True) for k in COLORS}
+    meshes_n = {k: _seat_mesh("seatn_" + k, sh[k], sh[k], west=True, cup=False) for k in COLORS}
     meshes["vip"] = _seat_mesh("seat_vip", sh["white"], sh["blue"])
     proto = bpy.data.collections["seat_proto"]
     proto.hide_render = True
@@ -595,7 +613,8 @@ def build():
     dump = []
     for n in layout.names() + list(EXTRA):
         P = seat_points(n)
-        sets.append((n, [(s["u"], s["d"], s["z"], col) for s, col in P], layout.xf(_stand_of(n))))
+        lo = max([s["row"] for s, _ in P if s["seg"] == 1] or [-1]) if n.startswith("west") else -1
+        sets.append((n, [(s["u"], s["d"], s["z"], col + ("/n" if s["seg"] == 1 and s["row"] == lo else "")) for s, col in P], layout.xf(_stand_of(n))))
         _rows_hardware(n, [s for s, _ in P], c)
         for s, _ in P:
             dump.append((n, s))
@@ -612,7 +631,7 @@ def build():
             ob.matrix_world = xf
             c.objects.link(ob)
             ob.instance_type = "VERTS"
-            child = bpy.data.objects.new("seat_%s_%s" % (name, col), (meshes_w if name.startswith("west") else meshes).get(col) or meshes[col])
+            child = bpy.data.objects.new("seat_%s_%s" % (name, col), meshes_n[col[:-2]] if col.endswith("/n") else (meshes_w if name.startswith("west") else meshes).get(col) or meshes[col])
             c.objects.link(child)
             child.parent = ob
             child.scale.x = layout.stand(_stand_of(name))["pitch"] / 0.45

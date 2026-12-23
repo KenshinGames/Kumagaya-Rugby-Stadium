@@ -132,6 +132,7 @@ def _set_night_collections(night):
 # 日なたと日陰の比は写真 K03(冬の晴れ)で約 3.4 : 1。空の実際の色で照らすと日陰が青黒くなるので、
 # 照らす光は「太陽のランプ + 灰色がかった空」、見える空と映り込みは本物の空、と分ける
 SUN_E = float(os.environ.get("HZ_SUN", 5.4))
+WB = (1.0, 1.0, 1.0)                                  # 光の色の倍率。写真ごとのカメラの白の合わせ方の差(compare.py が変える。空の見た目には効かない)
 FILL = float(os.environ.get("HZ_FILL", 0.9))
 
 
@@ -142,7 +143,7 @@ CLEAR = ((-1.1644, -0.8557, -0.4686), (-5.4768, -0.8618, 1.1999), (3.6263, -1.18
 SKY_GAIN = 1.0                                       # 写真ごとの空の明るさ(compare.py が入れる)
 
 
-DAMP = (0.70, 0.74, 0.68)                            # 2018-12-23 の曇りの写真では、コンクリートだけが晴れの写真の 0.7 倍の明るさ(白い板・波板は 1 倍)。湿って暗くなった色とみる
+DAMP = (0.70, 0.73, 0.725)                            # 2018-12-23 の曇りの写真では、コンクリートだけが晴れの写真の 0.7 倍の明るさ(白い板・波板は 1 倍)。湿って暗くなった色とみる
 
 
 def _damp(on):
@@ -215,8 +216,8 @@ def setup_day(scene, az=DAY_SUN_AZIMUTH, el=DAY_SUN_ELEVATION):
     sep = N.new("ShaderNodeSeparateXYZ")
     L.new(tc.outputs["Generated"], sep.inputs[0])
     mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"
-    mx.inputs["A"].default_value = (0.33, 0.475, 0.66, 1)                   # 写真 K01・K04・K08 の日なたと日かげの比から逆算(日かげは青く、日なたの 1/5〜1/8)
-    mx.inputs["B"].default_value = (0.225, 0.355, 0.565, 1)
+    mx.inputs["A"].default_value = (*(a * b for a, b in zip((0.33, 0.475, 0.66), WB)), 1)                   # 写真 K01・K04・K08 の日なたと日かげの比から逆算(日かげは青く、日なたの 1/5〜1/8)
+    mx.inputs["B"].default_value = (*(a * b for a, b in zip((0.225, 0.355, 0.565), WB)), 1)
     L.new(sep.outputs["Z"], mx.inputs["Factor"])
     fill = N.new("ShaderNodeBackground")
     fill.inputs["Strength"].default_value = FILL
@@ -267,7 +268,7 @@ def setup_cloudy(scene, az, el):
     fill.inputs["Color"].default_value = (0.73, 0.72, 0.705, 1)
     g1 = N.new("ShaderNodeMath"); g1.operation = "MAXIMUM"; L.new(sep.outputs["Z"], g1.inputs[0]); g1.inputs[1].default_value = 0.0
     g2 = N.new("ShaderNodeMath"); g2.operation = "MULTIPLY_ADD"; L.new(g1.outputs[0], g2.inputs[0])
-    g2.inputs[1].default_value = 0.975 * CLOUDY_FILL; g2.inputs[2].default_value = 0.35 * CLOUDY_FILL
+    g2.inputs[1].default_value = 0.89 * CLOUDY_FILL; g2.inputs[2].default_value = 0.32 * CLOUDY_FILL
     L.new(g2.outputs[0], fill.inputs["Strength"])
     lp = N.new("ShaderNodeLightPath")
     a = N.new("ShaderNodeMath"); a.operation = "MAXIMUM"
@@ -279,8 +280,8 @@ def setup_cloudy(scene, az, el):
     out = N.new("ShaderNodeOutputWorld"); L.new(ms.outputs[0], out.inputs[0])
     _sun(sun_vector(az, max(el, 25.0)))
     ob = bpy.data.objects["day_sun"]
-    ob.data.energy = 0.35
-    ob.data.angle = math.radians(50)
+    ob.data.energy = 1.0                                                 # 雲ごしの広い日の光。南向きの壁は写真で 1.5 倍明るい(写真 WS の端の壁と床の比)
+    ob.data.angle = math.radians(70)
     ob.data.color = (1, 1, 1)
     _damp(True)
     _sun_nodes(0.0, 0.0)                                                 # 曇りでは向きによる差がない
@@ -431,6 +432,7 @@ def _sun(v):
     ob.data.angle = math.radians(0.6)
     e = max(0.0, min(1.0, (math.degrees(math.asin(v.z)) - 16.0) / 14.0))    # 日が低いほど暖かい色(1 月 19 日の 13 時台の 3 枚は中性、15 時台の 3 枚は橙がかる)
     ob.data.color = tuple(p + (q - p) * e for p, q in zip((1.04, 0.885, 0.755), (0.97, 0.90, 0.84)))
+    ob.data.color = tuple(a * b for a, b in zip(ob.data.color, WB))
     ob.rotation_euler = v.to_track_quat("Z", "Y").to_euler()
     _sun_nodes(v.x, v.y)
 

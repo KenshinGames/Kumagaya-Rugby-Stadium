@@ -34,6 +34,18 @@ def _t():
                     w = max(0.0, min(1.0, (x + 109.0) / 6.0)) * max(0.0, min(1.0, (y + 80.0) / 3.0))
                     w *= max(0.0, min(1.0, (-56.0 - y) / 5.0)) if x < -100.6 else float(y < -61.6)
                     row[j] += (min(row[j], -124 if x > -98.0 else -124 - (-98.0 - x) * 1.0) - row[j]) * w
+        # バックスタンドの前の歩道と道: 石の柱 5 本の足もと(写真 06)と、道の線・生け垣の縁(空中写真)から、標高データより 5〜14 cm 低い
+        W = ((72, 0.0), (75, 5.0), (79, 8.0), (84, 8.7), (88, 14.0), (94, 13.0), (100, 10.0), (106, 5.0), (110, 0.0))
+        for i, row in enumerate(d["z"]):
+            x = d["min"] + d["step"] * i
+            w = max(0.0, min(1.0, (x + 76.0) / 12.0)) * max(0.0, min(1.0, (-28.0 - x) / 10.0))
+            for j in range(len(row)):
+                y = d["min"] + d["step"] * j
+                if w > 0 and 72 < y < 110:
+                    for (a, da), (b, db) in zip(W, W[1:]):
+                        if y <= b:
+                            row[j] -= w * (da + (db - da) * (y - a) / (b - a))
+                            break
         _T.update(z=d["z"], a=d["min"], s=d["step"], o=d["outer_cm"] / 100.0, n=len(d["z"]))
     return _T
 

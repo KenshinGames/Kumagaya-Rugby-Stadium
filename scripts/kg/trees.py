@@ -365,17 +365,21 @@ MIX = {
     "far": {"broad": 0.45, "keyaki": 0.4, "conifer": 0.15},
 }
 VARIANTS = 3
-# 写真で場所のわかる木 (x, y, 高さ, 樹冠の幅の倍率)。写真 06 の左の木は、葉の右の縁と上の端を K06 のカメラで合わせた(±0.7 m)
-PHOTO_TREES = [(-36.8, 102.9, 10.6, 1.06), (-31.0, 107.0, 9.5, 1.0),
+# 写真 06 の左の常緑樹 (x, y, 大きさの倍率, 回す角度): 葉の右の縁(K06)と、大階段に落ちた影の縁の両方に接する円、空中写真の葉の位置の 3 つが合う所(±0.7 m)。あとの 3 本は空中写真の位置
+CAMPHORS = [(-44.4, 104.4, 1.0, 0.4), (-27.0, 118.0, 1.2, 2.1), (-26.0, 127.0, 1.25, 4.0), (-29.5, 122.5, 1.0, 5.2)]
+# 写真で場所のわかる木 (x, y, 高さ, 樹冠の幅の倍率)。写真 06 の左の木は CAMPHORS
+PHOTO_TREES = [
                # 北の道ぞいの林(空中写真の位置、高さは影の長さから。写真 06 では手前の白い屋根の建物がまだなく、林がよく見える)
-               (195.0, 64.0, 12.5, 0.8), (188.0, 54.0, 12.5, 0.75), (180.0, 44.0, 11.5, 0.8), (203.0, 74.0, 12.5, 0.8), (208.0, 86.0, 12.5, 0.8), (212.0, 97.0, 12.5, 0.8)]
+               (190.0, 70.0, 16.0, 1.15), (192.0, 57.5, 15.8, 0.75), (186.0, 49.5, 12.6, 0.75), (180.0, 41.0, 11.0, 0.8), (203.0, 80.0, 14.5, 0.95), (208.0, 92.0, 13.5, 0.95), (212.0, 104.0, 13.0, 0.9)]
 # 南西の外の林(写真 SSs。向きと上の端は写真のとおり、奥行は空中写真の木の列に合わせた推定)
-SW_TREES = [(-142.1, 95.4, 15.7, 0.72, "keyaki"), (-142.5, 105.8, 16.4, 0.7, "broad"), (-142.5, 132.0, 24.2, 0.96, "meta"), (-136.9, 138.7, 18.8, 0.72, "keyaki"),
+SW_TREES = [(200.0, 50.5, 19.8, 0.55, "keyaki"), (-142.1, 95.4, 15.7, 0.72, "keyaki"), (-142.5, 105.8, 16.4, 0.7, "broad"), (-142.5, 132.0, 24.2, 0.96, "meta"), (-136.9, 138.7, 18.8, 0.72, "keyaki"),
             (-133.5, 144.7, 19.5, 0.8, "conifer"), (-131.3, 150.2, 19.5, 0.72, "keyaki"), (-127.4, 138.8, 20.8, 0.8, "meta"), (-127.2, 151.1, 19.2, 0.8, "conifer"),
             (-122.5, 141.7, 23.5, 0.8, "meta"), (-121.7, 157.0, 18.7, 0.72, "keyaki"), (-117.0, 147.6, 19.3, 0.72, "keyaki"), (-113.3, 153.1, 19.1, 0.72, "keyaki"),
             (-108.5, 145.6, 20.9, 0.72, "keyaki"), (-103.7, 154.0, 20.8, 0.8, "meta"), (-100.9, 146.1, 19.6, 0.8, "meta"), (-98.8, 152.2, 19.3, 0.72, "keyaki"),
-            (-93.6, 146.4, 19.7, 0.72, "keyaki"), (-89.2, 150.4, 18.7, 0.72, "keyaki")]
-CLEAR = [(44.0, 74.0, -178.0, -88.0), (-146.0, -126.0, -185.0, -100.0), (-48.0, -26.0, 94.0, 109.0), (-170.0, -94.0, 100.0, 164.0)]                 # この四角の中は写真の木だけにする
+            (-93.6, 146.4, 19.7, 0.72, "keyaki"), (-89.2, 150.4, 18.7, 0.72, "keyaki"),
+            # 白い屋根の建物の西の常緑樹(空中写真)。高さは、写真 06 の手前の道に落ちた影の縁(生け垣の南の端)から
+            (-68.5, 142.5, 16.0, 0.85, "broad"), (-76.5, 142.0, 19.2, 0.85, "broad"), (-85.0, 142.5, 20.0, 0.8, "broad")]
+CLEAR = [(44.0, 74.0, -178.0, -88.0), (-146.0, -126.0, -185.0, -100.0), (-50.0, -18.0, 94.0, 132.0), (-170.0, -94.0, 100.0, 164.0), (-90.0, -62.0, 134.0, 151.0)]                 # この四角の中は写真の木だけにする
 
 
 LOW = [(74.0, 135.0, -125.0, -50.0)]                 # 北東の道ぞい: 写真 B03 では土手の上に空が見えるので、低い落葉樹だけ
@@ -388,11 +392,87 @@ def _materials():
         M._cache["foliage2"] = _foliage("foliage2", [(0.0, s(44, 58, 28)), (0.4, s(68, 84, 38)), (0.75, s(92, 104, 48)), (1.0, s(128, 122, 60))], s(110, 124, 48), winter=s(142, 120, 108))
         M._cache["foliage3"] = _foliage("foliage3", [(0.0, s(24, 42, 26)), (0.5, s(38, 62, 36)), (1.0, s(60, 84, 46))], s(80, 110, 50))
         M._cache["foliage4"] = _foliage("foliage4", [(0.0, s(40, 58, 26)), (0.5, s(66, 88, 40)), (1.0, s(98, 112, 56))], s(110, 124, 48), winter=s(154, 104, 96))
+        M._cache["foliage_camphor"] = _foliage("foliage_camphor", [(0.0, s(71, 71, 44)), (0.4, s(103, 100, 62)), (0.8, s(138, 129, 85)), (1.0, s(175, 159, 110))], s(140, 136, 67))
+        M._cache["foliage_olive"] = _foliage("foliage_olive", [(0.0, s(50, 54, 42)), (0.4, s(74, 74, 54)), (0.8, s(98, 94, 68)), (1.0, s(124, 114, 82))], s(100, 104, 60))
         M._cache["foliage_core"] = M._principled("foliage_core", s(24, 34, 18), rough=0.95)
         M._cache["foliage_core4"] = M._principled("foliage_core4", s(88, 64, 56), rough=0.95)     # 冬に葉の色が変わる木の芯
         M._cache["leaf_left"] = M._principled("leaf_left", s(128, 74, 58), rough=0.8)
         M._cache["bark_far"] = M._principled("bark_far", s(66, 54, 52), rough=0.9)
         M._cache["bark"] = M._principled("bark", s(74, 64, 56), rough=0.9)
+
+
+CAMPHOR = [(3.2, 2.6), (3.7, 4.2), (4.4, 4.8), (5.1, 5.0), (6.0, 4.6), (7.0, 3.7), (7.8, 2.8), (8.5, 1.8), (9.0, 0.9), (9.2, 0.3)]      # 写真 06 の左の木の輪郭 (地面からの高さ, 半径)
+
+
+def _camphor(seed, leaf, bark):
+    """写真 06 の左の常緑樹: もくもくした葉のかたまり(半径 0.7〜1.1 m)が輪郭の面に並び、間に影と空のすき間ができる。葉は 10 cm ほどで、枝先から放射状に出る。"""
+    rs = np.random.RandomState(seed)
+    Z, R = np.array([p[0] for p in CAMPHOR]), np.array([p[1] for p in CAMPHOR])
+    ph = rs.uniform(0, 6.283, 4)
+    lob = lambda a, z: 1.0 + 0.06 * np.sin(2 * a + ph[0]) + 0.05 * np.sin(3 * a + ph[1] + 0.5 * z) + 0.05 * np.sin(5 * a + ph[2] - 0.8 * z)
+    C = []
+    tries = 0
+    while len(C) < 190 and tries < 20000:                              # かたまりの中心(近すぎるものは捨てる)
+        tries += 1
+        z = rs.uniform(Z[0], Z[-1])
+        r = np.interp(z, Z, R)
+        if rs.rand() > r / R.max() + 0.1:
+            continue
+        a = rs.uniform(0, 6.283)
+        q = max(0.0, r * lob(a, z) - 0.75) * (1.0 if rs.rand() < 0.8 else rs.uniform(0.45, 0.8))
+        p = np.array((q * np.cos(a), q * np.sin(a), z))
+        if all(np.linalg.norm((p - c) * (1, 1, 1.35)) > 0.98 for c, _ in C):
+            C.append((p, rs.uniform(0.72, 1.12)))
+    V, F, FM = [], [], []
+    top = np.array((0.3, -0.2, 6.4))
+    _limb(V, F, FM, (0, 0, -0.4), (0.1, 0.0, 2.6), 0.24, 0.19, 10)
+    _limb(V, F, FM, (0.1, 0.0, 2.6), top, 0.19, 0.07, 8)
+    for p, r in C:
+        t = rs.uniform(0.15, 0.75)
+        b = np.array((0.1, 0.0, 2.6)) + (top - np.array((0.1, 0.0, 2.6))) * t * min(1.0, max(0.1, (p[2] - 2.4) / 5.0))
+        m = (b + p) / 2 + np.array((0, 0, 0.35))
+        _limb(V, F, FM, b, m, 0.045, 0.028, 5)
+        _limb(V, F, FM, m, p, 0.028, 0.012, 5)
+    for p, r in C:                                                     # かたまりの芯の暗い面
+        for _ in range(9):
+            o = p * np.array((0.93, 0.93, 1.0)) + rs.normal(size=3) * 0.22 * r - np.array((0, 0, 0.12))
+            a = rs.normal(size=3); a /= np.linalg.norm(a)
+            b = np.cross(a, rs.normal(size=3)); b /= np.linalg.norm(b)
+            k = rs.uniform(0.25, 0.42) * r
+            n = len(V)
+            V += [o - a * k, o + b * k * 0.7, o + a * k, o - b * k * 0.7]
+            F.append((n, n + 1, n + 2, n + 3)); FM.append(2)
+    nb = len(V)
+    # 枝先: かたまりの面に散らし、外と上へ向く。1 つの枝先に葉 11 枚
+    ns, nl = 150, 11
+    PC = np.repeat(np.array([p for p, _ in C]), ns, axis=0)
+    RC = np.repeat(np.array([r for _, r in C]), ns)[:, None]
+    d = rs.normal(size=PC.shape)
+    out = PC / (np.linalg.norm(PC[:, :2], axis=1, keepdims=True) + 0.4) * np.array((1, 1, 0)) + np.array((0, 0, 0.35))
+    d = d / np.linalg.norm(d, axis=1, keepdims=True) + out * 0.55
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    T = PC + d * RC * np.array((1.0, 1.0, 0.78)) * rs.uniform(0.62, 1.0, size=RC.shape) ** 0.7
+    T = np.repeat(T, nl, axis=0); D = np.repeat(d, nl, axis=0)
+    n = len(T)
+    A = D * 0.45 + rs.normal(size=(n, 3)) * 0.55 + np.array((0, 0, -0.22))           # 葉の向き: 外へ開いて少し垂れる
+    A /= np.linalg.norm(A, axis=1, keepdims=True)
+    N = np.cross(A, rs.normal(size=(n, 3))) * 0.7 + D * 0.5 + np.array((0, 0, 0.45))
+    N -= A * np.sum(N * A, axis=1, keepdims=True); N /= np.linalg.norm(N, axis=1, keepdims=True)
+    B = np.cross(N, A)
+    L = 0.10 * rs.uniform(0.7, 1.25, size=(n, 1)); W = L * 0.22
+    O = T + A * L * 0.6
+    Q = np.stack([O - A * L * 0.5, O + B * W + N * L * 0.05, O + A * L * 0.5, O - B * W + N * L * 0.05], axis=1).reshape(-1, 3)
+    co = np.concatenate([np.array(V).reshape(-1, 3), Q])
+    faces = np.concatenate([np.array(F, dtype=np.int32).reshape(-1, 4), nb + np.arange(n * 4, dtype=np.int32).reshape(-1, 4)])
+    me = bpy.data.meshes.new("tree_camphor_%d" % seed)
+    me.vertices.add(len(co)); me.vertices.foreach_set("co", co.astype(np.float32).ravel())
+    me.loops.add(faces.size); me.loops.foreach_set("vertex_index", faces.ravel())
+    me.polygons.add(len(faces))
+    me.polygons.foreach_set("loop_start", np.arange(0, faces.size, 4, dtype=np.int32))
+    me.materials.append(leaf); me.materials.append(bark); me.materials.append(M._cache["foliage_core"])
+    me.polygons.foreach_set("material_index", np.concatenate([np.array(FM, dtype=np.int32), np.zeros(n, dtype=np.int32)]))
+    me.update(calc_edges=True)
+    return me
 
 
 def build_trees(pts, heights, c):
@@ -421,11 +501,24 @@ def build_trees(pts, heights, c):
             keyaki_pair(c, "tree_%04d" % idx, x, y, terrain.gz(x, y) - 0.05, h, rnd, w * (rnd.uniform(0.85, 1.05) if kind != "photo" else 1.0),
                         far=x * x + y * y > 130.0 ** 2)
             continue
-        ob = bpy.data.objects.new("tree_%04d" % idx, protos[sel][rnd.randrange(VARIANTS)])
+        pm = protos[sel][rnd.randrange(VARIANTS)]
+        if kind == "photo" and (x, y, h, w) in PHOTO_TREES:                    # 写真 06 の北の林は、少しかすんだ枯れ気味の緑
+            if pm.name + "_olive" not in bpy.data.meshes:
+                q = pm.copy(); q.name = pm.name + "_olive"
+                for i, m in enumerate(q.materials):
+                    if m == M._cache["foliage"]:
+                        q.materials[i] = M._cache["foliage_olive"]
+            pm = bpy.data.meshes[pm.name + "_olive"]
+        ob = bpy.data.objects.new("tree_%04d" % idx, pm)
         s = h / H0
         f = w * (rnd.uniform(0.88, 1.12) if kind != "photo" else 1.0)
         ob.scale = (s * f, s * f * (rnd.uniform(0.92, 1.08) if kind != "photo" else 1.0), s)
         ob.rotation_euler = (0, 0, rnd.uniform(0, 2 * math.pi))
         ob.location = (x, y, terrain.gz(x, y) - 0.05)
+        c.objects.link(ob)
+    me = _camphor(5, M._cache["foliage_camphor"], M._cache["bark"])
+    for i, (x, y, k, a) in enumerate(CAMPHORS):
+        ob = bpy.data.objects.new("tree_camphor_%d" % i, me)
+        ob.scale = (k, k, k); ob.rotation_euler = (0, 0, a); ob.location = (x, y, terrain.gz(x, y) - 0.05)
         c.objects.link(ob)
     print("[trees] 木 %d 本(原型 %d、原型の面 計 %d)" % (len(items), sum(len(v) for v in protos.values()), sum(len(m.polygons) for v in protos.values() for m in v)))

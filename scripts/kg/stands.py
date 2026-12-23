@@ -17,7 +17,7 @@ def build():
     for name in layout.names():
         _mass(name, c)
     _west_rim(c)
-    _west_pits(c)
+    _west_ends(c)
     _deck(c)
     _corner_wedges(c)
 
@@ -37,7 +37,9 @@ def row_cuts(st, t):
             s = st["tunnel"]["stair_u"][0]
             out.append((-s, s))
     if st.get("pit") and st["_k"] is None and dm < st["pit"]["d"]:
-        out += [(-200.0, -st["pit"]["u0"]), (st["pit"]["u0"], 200.0)]
+        out += [(-200.0, -st["pit"]["end"]), (st["pit"]["end"], 200.0)]
+    if st.get("pit") and st["_k"] is not None and dm < st["pit"]["d_facet"]:      # 折れた面の前の 4 段はなく、踊り場(_west_ends)
+        out.append((-200.0, 200.0))
     return out
 
 
@@ -65,6 +67,8 @@ def _mass(name, c):
         d0, d1, z = t["d0"], min(t["d1"], dmax), t["z"]
         if d0 >= dmax - 1e-6:
             break
+        if t is T[0] and st["_base"] == "west":                   # 前の壁の裏から
+            d0 = st["front_y"] - st["wall"] + 0.45
         cuts = row_cuts(st, t)
         if zprev is not None and z > zprev:
             for (p, q) in _pieces(st, d0, cuts):
@@ -114,7 +118,6 @@ def _lerp_line(L, d):
 
 
 END_T = 0.35
-CAP_W = 0.95
 
 
 def _end_w(name, st, mb):
@@ -155,7 +158,7 @@ def _end_walls(name, st, mb):
             _end_w(name, st, mb)
         return
     L = st.get("end_top", {}).get("line")
-    if not L:
+    if not L or st["_base"] == "west":                                 # バックスタンドの端は _west_ends
         return
     f = layout.folds(st)
     wall, cop = M.get("concrete_light"), M.get("coping")
@@ -165,8 +168,6 @@ def _end_walls(name, st, mb):
         if f[side]:
             continue
         ds = sorted(set([d_front] + [d for d, _ in L if d_front < d < dE] + [dE]))
-        if st["_base"] == "west":                            # 前の角(写真の prow)まで伸ばす
-            ds = [L[0][0]] + [d for d in ds if d > L[0][0]] + [st["facets"][1]["out"][1]]
         def U(d):
             return layout._poly_span([(p[0], p[1]) for p in _long(st, side)], d)[side]
         for da, db in zip(ds, ds[1:]):
@@ -175,22 +176,7 @@ def _end_walls(name, st, mb):
             k = math.hypot(*n)
             n = (sg * n[0] / k, sg * n[1] / k)
             za, zb = _lerp_line(L, da), _lerp_line(L, db)
-            if st["_base"] != "west":
-                _wall(mb, p, q, za, zb, 0.0, END_T, n, wall, cop)
-                continue
-            # バックスタンド: 幅 0.95 m の金属の笠木(継ぎ目は約 1.3 m おき)と、席の側の暗い縁(写真 K07)
-            _wall(mb, p, q, za, zb, 0.0, CAP_W, n, wall, M.get("cap_metal"))
-            lip = M.get("grey_steel")
-            o = (-n[0] * 0.02, -n[1] * 0.02)
-            mb.face(((p[0] + o[0], p[1] + o[1], za - 0.09), (q[0] + o[0], q[1] + o[1], zb - 0.09), (q[0] + o[0], q[1] + o[1], zb + 0.01), (p[0] + o[0], p[1] + o[1], za + 0.01)), lip)
-            mb.face(((p[0] + o[0], p[1] + o[1], za + 0.01), (q[0] + o[0], q[1] + o[1], zb + 0.01), (q[0], q[1], zb + 0.012), (p[0], p[1], za + 0.012)), lip)
-            Lq = math.dist(p, q)
-            for i in range(1, int(Lq / 1.3) + 1):
-                s0, s1 = (i * 1.3 - 0.012) / Lq, (i * 1.3 + 0.012) / Lq
-                if s1 > 1:
-                    break
-                cap_pt = lambda s, w: (p[0] + (q[0] - p[0]) * s + n[0] * w, p[1] + (q[1] - p[1]) * s + n[1] * w, za + (zb - za) * s + 0.004)
-                mb.face((cap_pt(s0, 0), cap_pt(s1, 0), cap_pt(s1, CAP_W), cap_pt(s0, CAP_W)), M.get("joint_dark"))
+            _wall(mb, p, q, za, zb, 0.0, END_T, n, wall, cop)
 
 
 def _long(st, side):
@@ -274,9 +260,9 @@ def _west_rim(c):
             zi0, zi1 = z0 - 0.32, z1 - 0.32                              # 内の壁の上(笠の下の縁)
             zf = min(zrow(i0), zrow(i1)) - 0.8
             mb.face(((u0, i0, zf), (u1, i1, zf), (u1, i1, zi1), (u0, i0, zi0)), wall)
-            mb.face(((u0, i0, zi0), (u1, i1, zi1), (u1, o1 - 0.12, z1 - 0.06), (u0, o0 - 0.12, z0 - 0.06)), slab)
-            mb.face(((u0, o0 - 0.12, z0 - 0.06), (u1, o1 - 0.12, z1 - 0.06), (u1, o1 - 0.12, z1 + 0.05), (u0, o0 - 0.12, z0 + 0.05)), lip)
-            mb.face(((u0, o0 - 0.12, z0 + 0.05), (u1, o1 - 0.12, z1 + 0.05), (u1, o1, z1 + 0.05), (u0, o0, z0 + 0.05)), lip)
+            mb.face(((u0, i0, zi0), (u1, i1, zi1), (u1, o1 - 0.12, z1 + 0.06), (u0, o0 - 0.12, z0 + 0.06)), slab)
+            mb.face(((u0, o0 - 0.12, z0 + 0.06), (u1, o1 - 0.12, z1 + 0.06), (u1, o1 - 0.12, z1 + 0.22), (u0, o0 - 0.12, z0 + 0.22)), lip)
+            mb.face(((u0, o0 - 0.12, z0 + 0.22), (u1, o1 - 0.12, z1 + 0.22), (u1, o1, z1 + 0.22), (u0, o0, z0 + 0.22)), lip)
             mb.face(((u0 - 0.012, i0 - 0.005, zf), (u0 + 0.012, i0 - 0.005, zf), (u0 + 0.012, i0 - 0.005, zi0), (u0 - 0.012, i0 - 0.005, zi0)), j)
         _bent_rails(mb, name, st, R)
         mb.build("west_rim_" + name, c)
@@ -318,52 +304,172 @@ def _bent_rails(mb, name, st, R):
             mb.cyl(q(s, z - 0.4), q(s, z + h), 0.025, alu, n=6)
 
 
-def _west_pits(c):
-    """バックスタンドの両端の前の口(写真 SE2 の北の端・SSs の南の端): X 64.4 より外の前の 2 段がなく、低い床から列へ上がる。
-    前は、内の端の 2 m から外へ 3.25 m まで上る平らな壁。"""
+def west_end(S, w):
+    """バックスタンドの端の壁(写真 WS・K07・SSs・K02 で解いた面)。S=前の角からの水平の長さ、w=外の面から内への厚み → (|X|, Y)。"""
+    E = layout.stand("west")["end_wall"]
+    (a, b), (ta, tb) = E["corner"], E["dir"]
+    return a + ta * S - tb * w, b + tb * S + ta * w
+
+
+def _west_ends(c):
+    """バックスタンドの両端(10 回目に、写真 WS・K07・SSs・K02 の交わりで作り直し。±0.05 m。北は鏡映):
+    斜めに上る端の壁と金属の笠木、前の角の、手すりのついた階段の口、その外の踊り場。"""
     st = layout.stand("west")
-    G = st["pit"]
-    wall, cop, floor = M.get("concrete_light"), M.get("coping"), M.get("concrete_step")
-    Y0 = st["wall"]
-    yb = Y0 + G["d"]
-    zf = G["z"]
-    T = layout.treads(st)
-    mb = MB()
+    G, E = st["pit"], st["end_wall"]
+    wall, cap, floor = M.get("concrete_light"), M.get("cap_metal"), M.get("floor_west")
+    jd, steel, blk = M.get("joint_dark"), M.get("aluminium"), M.get("cup_black")
+    mb = MB(layout.west_m())
     for sx in (-1.0, 1.0):
-        xi, xo = sx * G["u0"], sx * G["prow"][0]
-        F = lambda q: q if sx > 0 else q[::-1]
-        mb.face(F(((xi, Y0, zf), (xo, Y0, zf), (xo, yb, zf), (xi, yb, zf))), floor)
-        # 奥の段の切り口(まっすぐな部分と、折れた面の Y 45 の線)
-        for name in [n for n in layout.names() if layout.base_name(n) == "west"]:
-            s2 = layout.stand(name)
-            xf = layout.xf(name)
-            P = s2["_poly"]
-            if s2["_k"] is None:
-                za = [t for t in T if t["d0"] >= G["d"] - 1e-6][0]["z"]
-                mb.face(F(((xi, yb, zf), (sx * 69.0, yb, zf), (sx * 69.0, yb, za), (xi, yb, za))), floor)
+        def fc(pts, m):
+            q = [(sx * p[0], p[1], p[2]) for p in pts]
+            mb.face(q if sx > 0 else q[::-1], m)
+
+        def bx(a0, a1, b0, b1, z0, z1, m):
+            mb.box(min(sx * a0, sx * a1), max(sx * a0, sx * a1), b0, b1, z0, z1, m)
+
+        def pipe(pts, r, m=steel, n=10):
+            q = [(sx * p[0], p[1], p[2]) for p in pts]
+            for k, (p0, p1) in enumerate(zip(q, q[1:])):
+                mb.cyl(p0, p1, r, m, n=n, caps=True)
+
+        def slab(p, q, w0, w1, za, zb, h, nrm, ma, joints=(), seam=None):
+            """笠木: 床の上の線 p→q から nrm の向きへ w0〜w1、上の面 za→zb、垂れ h(前後とも)。"""
+            P = lambda s, w, z: (p[0] + (q[0] - p[0]) * s + nrm[0] * w, p[1] + (q[1] - p[1]) * s + nrm[1] * w, z + za + (zb - za) * s)
+            fas = M.get("cap_fascia")
+            fc((P(0, w0, 0), P(1, w0, 0), P(1, w1, 0), P(0, w1, 0)), ma)
+            fc((P(0, w0, -h), P(1, w0, -h), P(1, w0, 0), P(0, w0, 0)), fas)
+            fc((P(1, w1, -h), P(0, w1, -h), P(0, w1, 0), P(1, w1, 0)), fas)
+            fc((P(0, w1, -h), P(0, w0, -h), P(0, w0, 0), P(0, w1, 0)), fas)
+            fc((P(1, w0, -h), P(1, w1, -h), P(1, w1, 0), P(1, w0, 0)), fas)
+            fc((P(0, w0, -h), P(0, w1, -h), P(1, w1, -h), P(1, w0, -h)), jd)
+            L = math.dist(p, q)
+            for s in joints:
+                e = 0.005 / L
+                fc((P(s - e, w0, 0.002), P(s + e, w0, 0.002), P(s + e, w1, 0.002), P(s - e, w1, 0.002)), jd)
+                for w, o in ((w0, -0.002), (w1, 0.002)):
+                    fc((P(s - e, w + o, -h), P(s + e, w + o, -h), P(s + e, w + o, 0), P(s - e, w + o, 0)), jd)
+            if seam is not None:
+                fc((P(0, seam - 0.004, 0.002), P(1, seam - 0.004, 0.002), P(1, seam + 0.004, 0.002), P(0, seam + 0.004, 0.002)), jd)
+        # ---- 端の壁
+        I = lambda S, w, z: (*west_end(S, w), z)
+        z0, sl, S1, S2 = E["z0"], E["slope"], E["s_top"], E["s_end"]
+        zo = lambda S: z0 + sl * min(S, S1)                                     # 笠木の外の上の縁
+        zi = lambda S: (z0 + 0.01 + 0.05 * S) if S < 1.0 else zo(S) - 0.31      # 内の上の縁(内へ急に下がる)
+        zf_ = lambda S: max(z0 - 0.07, zo(S) - 0.36)                            # 垂れの下
+        zb = lambda S: min(E["band_z"][0] + E["band_z"][1] * S, E["band_z"][2])  # 帯の下(その下は奥の壁)
+        zg = lambda S: max(2.47, zo(S) - 2.11 + 0.0135 * S)                     # 帯の溝。前の角の近くは水平
+        TW, REC = 0.33, 0.63
+        js = [1.0] + [2.23 + 2.133 * i for i in range(14)]
+        ks = sorted(set([0.0, (0.36 - 0.07) / sl, 1.0, 3.17, S1, S2] + [k * 1.0 for k in range(2, int(S2) + 1)] + [(E["band_z"][2] - E["band_z"][0]) / E["band_z"][1]]))
+        for a, b in zip(ks, ks[1:]):
+            lo = lambda S: max(-0.3, zb(S))
+            fc((I(a, 0.03, lo(a)), I(a, 0.03, zf_(a) + 0.02), I(b, 0.03, zf_(b) + 0.02), I(b, 0.03, lo(b))), wall)      # 外の面
+            fc((I(a, TW, lo(a) - 0.0), I(b, TW, lo(b) - 0.0), I(b, TW, zi(b) - 0.03), I(a, TW, zi(a) - 0.03)), wall)    # 内の面
+            fc((I(a, 0.0, zf_(a)), I(a, 0.0, zo(a)), I(b, 0.0, zo(b)), I(b, 0.0, zf_(b))), cap)                          # 垂れ
+            fc((I(a, 0.0, zo(a)), I(a, 0.30, zi(a)), I(b, 0.30, zi(b)), I(b, 0.0, zo(b))), cap)                          # 上の面
+            fc((I(a, 0.30, zi(a)), I(a, 0.30, zi(a) - 0.06), I(b, 0.30, zi(b) - 0.06), I(b, 0.30, zi(b))), cap)
+            fc((I(a, 0.027, zf_(a) - 0.03), I(a, 0.027, zf_(a) + 0.01), I(b, 0.027, zf_(b) + 0.01), I(b, 0.027, zf_(b) - 0.03)), jd)
+            fc((I(a, 0.026, zg(a) - 0.012), I(a, 0.026, zg(a) + 0.012), I(b, 0.026, zg(b) + 0.012), I(b, 0.026, zg(b) - 0.012)), jd)
+            if zb(b) > -0.3:                                                    # 帯の下の面と、奥の壁
+                fc((I(a, 0.03, lo(a)), I(b, 0.03, lo(b)), I(b, REC, lo(b)), I(a, REC, lo(a))), wall)
+                fc((I(a, REC, -0.3), I(a, REC, lo(a) + 0.02), I(b, REC, lo(b) + 0.02), I(b, REC, -0.3)), wall)
+                g = lambda S: 5.05 + 0.30 * (S - 13.47)
+                if g(a) < zb(a) and a > 10.5:
+                    fc((I(a, REC - 0.004, g(a) - 0.012), I(a, REC - 0.004, g(a) + 0.012), I(b, REC - 0.004, g(b) + 0.012), I(b, REC - 0.004, g(b) - 0.012)), jd)
+        fc((I(S2, 0.03, zb(S2)), I(S2, 0.03, zo(S2)), I(S2, TW, zi(S2)), I(S2, TW, zb(S2))), wall)                          # 後ろの小口
+        fc((I(S2 + 0.02, 0.0, zf_(S2)), I(S2 + 0.02, 0.0, zo(S2)), I(S2 + 0.02, 0.30, zi(S2)), I(S2 + 0.02, 0.30, zi(S2) - 0.06)), cap)
+        for s in js:                                                            # 笠木の継ぎ目(垂れの面では坂に直角)
+            if s > S2:
                 continue
-            if (s2["_k"] == 1) != (sx > 0):
-                continue
-            for i in range(len(P)):
-                p, q = P[i], P[(i + 1) % len(P)]
-                wp, wq = xf @ Vector((*p, 0)), xf @ Vector((*q, 0))
-                if abs(wp.y - 45.0) < 0.01 and abs(wq.y - 45.0) < 0.01:
-                    n = 24
-                    for k in range(n):
-                        s = [(k + e) / n for e in (0, 1)]
-                        d = p[1] + (q[1] - p[1]) * (s[0] + s[1]) / 2
-                        z = [t for t in T if t["d0"] - 1e-6 <= d][-1]["z"]
-                        A, B_ = wp + (wq - wp) * s[0], wp + (wq - wp) * s[1]
-                        mb.face(((A.x, 45.0, zf), (B_.x, 45.0, zf), (B_.x, 45.0, z), (A.x, 45.0, z)), floor)
-                        mb.face(((A.x, 45.0, z), (B_.x, 45.0, z), (B_.x, 45.0, zf), (A.x, 45.0, zf)), floor)
-        # 内の壁(段の切り口の縁)と、前の壁
-        _wall(mb, (xi, Y0 + 0.1), (xi, yb), 2.05, 2.84, 0.0, 0.2, (-sx, 0.0), wall, cop)
-        L = G["top"]
-        for (xa, za), (xb, zb) in zip(L, L[1:]):
-            ya = Y0 - 0.1 + (xa - L[0][0]) / (L[-1][0] - L[0][0]) * (G["prow"][1] - Y0 + 0.1)
-            yb_ = Y0 - 0.1 + (xb - L[0][0]) / (L[-1][0] - L[0][0]) * (G["prow"][1] - Y0 + 0.1)
-            _wall(mb, (sx * xa, ya), (sx * xb, yb_), za, zb, 0.0, 0.3, (0.0, 1.0), wall, cop)
-    mb.build("west_pits", c)
+            e = 0.005
+            fc((I(s - e, -0.002, zo(s) + 0.001), I(s + e, -0.002, zo(s) + 0.001), I(s + e + 0.1, 0.302, zi(s + 0.1) + 0.002), I(s - e + 0.1, 0.302, zi(s + 0.1) + 0.002)), jd)
+            fc((I(s - e, -0.003, zo(s)), I(s + e, -0.003, zo(s)), I(s + e + 0.12, -0.003, zf_(s + 0.12)), I(s - e + 0.12, -0.003, zf_(s + 0.12))), jd)
+        for i in range(4):                                                      # 縦の目地(帯・奥の壁)
+            s, e = 3.24 + 8.93 * i, 0.010
+            if s < S2:
+                fc((I(s - e, 0.026, max(-0.3, zb(s))), I(s - e, 0.026, zf_(s)), I(s + e, 0.026, zf_(s)), I(s + e, 0.026, max(-0.3, zb(s)))), jd)
+            s = 11.51 + 8.93 * i
+            if s < S2:
+                fc((I(s - e, REC - 0.004, -0.3), I(s - e, REC - 0.004, zb(s)), I(s + e, REC - 0.004, zb(s)), I(s + e, REC - 0.004, -0.3)), jd)
+        # ---- 口の前の壁(X 64.15 から外へ 69.2 まで上り、その先は水平)
+        a0, a1, a2, aP = G["u0"], G["ramp"][0], G["ramp"][1], E["corner"][0]
+        yf, yi, zl = G["face"], G["inner"], E["z0"] + 0.01
+        zc = lambda a: 2.03 + (zl - 2.03) * min(1.0, max(0.0, (a - a1) / (a2 - a1)))
+        seg = [a0, a1, a1 + (a2 - a1) * (2.47 + 0.09 - 2.03) / (zl - 2.03), a2, aP]
+        for p, q in zip(seg, seg[1:]):
+            fc(((p, yf, -0.3), (q, yf, -0.3), (q, yf, zc(q) - 0.05), (p, yf, zc(p) - 0.05)), wall)
+            fc(((q, yi, -0.3), (p, yi, -0.3), (p, yi, zc(p) - 0.05), (q, yi, zc(q) - 0.05)), wall)
+        fc(((a0, yi, -0.3), (a0, yf, -0.3), (a0, yf, 1.9), (a0, yi, 1.9)), wall)
+        g0 = seg[2]
+        fc(((g0, yf - 0.004, 2.458), (aP + 0.02, yf - 0.004, 2.458), (aP + 0.02, yf - 0.004, 2.482), (g0, yf - 0.004, 2.482)), jd)
+        fy = yf - 0.02
+        posts = [64.27, 65.22, 66.13, 67.04, 67.96]
+        slab((a1, fy), (a2, fy), 0.0, yi - fy + 0.01, zc(a1), zc(a2), 0.09, (0.0, 1.0), cap, [(p - a1) / (a2 - a1) for p in posts])
+        slab((a2, fy), (aP, fy), 0.0, yi - fy + 0.01, zl, zl, 0.09, (0.0, 1.0), cap, [(p - a2) / (aP - a2) for p in (69.90, 70.80, 71.48)])
+        # 前の手すり
+        yr = 42.87
+        pipe([(63.38, yr, 2.02), (63.38, yr, 2.55), (65.58, yr, 2.55), (69.20, yr, 3.50), (71.60, yr, 3.50), (71.84, yr + 0.22, 3.47), (71.86, yr + 0.24, 3.30)], 0.019)
+        for p in posts + [69.20, 69.90, 70.80, 71.48]:
+            z = 2.55 if p < 65.58 else min(3.50, 2.55 + 0.95 * (p - 65.58) / 3.62)
+            pipe([(p, yr, zc(p)), (p, yr, z)], 0.016, n=8)
+            pipe([(p, yr, zc(p)), (p, yr, zc(p) + 0.012)], 0.042, n=12)
+        # ---- 口の内の壁(席の側の面 Y 44.72 にカップ入れ)、+X の端の返し、外の低い壁。どれも厚さ約 0.2 m で、高さ 17 cm の暗い土台に載る
+        yb, ae, aw = G["seat_face"], G["end"], G["side"]
+        yp = yb - 0.17
+        kerb = M.get("kerb_dark")
+        zw = lambda a: G["wall_top"][0] + (G["wall_top"][1] - G["wall_top"][0]) * (a - ae) / (aw - ae)
+        zl_, zr2, xe = G["land"], G["land"] - 0.30, G["land_x"]          # 踊り場の床(3 列目と同じ)、2 列目の床、その境
+        fc(((ae, yb, zr2 + 0.15), (xe - 0.32, yb, zr2 + 0.15), (xe - 0.32, yb, zw(xe - 0.32) - 0.03), (ae, yb, zw(ae) - 0.03)), wall)
+        fc(((xe - 0.32, yb, zl_ + 0.17), (aw, yb, zl_ + 0.17), (aw, yb, zw(aw) - 0.03), (xe - 0.32, yb, zw(xe - 0.32) - 0.03)), wall)
+        fc(((ae, yb + 0.004, zr2 - 0.1), (xe - 0.32, yb + 0.004, zr2 - 0.1), (xe - 0.32, yb + 0.004, zr2 + 0.15), (ae, yb + 0.004, zr2 + 0.15)), kerb)
+        fc(((xe - 0.32, yb + 0.004, zr2 - 0.1), (aw + 0.004, yb + 0.004, zr2 - 0.1), (aw + 0.004, yb + 0.004, zl_ + 0.17), (xe - 0.32, yb + 0.004, zl_ + 0.17)), kerb)
+        fc(((aw, yp, -0.3), (ae, yp, -0.3), (ae, yp, zw(ae) - 0.03), (aw, yp, zw(aw) - 0.03)), wall)
+        slab((ae - 0.02, yp - 0.03), (aw + 0.04, yp - 0.03), 0.0, yb + 0.05 - yp + 0.03, zw(ae), zw(aw), 0.07, (0.0, 1.0), cap, [(65.45 - ae) / (aw - ae), (67.30 - ae) / (aw - ae), (69.10 - ae) / (aw - ae)])
+        sm = yb - 0.05
+        fc(((67.32, sm - 0.056, zw(67.32) + 0.003), (69.05, sm - 0.056, zw(69.05) + 0.003), (69.05, sm - 0.048, zw(69.05) + 0.003), (67.32, sm - 0.048, zw(67.32) + 0.003)), jd)
+        ye, zt, zl2, tr = G["end_y"], zw(ae), 2.74, 0.21
+        fc(((ae, ye, 1.4), (ae, yb, 1.4), (ae, yb, zt - 0.03), (ae, yp, zt - 0.03), (ae, ye, zl2 - 0.03)), wall)
+        fc(((ae + tr, yp, 1.4), (ae + tr, ye, 1.4), (ae + tr, ye, zl2 - 0.03), (ae + tr, yp, zt - 0.03)), wall)
+        fc(((ae + tr, ye, 1.4), (ae, ye, 1.4), (ae, ye, zl2 - 0.03), (ae + tr, ye, zl2 - 0.03)), wall)
+        slab((ae - 0.02, ye - 0.03), (ae - 0.02, yp - 0.03), 0.0, tr + 0.04, zl2, zt, 0.07, (1.0, 0.0), cap)
+        # 外の低い壁
+        ai = aw - 0.18
+        fc(((aw, yi, zl_ + 0.17), (aw, yb, zl_ + 0.17), (aw, yb, zl - 0.03), (aw, yi, zl - 0.03)), wall)
+        fc(((ai, yp, -0.3), (ai, yi, -0.3), (ai, yi, zl - 0.03), (ai, yp, zl - 0.03)), wall)
+        slab((ai - 0.03, yi - 0.02), (ai - 0.03, yp - 0.03), 0.0, 0.25, zl, zl + 0.02, 0.07, (1.0, 0.0), cap, [0.10], seam=0.10)
+        # 土台(横の壁・前の壁・端の壁)
+        fc(((aw + 0.004, yi, zl_ - 0.1), (aw + 0.004, yb + 0.004, zl_ - 0.1), (aw + 0.004, yb + 0.004, zl_ + 0.17), (aw + 0.004, yi, zl_ + 0.17)), kerb)
+        fc(((aP + 0.1, yi + 0.004, zl_ - 0.1), (aw, yi + 0.004, zl_ - 0.1), (aw, yi + 0.004, zl_ + 0.17), (aP + 0.1, yi + 0.004, zl_ + 0.17)), kerb)
+        fc((I(1.55, TW + 0.004, zl_ - 0.1), I(0.02, TW + 0.004, zl_ - 0.1), I(0.02, TW + 0.004, zl_ + 0.17), I(1.55, TW + 0.004, zl_ + 0.17)), kerb)
+        # 内の手すり(横の壁と、カップの壁の上)
+        pipe([(69.20, yr, 3.50), (69.22, sm, 3.52), (67.38, sm, 3.40)], 0.024)
+        for p in ((69.21, 43.55), (69.22, 44.10), (69.22, sm), (68.31, sm), (67.41, sm)):
+            z = zl if p[0] > 69 else zw(p[0])
+            zr = 3.51 if p[0] > 69 else 3.40 + 0.12 * (p[0] - 67.38) / 1.84
+            pipe([(p[0], p[1], z), (p[0], p[1], zr)], 0.021, n=8)
+        for i in range(8):                                                      # カップ入れ(席 1 つに 1 つ)
+            a = 64.07 + 0.447 * i
+            mb.cyl((sx * a, yb + 0.055, 2.525), (sx * a, yb + 0.055, 2.61), 0.042, blk, n=12)
+            mb.cyl((sx * a, yb + 0.055, 2.525), (sx * a, yb + 0.055, 2.528), 0.040, blk, n=12, caps=True)
+            bx(a - 0.012, a + 0.012, yb, yb + 0.02, 2.545, 2.635, blk)
+        # ---- 口の中(写真 WS): 1 列目の通路から段の箱を 1 つ上がった、2 列目の高さの床。壁に手すりと、門の形の手すり(写真の黄色い鎖は、その日だけの物なので作らない)
+        zi_ = G["inside_z"]
+        fc(((ae, yi, zi_), (ai, yi, zi_), (ai, yp, zi_), (ae, yp, zi_)), floor)
+        fc(((ae, yi, 1.4), (ae, ye, 1.4), (ae, ye, zi_), (ae, yi, zi_)), floor)
+        bx(63.19, 63.64, 43.85, 44.16, 1.506, 1.68, M.get("concrete_nose"))
+        hy = yp - 0.06
+        pipe([(ae + tr + 0.10, yp, 2.31), (ae + tr + 0.10, hy, 2.31), (65.7, hy, 2.31), (68.6, hy, 1.5)], 0.021)
+        u0, ug, zg_ = 66.15, 44.17, 2.71
+        pipe([(u0, ug, zi_), (u0, ug, zg_ - 0.1), (u0 + 0.03, ug, zg_ - 0.03), (u0 + 0.1, ug, zg_), (u0 + 0.5, ug, zg_), (u0 + 0.57, ug, zg_ - 0.03), (u0 + 0.6, ug, zg_ - 0.1), (u0 + 0.6, ug, zi_)], 0.02)
+        # ---- 踊り場: 3 列目と同じ高さの平らな床(写真 WS・K07)。折れた面の前の 4 段はない
+        c1, c2, w2 = G["fold1"], G["fold2"], G["inner_low"]
+        fc([(*p, zl_) for p in ((xe, yb), (aw, yb), (aw, yi), (aP - 0.15, yi), w2, c2, c1, (c1[0] - 0.15, c1[1] - 0.9), (xe, c1[1] - 0.9))], floor)
+        fc(((xe, c1[1] - 0.9, zr2), (xe, yb, zr2), (xe, yb, zl_), (xe, c1[1] - 0.9, zl_)), floor)
+        fc([(*p, zr2) for p in ((ae, yb), (xe, yb), (xe, yb + 0.45), (ae, yb + 0.45))], floor)
+        fc([(*p, zr2) for p in ((67.15, yb + 0.44), (xe, yb + 0.44), (xe, c1[1] - 0.9), (67.15, c1[1] - 0.9))], floor)
+        dx, dy = G["drain"]
+        mb.cyl((sx * dx, dy, zl_), (sx * dx, dy, zl_ + 0.006), 0.075, M.get("grey_steel"), n=16, caps=True)
+    mb.build("west_ends", c)
 
 
 def _corner_wedges(c):

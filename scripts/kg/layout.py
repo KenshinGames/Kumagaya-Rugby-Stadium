@@ -51,10 +51,21 @@ def _split(name):
     return b, int(p[0]), (int(p[1]) - 1 if len(p) > 1 else 0)
 
 
-def back_out(P, x):
-    """バックスタンドの後ろの外の縁の深さ(まっすぐな部分、空中写真の弧)。"""
+def back_arc(P, x):
+    """バックスタンドの後ろの外の縁の深さ(南北同じ形の弧)。縁の高さはこれで決まる。"""
     B = P["back"]
     return B["d_out"] - B["sag"] * (x / B["x_ref"]) ** 2
+
+
+def north_in(P, x):
+    """北半分だけ、縁が弧より内側にある分(写真 06 と、傾きを直した空中写真の両方で同じ)。"""
+    B = P["back"]
+    return B.get("north_in", 0.0) * (x / 60.0) ** 2 if x > 0 else 0.0
+
+
+def back_out(P, x):
+    """バックスタンドの後ろの外の縁の深さ(まっすぐな部分)。"""
+    return back_arc(P, x) - north_in(P, x)
 
 
 def seat_line(name):
@@ -86,14 +97,16 @@ def rim(name, n=48):
                 u = abs(P["span"][k]) + t[k] * back_out(P, u)
             ends.append(-u if k == 0 else u)
         U = [ends[0] + (ends[1] - ends[0]) * j / n for j in range(n + 1)]
-        return [(u, back_out(P, u), back_out(P, u) - P["back"]["cap_w"], back_z(P, back_out(P, u))) for u in U]
-    o0, o1 = P["facets"][st["_i"]]["out"]
+        return [(u, back_out(P, u), back_out(P, u) - P["back"]["cap_w"], back_z(P, back_arc(P, u))) for u in U]
+    g = north_in(P, P["back"]["x_ref"]) if st["_k"] == 1 else 0.0
+    z0, z1 = [back_z(P, o) for o in P["facets"][st["_i"]]["out"]]
+    o0, o1 = [o - g for o in P["facets"][st["_i"]]["out"]]
     (a0, a1), (b0, b1) = st["_edge"](o0), st["_edge"](o1)
     sg = -1.0 if st["_k"] == 0 else 1.0
     p = (a0 if sg > 0 else a1, o0)
     q = (b1 if sg > 0 else b0, o1)
     w = P["back"]["cap_w"]
-    R = [(p[0], o0, o0 - w, back_z(P, o0)), (q[0], o1, o1 - w, back_z(P, o1))]
+    R = [(p[0], o0, o0 - w, z0), (q[0], o1, o1 - w, z1)]
     return R if sg > 0 else R[::-1]
 
 
@@ -208,8 +221,28 @@ def _line_local(xf, ln, sx, P):
     return lambda p: s * ((p[0] - ax) * n[0] + (p[1] - ay) * n[1]) / L
 
 
-def xf(name):
+def west_m():
+    """バックスタンドの「X 0 に対称に書いた座標」から世界座標への行列(dimensions.json の west.frame)。"""
+    dx, k = config.load()["stands"]["west"]["frame"]
+    return Matrix.Translation((dx, 0.0, 0.0)) @ Matrix.Diagonal((k, 1.0, 1.0, 1.0))
+
+
+def west_place(objs):
+    """対称の座標で組んだバックスタンドの物(裏・記者席など)を、世界座標の位置へ置く。"""
+    m = west_m()
+    for o in objs:
+        if o.parent is None:
+            o.matrix_world = m @ o.matrix_world
+
+
+def xf0(name):
+    """西は対称に書いた座標まで。ほかは世界座標まで。"""
     return stand(name)["_xf"]
+
+
+def xf(name):
+    """局所座標から世界座標への行列。"""
+    return west_m() @ stand(name)["_xf"] if base_name(name) == "west" else stand(name)["_xf"]
 
 
 def _clip(poly, f):

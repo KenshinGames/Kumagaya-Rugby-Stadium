@@ -554,7 +554,7 @@ def _concrete(name, color, rough=0.85, bump=0.15, patch=0.14, streak=0.16):
         f = mul(mul(big, mid), st)
         c = N.new("ShaderNodeMix"); c.data_type = "RGBA"; c.blend_type = "MULTIPLY"
         c.inputs["Factor"].default_value = 1.0
-        L.new(_damp(nt, color, "dry" if name in ("concrete_step", "concrete_floor", "concrete_strip", "concrete_nose", "floor_west") else "damp"), c.inputs["A"])
+        L.new(_damp(nt, color, "dry" if name in ("concrete_step", "concrete_floor", "concrete_strip", "concrete_nose", "floor_west", "step_west") else "damp"), c.inputs["A"])
         L.new(f, c.inputs["B"])
         L.new(c.outputs["Result"], b.inputs["Base Color"])
         rr = rng(noise(0.9), rough - 0.08, rough + 0.08)
@@ -813,7 +813,11 @@ _builders.update({
 
 # ---- 単色のもの ----
 define("white_paint", color=srgb(236, 236, 232), rough=0.45)
-define("line_yellow", color=srgb(214, 168, 52), rough=0.8)        # 道路の黄色い線(写真 06)
+define("line_yellow", color=srgb(196, 158, 78), rough=0.85)
+_builders["asphalt_entry"] = lambda: _noisy("asphalt_entry", srgb(80, 74, 67), 0.95, scale=0.9, amount=0.14, bump=0.2)()
+_builders["ground_wall"] = lambda: _concrete("ground_wall", srgb(168, 162, 152), rough=0.8, bump=0.04, patch=0.05, streak=0.03)()
+_builders["asphalt_road"] = lambda: _noisy("asphalt_road", srgb(132, 118, 98), 0.95, scale=0.9, amount=0.14, bump=0.2)()
+_builders["shop_wall"] = lambda: _concrete("shop_wall", srgb(178, 176, 174), rough=0.75, bump=0.04, patch=0.04, streak=0.02)()        # 道路の黄色い線(写真 06)
 define("white_steel", color=srgb(228, 230, 230), rough=0.4, metal=0.0)
 define("grey_steel", color=srgb(140, 144, 148), rough=0.45, metal=0.6)
 define("dark_steel", color=srgb(38, 40, 44), rough=0.5, metal=0.3)
@@ -915,8 +919,11 @@ _builders.update({
 _builders.update({
     "concrete_step": _concrete("concrete_step", srgb(200, 199, 191), rough=0.85, patch=0.08, streak=0.05),
     "floor_west": _concrete("floor_west", srgb(158, 160, 162), rough=0.6, patch=0.08, streak=0.0),        # 西(1991 年の古いスタンド)の床は灰色の塗り(写真 K08)
+    "step_west": _concrete("step_west", srgb(166, 168, 170), rough=0.6, patch=0.06, streak=0.0),
     "concrete_floor": _concrete("concrete_floor", srgb(164, 162, 156), rough=0.85, patch=0.10, streak=0.0),
     "concrete_strip": _concrete("concrete_strip", srgb(180, 178, 170), rough=0.9, patch=0.12, streak=0.0),
+    "strip_green": _concrete("strip_green", srgb(150, 152, 138), rough=0.9, patch=0.10, streak=0.0),        # バックスタンドの前の犬走り(写真 WS)
+    "paver_light": _concrete("paver_light", srgb(172, 171, 163), rough=0.9, patch=0.10, streak=0.0),
     "concrete_wall_base": _concrete("concrete_wall_base", srgb(158, 157, 152), rough=0.85, patch=0.06, streak=0.03),
     "concrete_nose": _concrete("concrete_nose", srgb(188, 186, 180), rough=0.85, patch=0.06, streak=0.03),
     "coping": _concrete("coping", srgb(212, 210, 203), rough=0.7, bump=0.05, patch=0.06, streak=0.03),
@@ -926,8 +933,9 @@ _builders.update({
     "glass_gable": _clear_glass("glass_gable", (0.46, 0.64, 0.67, 1.0), spec_tint=(0.80, 0.96, 0.98, 1), base_mix=0.02, gloss=0.6, veil=(0.13, (0.33, 0.55, 0.62, 1.0))),
 })
 define("recess_dark", color=srgb(66, 67, 68), rough=0.95)
+_builders["under_stair"] = lambda: emissive("under_stair", srgb(200, 198, 190), 0.008, 0.0, base=srgb(124, 121, 116))
 define("paving_mauve", color=srgb(122, 119, 124), rough=0.9)
-define("cap_metal", color=srgb(196, 202, 208), rough=0.32, metal=0.85)   # 端の壁の金属の笠木(写真 K07: 空を映して水色)
+define("cap_metal", color=srgb(184, 184, 184), rough=0.38, metal=0.7)   # 端の壁の金属の笠木(写真 K07: 空を映して水色)
 define("sign_black", color=srgb(22, 22, 24), rough=0.5)
 define("text_gate", color=srgb(52, 54, 56), rough=0.7)
 define("gable_frame", color=srgb(92, 98, 101), rough=0.42, metal=0.5, spec=0.5)      # 日なたで白く光り、かげで暗い金属(写真 K03 と EE)
@@ -941,6 +949,11 @@ define("seat_frame", color=srgb(60, 62, 66), rough=0.55, spec=0.35)  # 席の間
 define("seat_tag", color=srgb(196, 200, 202), rough=0.5)
 define("seat_no", color=srgb(124, 133, 146), rough=0.6)          # 背の裏の楕円の番号札(写真 SE2 の寄り: 白い席の上でも灰色に見える)
 define("cup_black", color=srgb(30, 31, 33), rough=0.45)
+define("kerb_dark", color=srgb(120, 126, 126), rough=0.8)                                  # バックスタンドの両端の壁の土台(写真 WS)
+define("cap_fascia", color=srgb(112, 116, 120), rough=0.5, metal=0.25)                      # 笠木の垂れ(写真 K07: 上の面より暗い)
+define("band_glass", color=srgb(30, 32, 36), rough=0.30, spec=0.4)                         # バックスタンドの前の帯のガラス(写真 K07・WS: ほとんど黒い)
+define("band_wall", color=srgb(82, 85, 88), rough=0.8)
+define("grate_grey", color=srgb(140, 145, 148), rough=0.6, metal=0.3)
 define("glass_vip", color=srgb(22, 32, 36), rough=0.04, spec=0.8, coat=0.6)
 define("frame_dark", color=srgb(40, 45, 50), rough=0.45, metal=0.3)
 define("fin_teal", color=srgb(150, 188, 182), rough=0.3)
@@ -986,8 +999,9 @@ define("soffit_panel", color=srgb(196, 196, 190), rough=0.7)
 define("turf_seam", color=srgb(156, 128, 84), rough=0.95)
 define("beam_black", color=srgb(44, 45, 48), rough=0.6)
 define("roof_black", color=srgb(64, 63, 62), rough=0.8)
-define("press_soffit", color=srgb(92, 92, 94), rough=0.7)          # 記者席の屋根の裏(写真 K08・SSs: 真っ黒でなく、梁が見える濃い灰)
-define("press_beam", color=srgb(66, 67, 70), rough=0.6)
+_builders["press_soffit"] = lambda: emissive("press_soffit", srgb(196, 200, 212), 0.010, 0.0, base=srgb(92, 92, 94))
+define("press_gutter", color=srgb(186, 187, 190), rough=0.5)          # 記者席の屋根の裏(写真 K08・SSs: 真っ黒でなく、梁が見える濃い灰)
+_builders["press_beam"] = lambda: emissive("press_beam", srgb(196, 200, 212), 0.012, 0.0, base=srgb(66, 67, 70))
 define("press_edge", color=srgb(172, 172, 170), rough=0.5, metal=0.2)   # 記者席の屋根の縁(写真 K08: 白ではなく明るい灰)
 define("grating", color=srgb(150, 152, 152), rough=0.6, metal=0.4, alpha=0.5)
 define("spandrel", color=srgb(112, 128, 136), rough=0.6)
@@ -1015,7 +1029,7 @@ define("door_red", color=srgb(204, 34, 44), rough=0.5)
 define("door_green", color=srgb(96, 200, 146), rough=0.5)
 define("door_blue", color=srgb(24, 98, 214), rough=0.5)
 
-define("stone_pink", color=srgb(176, 160, 150), rough=0.75)   # ラグビーボールの石の柱(写真 06 の淡い桃色の石)
+define("stone_pink", color=srgb(154, 139, 130), rough=0.75)   # ラグビーボールの石の柱(写真 06 の淡い桃色の石)
 define("stone_grey", color=srgb(150, 150, 146), rough=0.8)    # 石の柱の上のボール、植え込みの縁石(写真 06)
 define("mon_pole", color=srgb(66, 40, 34), rough=0.55, metal=0.2)        # 記念碑の道しるべの柱(写真の茶色)
 define("sign_maroon", color=srgb(130, 26, 58), rough=0.75)
@@ -1142,12 +1156,14 @@ def _band_metal():
 
 _builders["band_metal"] = _band_metal
 
-def _leaf(name, cols):
+def _leaf(name, cols, spec=None):
     """小さな葉。房ごとの乱数で色を選び、裏からの光を少し通す。"""
     def build():
         m = _principled(name, cols[0][1], rough=0.55)
         N, L = m.node_tree.nodes, m.node_tree.links
         b = N.get("Principled BSDF")
+        if spec is not None:
+            b.inputs["Specular IOR Level"].default_value = spec
         oi = N.new("ShaderNodeObjectInfo")
         geo = N.new("ShaderNodeNewGeometry")
         add = N.new("ShaderNodeMath"); add.operation = "ADD"
@@ -1199,27 +1215,32 @@ define("stair_white", color=srgb(222, 222, 218), rough=0.8)
 define("stair_nose", color=srgb(214, 214, 210), rough=0.7)
 
 # 西の裏(写真 06)
-define("coping_blue", color=srgb(112, 120, 144), rough=0.5, metal=0.2)      # 帯の上の青みの灰色の金属板
+define("joint_band", color=srgb(150, 150, 147), rough=0.8)
+define("coping_blue", color=srgb(71, 89, 109), rough=0.45, metal=0.2)      # 帯の上の青みの灰色の金属板
 define("coping_grey", color=srgb(166, 160, 150), rough=0.7)
-define("rail_grey", color=srgb(120, 124, 130), rough=0.4, metal=0.7)
+define("rail_grey", color=srgb(150, 148, 146), rough=0.45, metal=0.35)
 define("lamp_grey", color=srgb(120, 124, 128), rough=0.5, metal=0.3)
-define("lamp_brown", color=srgb(58, 46, 44), rough=0.5, metal=0.2)
+define("lamp_brown", color=srgb(62, 46, 40), rough=0.6)
 define("beige_post", color=srgb(206, 192, 164), rough=0.6)
-define("frosted_panel", color=srgb(120, 128, 140), rough=0.35)
+define("frosted_panel", color=srgb(70, 75, 80), rough=0.5)
+define("panel_text", color=srgb(44, 48, 56), rough=0.6)
+define("post_brown", color=srgb(112, 102, 92), rough=0.6)
+define("gate_white", color=srgb(140, 134, 122), rough=0.7)
 define("steel_dark_plate", color=srgb(74, 82, 96), rough=0.35, metal=0.4)
-define("steel_shiny", color=srgb(226, 226, 224), rough=0.34, metal=0.55)
+define("steel_shiny", color=srgb(226, 226, 224), rough=0.34, metal=0.35)
 define("stair_line", color=srgb(112, 100, 92), rough=0.9)
 define("flag_green", color=srgb(18, 104, 62), rough=0.8)
 define("flag_white", color=srgb(226, 226, 222), rough=0.8)
 define("flag_orange", color=srgb(222, 104, 40), rough=0.8)
 define("flag_black", color=srgb(26, 27, 32), rough=0.8)
-_builders["stair_stone"] = lambda: _noisy("stair_stone", srgb(172, 164, 156), 0.85, scale=1.6, amount=0.12)()
-_builders["gravel"] = lambda: _noisy("gravel", srgb(178, 172, 160), 0.95, scale=14.0, amount=0.25, bump=0.4)()
-_builders["leaf_hedge"] = _leaf("leaf_hedge", [(0.0, srgb(28, 15, 13)), (0.4, srgb(48, 22, 19)), (0.75, srgb(68, 30, 25)), (0.95, srgb(90, 44, 33)), (1.0, srgb(78, 62, 36))])
+_builders["stair_stone"] = lambda: _noisy("stair_stone", srgb(152, 145, 138), 0.85, scale=1.6, amount=0.12)()
+_builders["gravel"] = lambda: _noisy("gravel", srgb(184, 170, 154), 0.95, scale=14.0, amount=0.25, bump=0.4)()
+_builders["leaf_hedge"] = _leaf("leaf_hedge", [(0.0, srgb(42, 24, 21)), (0.4, srgb(67, 30, 26)), (0.75, srgb(92, 40, 33)), (0.95, srgb(119, 57, 43)), (1.0, srgb(114, 92, 55))], spec=0.08)
+_builders["leaf_hedge_green"] = _leaf("leaf_hedge_green", [(0.0, srgb(42, 37, 27)), (0.5, srgb(65, 58, 37)), (0.9, srgb(88, 75, 47)), (1.0, srgb(111, 83, 52))], spec=0.08)
 define("sign_char", color=srgb(54, 58, 66), rough=0.5)
-_builders["stone_kerb"] = lambda: _noisy("stone_kerb", srgb(132, 128, 122), 0.9, scale=6.0, amount=0.3, bump=0.5)()
+_builders["stone_kerb"] = lambda: _noisy("stone_kerb", srgb(126, 125, 122), 0.9, scale=9.0, amount=0.4, bump=0.8)()
 _builders["leaf_dark"] = _leaf("leaf_dark", [(0.0, srgb(56, 66, 58)), (0.5, srgb(84, 96, 78)), (1.0, srgb(124, 120, 98))])
-define("stone_ball", color=srgb(112, 116, 108), rough=0.65)
+define("stone_ball", color=srgb(129, 132, 123), rough=0.65)
 
 
 # ------------------------------------------------------------------ 東の練習グラウンド(bground.py)

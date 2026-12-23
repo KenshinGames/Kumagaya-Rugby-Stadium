@@ -369,7 +369,8 @@ def _plateau_buildings(S, B, c):
             n += 1
             continue
         if key.endswith(KG_BLUE_ROOF):
-            roof = M.get("roof_blue")       # 熊谷: 北西の青い屋根(空中写真)
+            roof = M.get("roof_blue")       # 熊谷: 北西の青い屋根(空中写真)。白いかまぼこ屋根と同じ 2021 年の施設なので、古い写真との比較では隠せるように別の物にする
+        tgt = MB() if key.endswith(KG_BLUE_ROOF) else mb
         for f in b["f"]:
             pts = [P[i] for i in f]
             nx = ny = nz = 0.0
@@ -382,7 +383,9 @@ def _plateau_buildings(S, B, c):
             nz /= L
             if nz < -0.5:
                 continue                   # 床の裏
-            mb.face(pts, roof if nz > 0.5 else wall)
+            tgt.face(pts, roof if nz > 0.5 else wall)
+        if tgt is not mb:
+            tgt.build("kg_new_building", c)
         boxes.append((min(xs) - 1, max(xs) + 1, min(ys) - 1, max(ys) + 1))
         n += 1
     mb.build("buildings_plateau", c)

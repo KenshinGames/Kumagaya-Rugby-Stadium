@@ -36,7 +36,7 @@ def rail_line(mb, p0, p1, h=1.0, mat=None, post=1.5):
     tube_rail(mb, [p0, p1], h, mat, post)
 
 
-def _loop_rail(mb, u0, u1, d, z, h, mat, step=0.845):
+def _loop_rail(mb, u0, u1, d, z, h, mat, step=0.845, r1=0.024):
     """西の横通路の手すり(写真 K08): 磨いた管 1 本で、ブロックの両端が丸く下りる。柱 0.845 m おき、根元に丸い座。中の桟はない。"""
     if u1 - u0 < 0.8:
         return
@@ -47,12 +47,12 @@ def _loop_rail(mb, u0, u1, d, z, h, mat, step=0.845):
         pts.append((u0 + r - r * math.cos(a), d, z + h - r + r * math.sin(a)))
     pts += [(u0 + u1 - p[0], d, p[2]) for p in reversed(pts)]
     for a, b in zip(pts, pts[1:]):
-        mb.cyl(a, b, 0.024, mat, n=10)
+        mb.cyl(a, b, r1, mat, n=10)
     n = max(1, int(round((u1 - u0) / step)))
     for i in range(n + 1):
         u = u0 + (u1 - u0) * i / n
         if 0 < i < n:
-            mb.cyl((u, d, z), (u, d, z + h), 0.021, mat, n=8)
+            mb.cyl((u, d, z), (u, d, z + h), r1 - 0.003, mat, n=8)
         mb.cyl((u, d, z), (u, d, z + 0.008), 0.05, mat, n=12, caps=True)
 
 
@@ -401,7 +401,7 @@ def _aisles(name, c):
             if any(x0 < um < x1 for (x0, x1) in cuts):
                 continue
             z, zt = t["z"], t["z"] + ru / 2
-            step = M.get("concrete_step" if t["kind"] == "flat" else "concrete_light")
+            step = M.get("step_west" if st["_base"] == "west" else "concrete_step" if t["kind"] == "flat" else "concrete_light")      # 西は床と同じ灰色の塗り(写真 K08)
             mb.face(((p0, dB, z), (q0, dB, z), (q0, dB, zt), (p0, dB, zt)), step)
             mb.face(((p0, dB, zt), (q0, dB, zt), (q1, d1, zt), (p1, d1, zt)), step)
             mb.face(((p0, dB, z), (p0, dB, zt), (p1, d1, zt), (p1, d1, z)), step)
@@ -430,7 +430,7 @@ def _cross_rails(name, c):
         cuts.append((-w, w))
     for (p, q) in layout.subtract(a, b, cuts):
         if base == "west":
-            _loop_rail(mb, p + 0.13, q - 0.13, t["d0"] + 0.14, t["z"], 0.775, M.get("stainless"))
+            _loop_rail(mb, p + 0.13, q - 0.13, t["d0"] + 0.14, t["z"], 0.775, M.get("stainless"), *((0.845, 0.024) if st["_k"] is None else (1.02, 0.028)))     # 角の面は柱 1.02 m おき(写真 K07)
         elif base == "east":
             _baluster_rail(mb, p + 0.04, q - 0.04, d, t["z"], 1.0, alu)
         else:

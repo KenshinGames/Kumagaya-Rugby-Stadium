@@ -12,7 +12,7 @@ from . import materials as M
 _TUFTS = {}                                        # 葉の房を置く点 {マテリアルの名前: [(x, y, z)]}。plant_all() で並べる
 
 
-def plant_poly(poly, gz, h, pitch=0.2, mat="leaf_red"):
+def plant_poly(poly, gz, h, pitch=0.2, mat="leaf_red", smooth=0.0):
     """多角形(世界座標)の中に房を並べる。gz(x, y) が根元の高さ、h が茂みの高さ。"""
     xs, ys = [p[0] for p in poly], [p[1] for p in poly]
     rng = random.Random(int(abs(xs[0]) * 31 + abs(ys[0]) * 7))
@@ -38,7 +38,7 @@ def plant_poly(poly, gz, h, pitch=0.2, mat="leaf_red"):
                 k = math.sqrt(min(1.0, e / 0.35))
                 hh = h(px, py) if callable(h) else h
                 w = 0.5 + 0.25 * math.sin(px * 7.3 + 1.7 * math.sin(py * 4.1)) + 0.25 * math.sin(py * 8.1 + 1.9 * math.sin(px * 3.7))      # 株ごとのふくらみ(約 0.8 m おき)
-                top = gz(px, py) + hh * (0.55 + 0.45 * k) * rng.uniform(0.86, 1.04) * (0.80 + 0.24 * w)
+                top = gz(px, py) + hh * (0.55 + 0.45 * k) * (1 + (rng.uniform(0.86, 1.04) * (0.80 + 0.24 * w) - 1) * (1 - smooth))
                 nj = max(2, int((top - gz(px, py) + 0.05) / 0.17)) if e < 0.45 else 2   # 縁は舗装まで葉がある
                 for j in range(nj):
                     _TUFTS.setdefault(mat, []).append((px, py, top - 0.16 - 0.17 * j))
@@ -62,14 +62,15 @@ def _plant(c, mat, P):
     rng = random.Random(11)
     rng.shuffle(P)
     nk = 5
+    fine = 0.45 if mat.startswith("leaf_hedge") else 1.0             # 西の生け垣は葉が細かい(写真 06)
     for k in range(nk):
         V, F = [], []
-        for _ in range(46):                                    # 1 枚 = 折れた菱形(長さ 6〜10 cm。写真 K02 の寄り)
+        for _ in range(46 if fine == 1.0 else 110):                                    # 1 枚 = 折れた菱形(長さ 6〜10 cm。写真 K02 の寄り)
             th, up = rng.uniform(0, 2 * math.pi), rng.uniform(-0.25, 1.0)
             r = 0.17 * math.sqrt(rng.random())
             o = (r * math.cos(th), r * math.sin(th), 0.16 * rng.random())
             a = rng.uniform(0, 2 * math.pi)
-            L, w = rng.uniform(0.06, 0.10), rng.uniform(0.016, 0.028)
+            L, w = fine * rng.uniform(0.06, 0.10), fine * rng.uniform(0.016, 0.028)
             d = (math.cos(a) * math.cos(up), math.sin(a) * math.cos(up), math.sin(up))
             s = (-math.sin(a), math.cos(a), rng.uniform(-0.5, 0.5))
             q = lambda u, v, dz=0.0: (o[0] + d[0] * u + s[0] * v, o[1] + d[1] * u + s[1] * v, o[2] + d[2] * u + s[2] * v + dz)
