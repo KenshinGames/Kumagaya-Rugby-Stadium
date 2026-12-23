@@ -56,7 +56,47 @@ if os.environ.get("HZ_WHEN"):                              # 試しに時刻を�
 def camera_of(name, key):
     """(位置, 見る先, 焦点距離, roll 度)"""
     c = json.load(open(os.path.join(config.ROOT, "tools", "cams", "bundle.json"), encoding="utf-8"))["solved"]["cams"][key]
-    return c["loc"], c["target"], c["lens"], c["roll"]
+    return c["loc"], c["target"], c["lens"], c["roll"], c["k1"]
+
+
+OVER = 1.10                                                  # レンズのゆがみをかけるぶん、少し広く描く
+
+
+def shoot(scene, W, H, lens, k1, box, path):
+    """写真の画素の範囲 box = (x0, y0, x1, y1)(全体が W × H のとき)を描く。解いたレンズのゆがみ k1 をかけて、写真とそのまま重なる絵にする。"""
+    import numpy as np
+    g = lens / 36.0 * W
+    x0, y0, x1, y1 = [int(round(v)) for v in box]
+    X, Y = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+    xd, yd = (X - W / 2) / g, (Y - H / 2) / g
+    x, y = xd, yd
+    for _ in range(8):
+        k = 1 + k1 * (x * x + y * y)
+        x, y = xd / k, yd / k
+    RW, RH = int(round(W * OVER / 2) * 2), int(round(H * OVER / 2) * 2)
+    U, V = RW / 2 + g * x, RH / 2 + g * y                    # ゆがみのない絵の中の画素
+    a, b = max(0, int(U.min()) - 2), min(RW, int(U.max()) + 3)
+    c, d = max(0, int(V.min()) - 2), min(RH, int(V.max()) + 3)
+    r = scene.render
+    r.resolution_x, r.resolution_y = RW, RH
+    scene.camera.data.lens = lens * W / RW
+    r.use_border = r.use_crop_to_border = True
+    r.border_min_x, r.border_max_x = (a + 0.01) / RW, (b + 0.01) / RW
+    r.border_min_y, r.border_max_y = 1 - (d - 0.01) / RH, 1 - (c - 0.01) / RH
+    tmp = path + ".tmp.png"
+    r.image_settings.file_format = "PNG"
+    r.filepath = tmp
+    bpy.ops.render.render(write_still=True)
+    r.use_border = r.use_crop_to_border = False
+    q = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", tmp], capture_output=True, text=True).stdout.strip().split(",")
+    w, h = int(q[0]), int(q[1])
+    im = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", tmp, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout, np.uint8).reshape(h, w, 3).astype(np.float32)
+    os.remove(tmp)
+    u, v = np.clip(U - a - 0.5, 0, w - 1.001), np.clip(V - c - 0.5, 0, h - 1.001)
+    i, j = u.astype(int), v.astype(int)
+    fu, fv = (u - i)[..., None], (v - j)[..., None]
+    o = (im[j, i] * (1 - fu) + im[j, i + 1] * fu) * (1 - fv) + (im[j + 1, i] * (1 - fu) + im[j + 1, i + 1] * fu) * fv
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (x1 - x0, y1 - y0), "-i", "-", "-q:v", "2", path], input=np.clip(o + 0.5, 0, 255).astype(np.uint8).tobytes(), check=True)
 
 
 def main():
@@ -68,10 +108,11 @@ def main():
     ap.add_argument("--blend", action="store_true", help="写真と描いた絵を半透明で重ねた画像も out/compare/ に作る(カメラ合わせ用)")
     ap.add_argument("--crop", default="", help="x,y,w,h(0〜1)。その範囲だけを --width の幅で細かく描いて out/pair/<番号><名前>.jpg に写真と並べる(細部の見比べ用。docs は変えない)。「;」で区切って何か所でも")
     ap.add_argument("--tag", default="_c")
+    ap.add_argument("--dir", default="compare", help="描いた絵の置き場所(out/ の下)")
     a = ap.parse_args(argv)
     only = [s for s in a.only.split(",") if s]
     scene = bpy.context.scene
-    out_r = os.path.join(config.ROOT, "out", "compare")
+    out_r = os.path.join(config.ROOT, "out", a.dir)
     out_d = os.path.join(config.ROOT, "docs", "compare")
     os.makedirs(out_r, exist_ok=True)
     os.makedirs(out_d, exist_ok=True)
@@ -96,7 +137,7 @@ def main():
         if v:
             v.hide_render = name[:2] not in GREEN
         print("[compare] %s 太陽の方位 %.0f 高さ %.0f" % (name, az, el))
-        loc, tgt, lens, roll = camera_of(name, key)
+        loc, tgt, lens, roll, k1 = camera_of(name, key)
         scene.camera = cameras.make(scene, "cmp_" + name, loc, tgt, lens)
         if roll:
             from mathutils import Quaternion
@@ -109,24 +150,20 @@ def main():
             for k, c in enumerate(a.crop.split(";")):
                 x, y, cw, ch = [float(t) for t in c.split(",")]
                 S = a.width / cw
-                r = scene.render
-                r.resolution_x, r.resolution_y = int(S), int(S * asp[1] / asp[0])
-                r.use_border, r.use_crop_to_border = True, True
-                r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x, x + cw, 1 - y - ch, 1 - y
                 rp = os.path.join(config.ROOT, "out", "pair", "_crop.jpg")
-                r.filepath = rp
-                bpy.ops.render.render(write_still=True)
+                T = S * asp[1] / asp[0]
+                shoot(scene, S, T, lens, k1, (x * S, y * T, (x + cw) * S, (y + ch) * T), rp)
                 op = os.path.join(config.ROOT, "out", "pair", "%s%s%d.jpg" % (name[:2], a.tag, k))
                 stack = "hstack" if ch * asp[1] > cw * asp[0] else "vstack"
                 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", refp, "-i", rp, "-filter_complex",
                                 "[0]crop=iw*%f:ih*%f:iw*%f:ih*%f[c];[c][1]scale2ref[a][b];[a]setsar=1[a1];[b]setsar=1[b1];[a1][b1]%s" % (cw, ch, x, y, stack),
                                 "-q:v", "3", op], check=False)
                 print("[compare]", op)
-            r.use_border = r.use_crop_to_border = False
             continue
         rp = os.path.join(out_r, name + ".jpg")
-        scene.render.filepath = rp
-        bpy.ops.render.render(write_still=True)
+        shoot(scene, w, h, lens, k1, (0, 0, w, h), rp)
+        if a.samples < 40 and not a.blend:                       # 試しの粗い絵では docs を変えない
+            continue
         if os.path.exists(refp):
             H = 640
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", refp, "-i", rp, "-filter_complex",

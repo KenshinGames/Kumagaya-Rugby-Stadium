@@ -241,7 +241,7 @@ CH = {"n": "navy", "b": "blue", "s": "sky", "w": "white"}
 
 
 def seat_points(name):
-    """[(席, 色)]。色は config/seat_colors.json(スタンド → "seg/row/blk" → 列ごとの文字、? は読めなかった席)。"""
+    """[(席, 色)]。色は config/seat_colors.json(スタンド → "seg/row/blk" → 列ごとの文字。大文字は隠れて読めず、同じ段の割合から補った席)。作るのは tools/read_seats.py。"""
     st = layout.stand(_stand_of(name))
     S = seat_list(name)
     D = _read_colors()
@@ -271,7 +271,7 @@ def seat_points(name):
             r2 = tab.get("%d/%d/%d" % (s["seg"], s["row"], nb - s["blk"]), "")
             k = len(r2) - 1 - s["col"]
             ch = r2[k] if 0 <= k < len(r2) else "?"
-        col = CH.get(ch) or _pick(v, w)
+        col = CH.get(ch.lower()) or _pick(v, w)
         lt = _in_letter(mask, s, st["pitch"]) if mask else None
         if lt is True:
             col = "white"
@@ -583,15 +583,19 @@ def build():
 
 def _dump(rows):
     """1 席ずつの世界座標を build/seatlist.json に書く(tools/read_seats.py が写真の色を読むのに使う)。
-    f は席の前の面の真ん中、t は背の上の縁の真ん中、w は席の右の向き。"""
-    out = {}
+    f は席の前の面の真ん中、t は背の上の縁の真ん中、w は席の右の向き。最後は文字の席(1=白、0=文字の中の地、2=文字の上下の空き、-1=文字の外)。"""
+    out, masks = {}, {}
     for name, s in rows:
         if s["vip"]:
             continue
+        if name not in masks:
+            masks[name] = _letter_mask(name, layout.stand(_stand_of(name)))
+        lt = _in_letter(masks[name], s, layout.stand(_stand_of(name))["pitch"]) if masks[name] else None
         xf = layout.xf(_stand_of(name))
         f = xf @ Vector((s["u"], s["d"] - 0.02, s["z"] + 0.752))         # 背の札の位置
         w = xf.to_3x3() @ Vector((1, 0, 0))
-        out.setdefault(name, []).append([s["seg"], s["row"], s["blk"], s["col"], s["n"], round(f.x, 3), round(f.y, 3), round(f.z, 3), round(w.x, 4), round(w.y, 4)])
+        out.setdefault(name, []).append([s["seg"], s["row"], s["blk"], s["col"], s["n"], round(f.x, 3), round(f.y, 3), round(f.z, 3), round(w.x, 4), round(w.y, 4),
+                                         {True: 1, False: 0, "margin": 2, None: -1}[lt]])
     d = os.path.join(config.ROOT, "build")
     os.makedirs(d, exist_ok=True)
     json.dump(out, open(os.path.join(d, "seatlist.json"), "w"))
