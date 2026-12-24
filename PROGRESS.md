@@ -3,11 +3,13 @@
 新しいセッションは、このファイルと `docs/` を読めば続けられる。進め方はスキル `blender-real-building`。
 
 
-## ショート動画(2026-12-24 作成中)
+## ショート動画(2026-12-25 完成)
 縦 1080×1920、24 コマ/秒、33.75 秒(54 拍)。芝だけの所にスタジアムが組み上がる → 外観 → 客席の文字 → ゴールポスト → 夕焼け → 点灯 → 夜の引きと題名。
-- コマ: `scripts/short_render.sh 30`(30 コマごとに Blender を起動し直しながら 810 コマを描く。`build/short/sNN/` に 1 枚ずつ。止まったら同じコマンドで続きから描ける)。1 つの Blender で続けて描くと、メモリが 15 GB までたまって 1 コマ 12 → 37 秒に遅くなり、一部の物が真っ黒に描かれるコマも出た(カット 1 の 54、63〜65、159〜179)
-- 描けたら `/Applications/Blender.app/Contents/Resources/5.3/python/bin/python3.13 scripts/short_check.py` で、急に黒くなったコマがないかを調べる。壊れたコマはよけて(`build/short_bad/`)、同じコマンドで描き直す
-- まとめ: `python3 scripts/short_assemble.py` → `out/kumagaya_short.mp4`(文字と音楽つき)、`out/kumagaya_short_clean.mp4`(文字も音もなし)
+- コマ: `scripts/short_render.sh 30`(30 コマごとに Blender を起動し直しながら 810 コマを描く。`build/short/sNN/` に 1 枚ずつ。止まったら同じコマンドで続きから描ける)。1 つの Blender で続けて描くと、メモリが 15 GB までたまって 1 コマ 12 → 37 秒に遅くなった
+- カット 1 は、前のコマの読み込み結果を使い回す設定(use_persistent_data)を切って描く。入れたままだと、部品を出したり動かしたりしたときにスタンドや遠くの屋根が真っ黒になるコマが出た(Blender を起動し直しても出た。切ったら出ず、1 コマ 18 → 13 秒と速くもなった)
+- 描けたら `/Applications/Blender.app/Contents/Resources/5.3/python/bin/python3.13 scripts/short_check.py` で、急に黒くなったコマがないかを調べる(部品が出る瞬間や点灯も拾うので、拾われたコマは開いて見る)。壊れたコマはよけて(`build/short_bad/`)、同じコマンドで描き直す
+- まとめ: `python3 scripts/short_assemble.py` → `out/kumagaya_short.mp4`(文字と音楽つき)、`out/kumagaya_short_clean.mp4`(文字も音もなし)。文字や音だけ直したら `--text-only`
+- 題名の画面に PLATEAU・国土地理院・OpenStreetMap の出どころを入れてある。文字なしの版を公開するときは、説明文に同じ出どころを書く
 - 時刻の光は `scripts/kg/tod.py`、音は `scripts/short_music.py`(計算で作る。素材なし)、文字は `tools/short_text.swift`、色はカットごとに `short_assemble.py` の GRADE
 - カメラは一定の速さで動かし続ける(緩急なし。花園のリールでの本人の好み)。動きのぶれ(`--blur 1`)は 16 GB の Mac ではメモリが足りず 1 コマ 1〜5 分かかるので付けない
 

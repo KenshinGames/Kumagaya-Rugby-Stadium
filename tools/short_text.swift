@@ -16,7 +16,7 @@ func card(_ name: String, _ texts: [T], line: (y: CGFloat, w: CGFloat)? = nil) {
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     for pass in 0..<2 {                       // 1 回目は影を濃くするため
         let sh = NSShadow()
-        sh.shadowColor = NSColor.black.withAlphaComponent(pass == 0 ? 0.75 : 0.5)
+        sh.shadowColor = NSColor.black.withAlphaComponent(pass == 0 ? 0.9 : 0.6)
         sh.shadowBlurRadius = pass == 0 ? 34 : 9
         sh.shadowOffset = NSSize(width: 0, height: pass == 0 ? 0 : -3)
         for t in texts {
@@ -36,10 +36,11 @@ func card(_ name: String, _ texts: [T], line: (y: CGFloat, w: CGFloat)? = nil) {
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: dir + "/" + name + ".png"))
 }
 let B = "HiraginoSans-W7", M = "HiraginoSans-W5"
-card("t1", [T(s: "芝の上に、", font: B, size: 74, y: 1330, color: IVORY, kern: 3), T(s: "スタジアムを建てる。", font: B, size: 74, y: 1436, color: IVORY, kern: 3)])
-card("t2", [T(s: "客席は、1席ずつ。", font: B, size: 74, y: 1383, color: IVORY, kern: 3)])
+card("t1", [T(s: "芝の上に、", font: B, size: 74, y: 1424, color: IVORY, kern: 3), T(s: "スタジアムを建てる。", font: B, size: 74, y: 1528, color: IVORY, kern: 3)])
+card("t2", [T(s: "客席は、1席ずつ。", font: B, size: 74, y: 1488, color: IVORY, kern: 3)])
 card("t3", [T(s: "実写ではなく、", font: B, size: 74, y: 300, color: IVORY, kern: 3), T(s: "すべて3Dです。", font: B, size: 74, y: 406, color: IVORY, kern: 3)])
 card("title", [T(s: "熊谷ラグビー場", font: "HiraginoSans-W8", size: 118, y: 1290, color: GOLD, kern: 5),
                T(s: "KUMAGAYA RUGBY STADIUM", font: "AvenirNext-DemiBold", size: 46, y: 1424, color: IVORY, kern: 6),
                T(s: "Blenderで再現した3D", font: M, size: 38, y: 1496, color: IVORY, kern: 3),
-               T(s: "建物・地図のデータ:国土交通省 PLATEAU、国土地理院", font: M, size: 21, y: 1568, color: IVORY.withAlphaComponent(0.8), kern: 1)], line: (1372, 640))
+               T(s: "建物・地図のデータ:国土交通省 PLATEAU、国土地理院", font: M, size: 21, y: 1568, color: IVORY.withAlphaComponent(0.8), kern: 1),
+               T(s: "道路などのデータ:© OpenStreetMap contributors", font: M, size: 21, y: 1602, color: IVORY.withAlphaComponent(0.8), kern: 1)], line: (1372, 640))

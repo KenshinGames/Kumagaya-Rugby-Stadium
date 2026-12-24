@@ -19,6 +19,8 @@
 ./run.sh check aerial,broadcast day  # 確認用に描く(out/check/)
 ./run.sh stills                      # 6 つの角度 × 昼夜を 3840x2160 で(out/final/)
 caffeinate -i ./run.sh video         # 空から一周する動画 30 秒(out/kumagaya_orbit.mp4)。止まっても続きから描ける
+scripts/short_render.sh 30               # 縦のショート動画(34 秒)のコマ。止まっても続きから描ける
+python3 scripts/short_assemble.py        # コマに文字と音楽を重ねて out/kumagaya_short.mp4 に
 ./run.sh compare                     # 参考写真と並べた画像(docs/compare/)
 ```
 

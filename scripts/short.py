@@ -121,6 +121,7 @@ def fall(u):
 RISE = {"south": (0.6, 1.4), "west": (1.0, 2.0), "north": (1.6, 1.9), "east": (2.0, 2.0), "main_up": (4.6, 1.9), "press": (5.4, 1.6), "screens": (6.4, 1.6), "towers": (7.6, 2.4)}
 ROOF = (5.4, 2.6, 210.0)         # 屋根は 8 拍目に上から載る。210 m 上(画面の外)から降りてくる
 SEATS = (3.4, 4.0, 0.95)         # 座席の波: 始まりの拍、一周にかかる拍、1 席が落ちるのにかかる拍
+UNDER_ROOF = (5.7, 0.9)          # 屋根の下の席: 始まりの拍、ばらつき。7.55 拍までに着く
 SEAT_H = 26.0
 TREES = (9.4, 1.9, 0.5)          # 木: 始まり、外へ広がるのにかかる拍、1 本が伸びる拍
 TREE_R = (95.0, 520.0)
@@ -163,7 +164,10 @@ class Assembly:
             if o.name.startswith("leaf_red_pts"):
                 put("south", o, 1.0)
         # 座席: 点の高さを 1 席ずつ動かす。順番はピッチの中心から見た角度(南 → 西 → 北 → 東)に、少しのばらつき
-        rng = np.random.default_rng(11)
+        rng, rng2 = np.random.default_rng(11), np.random.default_rng(12)
+        rb = [o.matrix_world @ Vector(v) for o in C["roof"].objects if o.type == "MESH" for v in o.bound_box]
+        rx0, rx1, ry0, ry1 = min(p.x for p in rb) - 1, max(p.x for p in rb) + 1, min(p.y for p in rb) - 1, max(p.y for p in rb) + 1
+        print("[short] 屋根の範囲 x %.0f〜%.0f y %.0f〜%.0f" % (rx0, rx1, ry0, ry1))
         self.seats = []
         for o in C["seats"].objects:
             if o.name.startswith("seatpts_"):
@@ -175,7 +179,13 @@ class Assembly:
                 u = (ang + 0.75) / (2 * math.pi)
                 late = 0.9 if "_main_" in o.name else 0.0                              # メインの上の席は、上の階ができてから
                 t0 = SEATS[0] + SEATS[1] * u + rng.random(n) * 0.75 + late
+                M = np.array(o.matrix_world, np.float32)                               # w は回転を入れていない(波の順番にはそれで足りる)。屋根の下かどうかは正しい位置で見る
+                q = co @ M[:3, :3].T + M[:3, 3]
+                under = (q[:, 0] > rx0) & (q[:, 0] < rx1) & (q[:, 1] > ry0) & (q[:, 1] < ry1)
+                t0 = np.where(under, np.minimum(t0, UNDER_ROOF[0] + UNDER_ROOF[1] * rng2.random(n)), t0)   # 屋根の下の席は、屋根が載る前に着く
                 self.seats.append((o, co, t0))
+        late = sum(int((t0 + SEATS[2] > ROOF[0] + ROOF[1]).sum()) for _, _, t0 in self.seats)
+        print("[short] 屋根が載ったあとに着く席", late)
         self.trees = []
         for o in C["trees"].objects:
             r = math.hypot(o.location.x, o.location.y)
@@ -324,6 +334,7 @@ def main():
         else:
             tod.setup(scene, light[1])
         key_cam(cam, sid)
+        scene.render.use_persistent_data = sid != 1        # 部品を出したり動かしたりするカット 1 で使い回すと、一部の物が真っ黒になるコマが出る
         if asm and sid != 1:
             asm.at(99.0)
         last = None

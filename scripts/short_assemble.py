@@ -25,6 +25,8 @@ GRADE = {
     6: "eq=saturation=1.05",
     7: "eq=contrast=1.04:saturation=1.08",
 }
+# カットごとの切り取り。3 は下の端にメインスタンドの影が細い黒帯のように写るので、下を少し落とす
+CROP = {3: "crop=iw*0.97:ih*0.97:(iw-ow)/2:0,"}
 # 文字: 画像 → (出始めの拍, 消え終わりの拍)
 TEXT = [("t1", 0.4, 5.0), ("t2", 5.6, 10.6), ("t3", 12.5, 17.7), ("title", 44.5, 60.0)]
 BLENDER_PY = "/Applications/Blender.app/Contents/Resources/5.3/python/bin/python3.13"
@@ -38,6 +40,7 @@ def run(cmd):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview", action="store_true")
+    ap.add_argument("--text-only", action="store_true", help="文字も音もない版は作り直さない(文字や音だけを直したとき)")
     a = ap.parse_args()
     b = os.path.join(ROOT, "build")
     fr = os.path.join(b, "short_preview" if a.preview else "short")
@@ -52,7 +55,7 @@ def main():
         if len(got) * step < n:
             sys.exit("[short] カット %d のコマが足りません(%d / %d)" % (sid, len(got), n))
         inputs += ["-framerate", "%d/%d" % (FPS, step), "-pattern_type", "glob", "-i", os.path.join(d, "f*.jpg")]
-        fc.append("[%d:v]scale=1080:1920:flags=lanczos,format=gbrp,%s,format=yuv444p,fps=%d,setpts=PTS-STARTPTS[p%d]" % (i, GRADE[sid], FPS, i))
+        fc.append("[%d:v]%sscale=1080:1920:flags=lanczos,setsar=1,format=gbrp,%s,format=yuv444p,fps=%d,setpts=PTS-STARTPTS[p%d]" % (i, CROP.get(sid, ""), GRADE[sid], FPS, i))
     k = len(SHOTS)
     fc.append("".join("[p%d]" % i for i in range(k)) + "concat=n=%d:v=1:a=0,fade=t=out:st=%.3f:d=%.2f[base]" % (k, TOTAL - FADE, FADE))
     os.makedirs(os.path.join(b, "short_text"), exist_ok=True)
@@ -62,7 +65,7 @@ def main():
     out = os.path.join(ROOT, "out")
     enc = ["-c:v", "libx264", "-profile:v", "high", "-crf", "23" if a.preview else "15", "-preset", "medium" if a.preview else "slow",
            "-pix_fmt", "yuv420p", "-r", str(FPS), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart"]
-    if not a.preview:
+    if not a.preview and not a.text_only:
         run(["ffmpeg", "-v", "error", "-y"] + inputs + ["-filter_complex", ";".join(fc), "-map", "[base]"] + enc + [os.path.join(out, "kumagaya_short_clean.mp4")])
         print("[short] 保存 out/kumagaya_short_clean.mp4")
     last = "base"
