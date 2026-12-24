@@ -119,7 +119,7 @@ def fall(u):
 
 # 出てくる順: 名前 → (始まりの拍, かかる拍)。下からせり上がる物は着いた瞬間を拍に合わせる
 RISE = {"south": (0.6, 1.4), "west": (1.0, 2.0), "north": (1.6, 1.9), "east": (2.0, 2.0), "main_up": (4.6, 1.9), "press": (5.4, 1.6), "screens": (6.4, 1.6), "towers": (7.6, 2.4)}
-ROOF = (6.6, 1.4)                # 屋根は 8 拍目に上から載る
+ROOF = (5.4, 2.6, 210.0)         # 屋根は 8 拍目に上から載る。210 m 上(画面の外)から降りてくる
 SEATS = (3.4, 4.0, 0.95)         # 座席の波: 始まりの拍、一周にかかる拍、1 席が落ちるのにかかる拍
 SEAT_H = 26.0
 TREES = (9.4, 1.9, 0.5)          # 木: 始まり、外へ広がるのにかかる拍、1 本が伸びる拍
@@ -188,7 +188,7 @@ class Assembly:
         for k, obs in self.parts.items():
             if k == "roof":
                 u = (b - ROOF[0]) / ROOF[1]
-                dz, hide = 62.0 * (1.0 - fall(u)), u <= 0.0
+                dz, hide = ROOF[2] * (1.0 - min(1.0, max(0.0, u)) ** 1.5), u <= 0.0
             else:
                 t0, d = RISE[k]
                 u = (b - t0) / d
@@ -269,6 +269,7 @@ def main():
     ap.add_argument("--big", action="store_true", help="--test を本番の大きさ・サンプル数で描く(時間の見積もり)")
     ap.add_argument("--preview", action="store_true")
     ap.add_argument("--step", type=int, default=1)
+    ap.add_argument("--limit", type=int, default=0, help="このコマ数を描いたら終わる。長く動かすとメモリがたまって遅くなるので、scripts/short_render.sh が起動し直しながら使う")
     ap.add_argument("--blur", type=int, default=0, help="1 で動きのぶれを付ける。16 GB の Mac ではメモリが足りず 1 コマ 1〜5 分かかる(付けなければ約 13 秒)")
     a = ap.parse_args(argv)
     scene = bpy.context.scene
@@ -310,6 +311,8 @@ def main():
         todo = [(f, os.path.join(fdir, ("s%02d_" % sid if a.test else "") + ("big_" if a.big else "") + "f%04d.jpg" % f)) for f in todo]
         if not a.test:
             todo = [t for t in todo if not os.path.exists(t[1])]
+            if a.limit:
+                todo = todo[:max(0, a.limit - done)]
         if not todo:
             continue
         cd.lens = lens

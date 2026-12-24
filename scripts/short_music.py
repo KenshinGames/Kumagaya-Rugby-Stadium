@@ -194,7 +194,7 @@ for b, g in ((2.0, 0.55), (3.0, 0.65), (3.5, 0.6), (4.0, 0.75), (6.5, 0.7), (7.0
     add(drums, b, taiko(1.1), g)                                                 # スタンド・上の階・記者席・照明塔が着く所
 add(drums, 8.0, boom(), 1.0); add(drums, 8.0, taiko(1.6), 0.9)                   # 屋根が載る
 add(sfx, 0.4, noise(3.8 * BT, 28, 150) * env(int(3.8 * BT * SR), 0.6, 0.6)[:, None], 0.34)   # せり上がる地鳴り
-add(sfx, 6.5, swell(1.5, 120, 2600, 1.6), 0.30)
+add(sfx, 5.8, swell(2.2, 120, 2600, 1.6), 0.32)                                     # 屋根が降りてくる
 add(sfx, 9.2, noise(2.3 * BT, 900, 6500) * (np.sin(np.linspace(0, np.pi, int(2.3 * BT * SR))) ** 1.5)[:, None], 0.10)   # 木が広がる
 add(sfx, 9.0, swell(3.0), 0.34)
 n = int(0.05 * SR); t = np.arange(n) / SR                                        # 座席が 1 席ずつ着く、細かい音
