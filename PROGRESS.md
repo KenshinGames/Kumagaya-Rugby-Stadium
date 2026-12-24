@@ -2,6 +2,14 @@
 
 新しいセッションは、このファイルと `docs/` を読めば続けられる。進め方はスキル `blender-real-building`。
 
+
+## ショート動画(2026-12-24 作成中)
+縦 1080×1920、24 コマ/秒、33.75 秒(54 拍)。芝だけの所にスタジアムが組み上がる → 外観 → 客席の文字 → ゴールポスト → 夕焼け → 点灯 → 夜の引きと題名。
+- コマ: `caffeinate -i blender -b build/kumagaya.blend -P scripts/short.py --`(1 コマ約 13 秒、810 コマ。`build/short/sNN/` に 1 枚ずつ。止まったら同じコマンドで続きから描ける)
+- まとめ: `python3 scripts/short_assemble.py` → `out/kumagaya_short.mp4`(文字と音楽つき)、`out/kumagaya_short_clean.mp4`(文字も音もなし)
+- 時刻の光は `scripts/kg/tod.py`、音は `scripts/short_music.py`(計算で作る。素材なし)、文字は `tools/short_text.swift`、色はカットごとに `short_assemble.py` の GRADE
+- カメラは一定の速さで動かし続ける(緩急なし。花園のリールでの本人の好み)。動きのぶれ(`--blur 1`)は 16 GB の Mac ではメモリが足りず 1 コマ 1〜5 分かかるので付けない
+
 ## 今の段階
 
 11 回目「周りのグラウンドも作り込んで」まで完了(2026-12-24)。写真 21 枚と並べ直した。残りの違いは docs/remaining.md。
